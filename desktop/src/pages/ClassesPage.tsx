@@ -101,8 +101,8 @@ export const ClassesPage: React.FC = () => {
             return;
         }
         try {
-            const res = await classroomService.getMyJoinRequests(undefined, 0, 20);
-            setMyJoinRequests(res.items);
+            const res = await classroomService.getMyJoinRequests("PENDING", 0, 20);
+            setMyJoinRequests(res.items.filter((req) => req.status === "PENDING"));
         } catch {
             // Non-blocking: main class list remains usable even if request history fails
         }
