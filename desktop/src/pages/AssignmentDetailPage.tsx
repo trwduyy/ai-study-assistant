@@ -54,6 +54,7 @@ export const AssignmentDetailPage: React.FC = () => {
     const [assignment, setAssignment] = useState<Assignment | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+    const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
 
     // Student View State
     const [mySubmission, setMySubmission] = useState<Submission | null>(null);
@@ -133,6 +134,18 @@ export const AssignmentDetailPage: React.FC = () => {
     }, [statusFilter, lateFilter]);
 
     // Student: Submit Assignment
+    const handleDownloadAttachment = async (attachmentId: number, fileName: string) => {
+        if (!assignment) return;
+        try {
+            setDownloadingAttachmentId(attachmentId);
+            await assignmentService.downloadAttachment(assignment.id, attachmentId, fileName);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể tải tệp đính kèm đề bài.");
+        } finally {
+            setDownloadingAttachmentId(null);
+        }
+    };
+
     const handleSubmitAssignment = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!textAnswer.trim() && selectedFiles.length === 0) {
@@ -304,16 +317,22 @@ export const AssignmentDetailPage: React.FC = () => {
                             </h3>
                             <div className="flex flex-wrap gap-2">
                                 {assignment.attachments.map((att) => (
-                                    <div
+                                    <button
                                         key={att.id}
-                                        className="inline-flex items-center gap-2 p-2 rounded-lg bg-slate-100 text-xs font-medium text-slate-800"
+                                        type="button"
+                                        onClick={() => void handleDownloadAttachment(att.id, att.fileName)}
+                                        disabled={downloadingAttachmentId === att.id}
+                                        className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-800 transition-colors disabled:opacity-50"
                                     >
                                         <Paperclip className="w-3.5 h-3.5 text-slate-500" />
                                         <span>{att.fileName}</span>
-                                        <span className="text-[11px] text-slate-400">
-                                            ({(att.sizeBytes / 1024).toFixed(1)} KB)
-                                        </span>
-                                    </div>
+                                        {typeof att.sizeBytes === "number" && (
+                                            <span className="text-[11px] text-slate-400">
+                                                ({(att.sizeBytes / 1024).toFixed(1)} KB)
+                                            </span>
+                                        )}
+                                        <Download className="w-3.5 h-3.5 text-primary ml-1" />
+                                    </button>
                                 ))}
                             </div>
                         </div>

@@ -53,6 +53,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
                         a.maxSubmissions,
                         s.status,
                         s.isLate,
+                        (SELECT COUNT(att) FROM AssignmentAttachment att WHERE att.assignment.id = a.id),
                         a.version,
                         a.createdAt
                     )

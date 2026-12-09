@@ -28,6 +28,7 @@ public class AssignmentSummaryResponse {
     private Integer maxSubmissions;
     private SubmissionStatus mySubmissionStatus;
     private Boolean mySubmissionLate;
+    private Long attachmentCount;
     private Integer version;
     private Instant createdAt;
 }

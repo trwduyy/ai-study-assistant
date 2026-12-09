@@ -959,6 +959,12 @@ export const ClassDetailPage: React.FC = () => {
                                                 <p className="text-[11px] text-slate-500">
                                                     {assign.allowLate ? "Cho phép nộp muộn sau hạn" : "Khóa nộp bài khi hết hạn"}
                                                 </p>
+                                                {assign.attachmentCount !== undefined && assign.attachmentCount > 0 && (
+                                                    <p className="flex items-center gap-1.5 text-[11px] text-primary font-medium pt-0.5">
+                                                        <Paperclip className="w-3 h-3" />
+                                                        <span>{assign.attachmentCount} tệp đính kèm đề bài</span>
+                                                    </p>
+                                                )}
                                             </div>
 
                                             <div className="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -1453,6 +1459,19 @@ export const ClassDetailPage: React.FC = () => {
                                 disabled={isSavingAssignment}
                                 className="text-xs"
                             />
+                            {assignFiles.length > 0 && (
+                                <ul className="space-y-1 pt-1">
+                                    {assignFiles.map((file, idx) => (
+                                        <li
+                                            key={`${file.name}-${idx}`}
+                                            className="flex items-center gap-1.5 text-[11px] text-slate-600"
+                                        >
+                                            <Paperclip className="w-3 h-3 text-slate-400 shrink-0" />
+                                            <span className="truncate">{file.name}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
 
                         <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">

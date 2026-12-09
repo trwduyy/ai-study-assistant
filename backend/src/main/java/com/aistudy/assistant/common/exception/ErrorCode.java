@@ -55,6 +55,7 @@ public enum ErrorCode {
     CLASS_POST_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy bài đăng trong lớp học."),
     CLASS_MATERIAL_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài liệu lớp học."),
     ASSIGNMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy bài tập."),
+    ASSIGNMENT_ATTACHMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tệp đính kèm đề bài."),
     SUBMISSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy bài nộp."),
     SUBMISSION_FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tệp bài nộp."),
     CLASS_TEST_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy bài kiểm tra."),

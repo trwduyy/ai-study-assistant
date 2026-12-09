@@ -145,7 +145,7 @@ export interface ClassMaterial {
 export interface AssignmentAttachment {
     id: number;
     fileName: string;
-    sizeBytes: number;
+    sizeBytes?: number;
 }
 
 export interface Assignment {
@@ -175,6 +175,7 @@ export interface AssignmentSummary {
     allowLate: boolean;
     maxSubmissions: number;
     mySubmissionStatus?: SubmissionStatus | null;
+    attachmentCount?: number;
     version: number;
     createdAt: string;
 }
