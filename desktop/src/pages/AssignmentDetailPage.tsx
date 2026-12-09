@@ -18,7 +18,8 @@ import {
     UploadCloud,
     X,
     ChevronDown,
-    ChevronUp
+    ChevronUp,
+    Eye
 } from "lucide-react";
 import { toast } from "sonner";
 import { assignmentService } from "../services/assignmentService";
@@ -57,6 +58,7 @@ export const AssignmentDetailPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
+    const [downloadingSubmissionFileId, setDownloadingSubmissionFileId] = useState<number | null>(null);
     const [isInstructionsCollapsed, setIsInstructionsCollapsed] = useState<boolean>(false);
 
     // Student View State
@@ -73,8 +75,15 @@ export const AssignmentDetailPage: React.FC = () => {
     const [statusFilter, setStatusFilter] = useState<SubmissionStatus | "ALL">("ALL");
     const [lateFilter, setLateFilter] = useState<boolean | undefined>(undefined);
 
+    // Teacher Submission Detail Modal
+    const [selectedSubmissionDetail, setSelectedSubmissionDetail] = useState<Submission | null>(null);
+    const [isSubmissionDetailOpen, setIsSubmissionDetailOpen] = useState<boolean>(false);
+    const [isLoadingSubmissionDetail, setIsLoadingSubmissionDetail] = useState<boolean>(false);
+
     // Teacher Grade Modal
     const [selectedSubForGrade, setSelectedSubForGrade] = useState<SubmissionSummary | null>(null);
+    const [gradingSubmissionDetail, setGradingSubmissionDetail] = useState<Submission | null>(null);
+    const [isLoadingGradingDetail, setIsLoadingGradingDetail] = useState<boolean>(false);
     const [gradeScore, setGradeScore] = useState<number>(0);
     const [gradeFeedback, setGradeFeedback] = useState<string>("");
     const [gradeStatus, setGradeStatus] = useState<"GRADED" | "RETURNED">("RETURNED");
@@ -146,6 +155,55 @@ export const AssignmentDetailPage: React.FC = () => {
             toast.error(err instanceof Error ? err.message : "Không thể tải tệp đính kèm đề bài.");
         } finally {
             setDownloadingAttachmentId(null);
+        }
+    };
+
+    const handleDownloadSubmissionFile = async (
+        submissionId: number,
+        fileId: number,
+        fileName: string
+    ) => {
+        try {
+            setDownloadingSubmissionFileId(fileId);
+            await assignmentService.downloadSubmissionFile(submissionId, fileId, fileName);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể tải tệp bài nộp.");
+        } finally {
+            setDownloadingSubmissionFileId(null);
+        }
+    };
+
+    const handleOpenSubmissionDetail = async (submissionId: number) => {
+        setIsSubmissionDetailOpen(true);
+        setSelectedSubmissionDetail(null);
+        setIsLoadingSubmissionDetail(true);
+        try {
+            const detail = await assignmentService.getSubmissionDetail(submissionId);
+            setSelectedSubmissionDetail(detail);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể tải chi tiết bài nộp.");
+            setIsSubmissionDetailOpen(false);
+        } finally {
+            setIsLoadingSubmissionDetail(false);
+        }
+    };
+
+    const handleOpenGradeModal = async (sub: SubmissionSummary) => {
+        setSelectedSubForGrade(sub);
+        setGradeScore(sub.score ?? 0);
+        setGradeFeedback("");
+        setGradingSubmissionDetail(null);
+        setIsLoadingGradingDetail(true);
+        try {
+            const detail = await assignmentService.getSubmissionDetail(sub.id);
+            setGradingSubmissionDetail(detail);
+            if (detail.feedback) {
+                setGradeFeedback(detail.feedback);
+            }
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể tải nội dung bài nộp.");
+        } finally {
+            setIsLoadingGradingDetail(false);
         }
     };
 
@@ -444,14 +502,15 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             ({(f.sizeBytes / 1024).toFixed(1)} KB)
                                                         </span>
                                                     </div>
-                                                    <a
-                                                        href={assignmentService.getDownloadSubmissionFileUrl(mySubmission.id, f.id)}
-                                                        download
-                                                        className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleDownloadSubmissionFile(mySubmission.id, f.id, f.fileName)}
+                                                        disabled={downloadingSubmissionFileId === f.id}
+                                                        className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 disabled:opacity-50"
                                                     >
                                                         <Download className="w-3.5 h-3.5" />
-                                                        Tải về
-                                                    </a>
+                                                        {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải về"}
+                                                    </button>
                                                 </div>
                                             ))}
                                         </div>
@@ -671,6 +730,16 @@ export const AssignmentDetailPage: React.FC = () => {
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
+                                                            onClick={() => void handleOpenSubmissionDetail(sub.id)}
+                                                            className="text-xs h-8 gap-1"
+                                                        >
+                                                            <Eye className="w-3.5 h-3.5" />
+                                                            Xem bài
+                                                        </Button>
+
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
                                                             onClick={() => {
                                                                 setSelectedSubForReopen(sub);
                                                             }}
@@ -683,10 +752,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                         <Button
                                                             size="sm"
                                                             variant="default"
-                                                            onClick={() => {
-                                                                setSelectedSubForGrade(sub);
-                                                                setGradeScore(sub.score ?? 0);
-                                                            }}
+                                                            onClick={() => void handleOpenGradeModal(sub)}
                                                             className="text-xs h-8 gap-1"
                                                         >
                                                             <Edit3 className="w-3.5 h-3.5" />
@@ -704,15 +770,158 @@ export const AssignmentDetailPage: React.FC = () => {
                 </div>
             )}
 
+            {/* MODAL 0: TEACHER VIEW SUBMISSION DETAIL MODAL */}
+            <Dialog
+                open={isSubmissionDetailOpen}
+                onOpenChange={(open) => {
+                    setIsSubmissionDetailOpen(open);
+                    if (!open) setSelectedSubmissionDetail(null);
+                }}
+            >
+                <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <FileText className="w-5 h-5 text-primary" />
+                            Bài nộp của {selectedSubmissionDetail?.studentName || "sinh viên"}
+                        </DialogTitle>
+                    </DialogHeader>
+
+                    {isLoadingSubmissionDetail ? (
+                        <LoadingState label="Đang tải nội dung bài nộp..." />
+                    ) : selectedSubmissionDetail ? (
+                        <div className="space-y-4 py-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                                <span>
+                                    Nộp lúc: <strong>{formatDateTime(selectedSubmissionDetail.submittedAt)}</strong>
+                                    {selectedSubmissionDetail.late && (
+                                        <span className="text-amber-600 font-bold ml-1.5">(Nộp muộn)</span>
+                                    )}
+                                </span>
+                                {typeof selectedSubmissionDetail.score === "number" && (
+                                    <span className="font-bold text-emerald-700">
+                                        Điểm: {selectedSubmissionDetail.score} / {assignment.maxScore}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Nội dung câu trả lời
+                                </h4>
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                                    {selectedSubmissionDetail.textAnswer || "Sinh viên không nhập nội dung văn bản."}
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Tệp đính kèm đã nộp ({selectedSubmissionDetail.files?.length || 0})
+                                </h4>
+                                {selectedSubmissionDetail.files && selectedSubmissionDetail.files.length > 0 ? (
+                                    <div className="space-y-2">
+                                        {selectedSubmissionDetail.files.map((f) => (
+                                            <div
+                                                key={f.id}
+                                                className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-white"
+                                            >
+                                                <div className="flex items-center gap-2 text-sm text-slate-800 truncate">
+                                                    <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
+                                                    <span className="truncate">{f.fileName}</span>
+                                                    <span className="text-xs text-slate-400 shrink-0">
+                                                        ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                    </span>
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() =>
+                                                        void handleDownloadSubmissionFile(
+                                                            selectedSubmissionDetail.id,
+                                                            f.id,
+                                                            f.fileName
+                                                        )
+                                                    }
+                                                    disabled={downloadingSubmissionFileId === f.id}
+                                                    className="text-xs h-8 gap-1.5 shrink-0"
+                                                >
+                                                    <Download className="w-3.5 h-3.5" />
+                                                    {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}
+                                                </Button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-slate-500 italic">Không có tệp đính kèm.</p>
+                                )}
+                            </div>
+                        </div>
+                    ) : null}
+
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsSubmissionDetailOpen(false)}
+                        >
+                            Đóng
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             {/* MODAL 1: TEACHER GRADE MODAL */}
             <Dialog open={!!selectedSubForGrade} onOpenChange={(open) => !open && setSelectedSubForGrade(null)}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
                             <Award className="w-5 h-5 text-primary" />
                             Chấm điểm bài nộp - {selectedSubForGrade?.studentName}
                         </DialogTitle>
                     </DialogHeader>
+
+                    {isLoadingGradingDetail ? (
+                        <div className="py-3 text-xs text-slate-500">Đang tải nội dung bài làm...</div>
+                    ) : gradingSubmissionDetail && (
+                        <div className="space-y-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+                            <div className="space-y-1">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                    Nội dung sinh viên nộp
+                                </span>
+                                <p className="text-xs text-slate-800 whitespace-pre-line leading-relaxed max-h-40 overflow-y-auto">
+                                    {gradingSubmissionDetail.textAnswer || "Sinh viên không nhập nội dung văn bản."}
+                                </p>
+                            </div>
+                            {gradingSubmissionDetail.files && gradingSubmissionDetail.files.length > 0 && (
+                                <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                        Tệp đã nộp
+                                    </span>
+                                    <div className="flex flex-wrap gap-2">
+                                        {gradingSubmissionDetail.files.map((f) => (
+                                            <button
+                                                key={f.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    void handleDownloadSubmissionFile(
+                                                        gradingSubmissionDetail.id,
+                                                        f.id,
+                                                        f.fileName
+                                                    )
+                                                }
+                                                disabled={downloadingSubmissionFileId === f.id}
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-800 transition-colors disabled:opacity-50"
+                                            >
+                                                <Paperclip className="w-3.5 h-3.5 text-slate-400" />
+                                                <span>{f.fileName}</span>
+                                                <Download className="w-3.5 h-3.5 text-primary" />
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <form onSubmit={handleGradeSubmit} className="space-y-4 py-2">
                         <div className="space-y-1.5">

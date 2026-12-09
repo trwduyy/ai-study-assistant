@@ -178,6 +178,12 @@ public class AssignmentController {
         return ResponseEntity.ok(ApiResponse.success(submissionService.getMySubmission(id)));
     }
 
+    @GetMapping("/submissions/{id}")
+    @Operation(summary = "Xem chi tiết bài nộp (chủ bài nộp hoặc giảng viên lớp)")
+    public ResponseEntity<ApiResponse<SubmissionResponse>> getSubmissionDetail(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(submissionService.getSubmissionDetail(id)));
+    }
+
     @PutMapping("/submissions/{id}/grade")
     @Operation(summary = "Giảng viên chấm điểm, nhận xét và trả bài")
     public ResponseEntity<ApiResponse<SubmissionResponse>> gradeSubmission(

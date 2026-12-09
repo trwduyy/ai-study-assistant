@@ -292,6 +292,26 @@ public class SubmissionServiceImpl implements SubmissionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public SubmissionResponse getSubmissionDetail(Long submissionId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        Submission submission = submissionRepository.findWithDetailsById(submissionId)
+                .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
+        Long classId = submission.getAssignment().getClassroom().getId();
+        ClassMember member = classroomAccessService.requireActiveMember(classId, currentUserId);
+
+        boolean isSubmissionOwner = submission.getStudent().getId().equals(currentUserId);
+        boolean isClassTeacher = member.getClassRole() == ClassRole.OWNER_TEACHER
+                || member.getClassRole() == ClassRole.CO_TEACHER;
+        if (!isSubmissionOwner && !isClassTeacher) {
+            throw new AppException(ErrorCode.FORBIDDEN, "Bạn không có quyền xem chi tiết bài nộp này.");
+        }
+
+        List<SubmissionFile> files = submissionFileRepository.findBySubmissionIdOrderByIdAsc(submission.getId());
+        return assignmentMapper.toSubmissionResponse(submission, files);
+    }
+
+    @Override
     @Transactional
     public SubmissionResponse gradeSubmission(
             Long submissionId,

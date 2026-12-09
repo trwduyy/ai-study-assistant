@@ -30,6 +30,8 @@ public interface SubmissionService {
 
     SubmissionResponse getMySubmission(Long assignmentId);
 
+    SubmissionResponse getSubmissionDetail(Long submissionId);
+
     SubmissionResponse gradeSubmission(Long submissionId, GradeSubmissionRequest request, Integer ifMatchVersion);
 
     SubmissionResponse reopenSubmission(Long submissionId, ReopenSubmissionRequest request, Integer ifMatchVersion);
