@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
     CheckCircle2,
+    Eye,
+    EyeOff,
+    KeyRound,
     Lock,
+    Pencil,
     Search,
     Shield,
     ShieldAlert,
@@ -12,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "../../contexts/AuthContext";
 import adminService from "../../services/adminService";
+import { ApiRequestError } from "../../services/apiClient";
 import { AdminUserItem, UserRole, UserStatus } from "../../types";
 import { Avatar, AvatarFallback } from "../../components/ui/avatar";
 import { Badge } from "../../components/ui/badge";
@@ -103,6 +108,22 @@ export const AdminUsersPage: React.FC = () => {
     const [statusModalUser, setStatusModalUser] = useState<AdminUserItem | null>(null);
     const [nextStatus, setNextStatus] = useState<UserStatus>("LOCKED");
     const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
+
+    // Edit user info modal
+    const [editModalUser, setEditModalUser] = useState<AdminUserItem | null>(null);
+    const [editFullName, setEditFullName] = useState<string>("");
+    const [editEmail, setEditEmail] = useState<string>("");
+    const [editFormError, setEditFormError] = useState<string | null>(null);
+    const [isUpdatingInfo, setIsUpdatingInfo] = useState<boolean>(false);
+
+    // Reset password modal
+    const [passwordModalUser, setPasswordModalUser] = useState<AdminUserItem | null>(null);
+    const [newPassword, setNewPassword] = useState<string>("");
+    const [confirmPassword, setConfirmPassword] = useState<string>("");
+    const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
+    const [passwordFormError, setPasswordFormError] = useState<string | null>(null);
+    const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
 
     const fetchUsers = useCallback(async (): Promise<void> => {
         try {
@@ -196,6 +217,109 @@ export const AdminUsersPage: React.FC = () => {
             toast.error(err instanceof Error ? err.message : "Không thể cập nhật trạng thái tài khoản.");
         } finally {
             setIsUpdatingStatus(false);
+        }
+    };
+
+    const openEditModal = (target: AdminUserItem) => {
+        setEditModalUser(target);
+        setEditFullName(target.fullName);
+        setEditEmail(target.email);
+        setEditFormError(null);
+    };
+
+    const handleConfirmEditUser = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editModalUser) return;
+
+        const trimmedName = editFullName.trim();
+        const trimmedEmail = editEmail.trim();
+        if (trimmedName.length < 2) {
+            setEditFormError("Họ và tên phải có ít nhất 2 ký tự.");
+            return;
+        }
+        if (!trimmedEmail) {
+            setEditFormError("Email không được để trống.");
+            return;
+        }
+
+        try {
+            setIsUpdatingInfo(true);
+            setEditFormError(null);
+            const updated = await adminService.updateUserInfo(editModalUser.id, {
+                fullName: trimmedName,
+                email: trimmedEmail,
+                version: editModalUser.version
+            });
+            setUsers((prev) =>
+                prev.map((u) =>
+                    u.id === updated.id
+                        ? {
+                              ...u,
+                              fullName: updated.fullName,
+                              email: updated.email,
+                              version: updated.version
+                          }
+                        : u
+                )
+            );
+            toast.success("Đã cập nhật thông tin người dùng");
+            setEditModalUser(null);
+        } catch (err: unknown) {
+            if (err instanceof ApiRequestError && err.code === "VERSION_CONFLICT") {
+                const msg =
+                    "Dữ liệu người dùng vừa được cập nhật ở nơi khác. Danh sách đã được tải lại, vui lòng thử lại.";
+                setEditFormError(msg);
+                toast.error(msg);
+                void fetchUsers();
+                setEditModalUser(null);
+                return;
+            }
+            if (err instanceof ApiRequestError && err.code === "EMAIL_EXISTS") {
+                setEditFormError("Email này đã được sử dụng bởi tài khoản khác.");
+                return;
+            }
+            setEditFormError(
+                err instanceof Error ? err.message : "Không thể cập nhật thông tin người dùng."
+            );
+        } finally {
+            setIsUpdatingInfo(false);
+        }
+    };
+
+    const openPasswordModal = (target: AdminUserItem) => {
+        setPasswordModalUser(target);
+        setNewPassword("");
+        setConfirmPassword("");
+        setShowNewPassword(false);
+        setShowConfirmPassword(false);
+        setPasswordFormError(null);
+    };
+
+    const handleConfirmResetPassword = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!passwordModalUser) return;
+
+        if (newPassword.length < 8 || newPassword.length > 100) {
+            setPasswordFormError("Mật khẩu mới phải từ 8 đến 100 ký tự.");
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            setPasswordFormError("Xác nhận mật khẩu mới không khớp.");
+            return;
+        }
+
+        try {
+            setIsResettingPassword(true);
+            setPasswordFormError(null);
+            await adminService.resetUserPassword(passwordModalUser.id, { newPassword });
+            toast.success("Đã đặt lại mật khẩu thành công");
+            setPasswordModalUser(null);
+        } catch (err: unknown) {
+            setPasswordFormError(
+                err instanceof Error ? err.message : "Không thể đặt lại mật khẩu cho tài khoản này."
+            );
+        } finally {
+            setIsResettingPassword(false);
         }
     };
 
@@ -337,7 +461,29 @@ export const AdminUsersPage: React.FC = () => {
                                                     {new Date(item.createdAt).toLocaleDateString("vi-VN")}
                                                 </td>
                                                 <td className="py-3.5 px-4 text-right">
-                                                    <div className="flex items-center justify-end gap-2">
+                                                    <div className="flex flex-wrap items-center justify-end gap-2">
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            disabled={isSelf}
+                                                            onClick={() => openEditModal(item)}
+                                                            className="h-8 text-xs gap-1"
+                                                        >
+                                                            <Pencil className="h-3.5 w-3.5" />
+                                                            <span>Chỉnh sửa</span>
+                                                        </Button>
+
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            disabled={isSelf}
+                                                            onClick={() => openPasswordModal(item)}
+                                                            className="h-8 text-xs gap-1"
+                                                        >
+                                                            <KeyRound className="h-3.5 w-3.5" />
+                                                            <span>Đặt lại mật khẩu</span>
+                                                        </Button>
+
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
@@ -476,6 +622,161 @@ export const AdminUsersPage: React.FC = () => {
                                 : "Mở khóa tài khoản"}
                         </Button>
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Edit User Info Dialog */}
+            <Dialog open={!!editModalUser} onOpenChange={(open) => !open && setEditModalUser(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Chỉnh sửa thông tin người dùng</DialogTitle>
+                        <DialogDescription>
+                            Cập nhật họ tên và email cho tài khoản{" "}
+                            <strong>{editModalUser?.fullName}</strong> (ID: {editModalUser?.id}).
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={(e) => void handleConfirmEditUser(e)} className="space-y-4 py-1">
+                        {editFormError && <ErrorBanner message={editFormError} />}
+
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">Họ và tên</label>
+                            <Input
+                                value={editFullName}
+                                onChange={(e) => setEditFullName(e.target.value)}
+                                placeholder="Nhập họ và tên"
+                                disabled={isUpdatingInfo}
+                                required
+                                minLength={2}
+                                maxLength={150}
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">Email</label>
+                            <Input
+                                type="email"
+                                value={editEmail}
+                                onChange={(e) => setEditEmail(e.target.value)}
+                                placeholder="user@example.com"
+                                disabled={isUpdatingInfo}
+                                required
+                                maxLength={255}
+                            />
+                        </div>
+
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setEditModalUser(null)}
+                                disabled={isUpdatingInfo}
+                            >
+                                Hủy
+                            </Button>
+                            <Button type="submit" disabled={isUpdatingInfo}>
+                                {isUpdatingInfo ? "Đang lưu..." : "Lưu thay đổi"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Reset User Password Dialog */}
+            <Dialog
+                open={!!passwordModalUser}
+                onOpenChange={(open) => !open && setPasswordModalUser(null)}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Đặt lại mật khẩu người dùng</DialogTitle>
+                        <DialogDescription>
+                            Đặt mật khẩu mới cho tài khoản{" "}
+                            <strong>{passwordModalUser?.fullName}</strong> ({passwordModalUser?.email}). Tất cả phiên đăng nhập hiện tại của người dùng này sẽ bị thu hồi.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={(e) => void handleConfirmResetPassword(e)} className="space-y-4 py-1">
+                        {passwordFormError && <ErrorBanner message={passwordFormError} />}
+
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">Mật khẩu mới</label>
+                            <div className="relative">
+                                <Input
+                                    type={showNewPassword ? "text" : "password"}
+                                    value={newPassword}
+                                    onChange={(e) => setNewPassword(e.target.value)}
+                                    placeholder="Tối thiểu 8 ký tự"
+                                    className="pr-10"
+                                    disabled={isResettingPassword}
+                                    required
+                                    minLength={8}
+                                    maxLength={100}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowNewPassword((prev) => !prev)}
+                                    aria-label={showNewPassword ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                >
+                                    {showNewPassword ? (
+                                        <EyeOff className="h-4 w-4" />
+                                    ) : (
+                                        <Eye className="h-4 w-4" />
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                                Xác nhận mật khẩu mới
+                            </label>
+                            <div className="relative">
+                                <Input
+                                    type={showConfirmPassword ? "text" : "password"}
+                                    value={confirmPassword}
+                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                    placeholder="Nhập lại mật khẩu mới"
+                                    className="pr-10"
+                                    disabled={isResettingPassword}
+                                    required
+                                    minLength={8}
+                                    maxLength={100}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                    aria-label={
+                                        showConfirmPassword
+                                            ? "Ẩn xác nhận mật khẩu"
+                                            : "Hiện xác nhận mật khẩu"
+                                    }
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                >
+                                    {showConfirmPassword ? (
+                                        <EyeOff className="h-4 w-4" />
+                                    ) : (
+                                        <Eye className="h-4 w-4" />
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setPasswordModalUser(null)}
+                                disabled={isResettingPassword}
+                            >
+                                Hủy
+                            </Button>
+                            <Button type="submit" variant="danger" disabled={isResettingPassword}>
+                                {isResettingPassword ? "Đang đặt lại..." : "Xác nhận đặt lại mật khẩu"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
         </div>

@@ -4,6 +4,8 @@ import com.aistudy.assistant.common.dto.ApiResponse;
 import com.aistudy.assistant.common.dto.PageMeta;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.identity.dto.AdminResetPasswordRequest;
+import com.aistudy.assistant.identity.dto.AdminUpdateUserRequest;
 import com.aistudy.assistant.identity.dto.ChangePasswordRequest;
 import com.aistudy.assistant.identity.dto.UpdateProfileRequest;
 import com.aistudy.assistant.identity.dto.UpdateUserRoleRequest;
@@ -82,6 +84,28 @@ public class UserController {
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         Page<UserSummaryResponse> page = userService.getUsers(role, status, keyword, pageable);
         return ResponseEntity.ok(ApiResponse.success(page.getContent(), PageMeta.ofPage(page)));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Cập nhật thông tin người dùng (Admin)")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> updateUserInfo(
+            @PathVariable Long id,
+            @Valid @RequestBody AdminUpdateUserRequest request,
+            @RequestHeader(value = "If-Match", required = false) String ifMatchHeader) {
+        Integer ifMatchVersion = parseIfMatchVersion(ifMatchHeader);
+        UserProfileResponse response = userService.updateUserInfo(id, request, ifMatchVersion);
+        return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    @PutMapping("/{id}/password")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Đặt lại mật khẩu người dùng (Admin)")
+    public ResponseEntity<ApiResponse<Void>> resetUserPassword(
+            @PathVariable Long id,
+            @Valid @RequestBody AdminResetPasswordRequest request) {
+        userService.resetUserPassword(id, request);
+        return ResponseEntity.ok(ApiResponse.success(null));
     }
 
     @PutMapping("/{id}/role")
