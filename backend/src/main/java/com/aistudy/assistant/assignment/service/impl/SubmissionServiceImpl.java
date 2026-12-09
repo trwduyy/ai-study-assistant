@@ -498,9 +498,18 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (files == null || files.isEmpty()) {
             return List.of();
         }
-        return files.stream()
-                .filter(f -> f != null && !f.isEmpty())
-                .toList();
+        List<MultipartFile> result = new ArrayList<>();
+        for (MultipartFile f : files) {
+            if (f == null) {
+                continue;
+            }
+            if (f.isEmpty()) {
+                String name = StringUtils.hasText(f.getOriginalFilename()) ? f.getOriginalFilename() : "file";
+                throw new AppException(ErrorCode.BAD_REQUEST, "Tệp tải lên không được để trống (0 byte): " + name);
+            }
+            result.add(f);
+        }
+        return result;
     }
 
     private List<FileStorageService.StoredFile> storeFilesOutsideTransaction(
