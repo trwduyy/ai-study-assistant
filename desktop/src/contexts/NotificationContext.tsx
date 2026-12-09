@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { NotificationItem, UserRole } from "../types";
 import notificationService from "../services/notificationService";
+import { classroomService } from "../services/classroomService";
 import { useAuth } from "./AuthContext";
 import { useWebSocket } from "./WebSocketContext";
 
@@ -170,6 +171,25 @@ export const NotificationProvider: React.FC<React.PropsWithChildren> = ({ childr
         async (item: NotificationItem): Promise<void> => {
             if (!item.readAt) {
                 void markAsRead(item.id);
+            }
+            const type = (item.targetType || "").toUpperCase();
+            if (type === "CLASS_JOIN_REQUEST" && item.targetId) {
+                try {
+                    const req = await classroomService.getJoinRequestById(item.targetId);
+                    const isTeacherOrAdmin = user?.role === "TEACHER" || user?.role === "ADMIN";
+                    if (isTeacherOrAdmin) {
+                        navigate(`/classes/${req.classId}?tab=members`);
+                        return;
+                    }
+                    if (req.status === "APPROVED") {
+                        navigate(`/classes/${req.classId}`);
+                        return;
+                    }
+                } catch {
+                    // Fall back to /classes if the request cannot be resolved
+                }
+                navigate("/classes");
+                return;
             }
             const targetPath = resolveNotificationTargetPath(item, user?.role);
             navigate(targetPath);

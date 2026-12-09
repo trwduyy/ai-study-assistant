@@ -6,6 +6,7 @@ import axios, {
 } from "axios";
 import { ApiResponse, TokenRefreshResponse } from "../types";
 import tokenStorage from "./tokenStorage";
+import savedAccountsService from "./savedAccountsService";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
 
@@ -237,7 +238,16 @@ apiClient.interceptors.response.use(
                     throw new Error("Không nhận được phiên làm việc mới.");
                 }
 
+                const activeUserId = tokenStorage.getUser()?.id;
                 tokenStorage.setTokens(tokenPayload.accessToken, tokenPayload.refreshToken);
+                if (activeUserId !== undefined) {
+                    // Keep the vault in sync with refresh-token rotation (no-op if not saved).
+                    await savedAccountsService.updateTokens(
+                        activeUserId,
+                        tokenPayload.accessToken,
+                        tokenPayload.refreshToken
+                    );
+                }
                 processQueue(null, tokenPayload.accessToken);
 
                 originalRequest.headers = AxiosHeaders.from(originalRequest.headers);

@@ -45,6 +45,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { Pagination } from "../components/ui/pagination";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
+import { formatDate, formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { toast } from "sonner";
 
@@ -610,7 +611,7 @@ export const MaterialStudyPage: React.FC = () => {
                                                     Model: {activeSummary.model}
                                                 </Badge>
                                                 <span className="text-xs text-slate-400">
-                                                    {new Date(activeSummary.createdAt).toLocaleString("vi-VN")}
+                                                    {formatDateTime(activeSummary.createdAt)}
                                                 </span>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -702,7 +703,7 @@ export const MaterialStudyPage: React.FC = () => {
                                                                 : "Bản tóm tắt chi tiết"}
                                                         </p>
                                                         <p className="text-[10px] text-slate-400 mt-0.5">
-                                                            {new Date(sum.createdAt).toLocaleDateString("vi-VN")}
+                                                            {formatDate(sum.createdAt)}
                                                         </p>
                                                     </div>
                                                     <span className="text-[10px] font-mono text-slate-400">

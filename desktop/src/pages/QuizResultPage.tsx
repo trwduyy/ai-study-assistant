@@ -17,6 +17,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
+import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 
 export const QuizResultPage: React.FC = () => {
@@ -119,7 +120,7 @@ export const QuizResultPage: React.FC = () => {
                             <div className="space-y-1">
                                 <h1 className="text-xl font-bold text-slate-900">{attempt.quizTitle}</h1>
                                 <p className="text-xs text-slate-500">
-                                    Nộp bài lúc {new Date(attempt.submittedAt).toLocaleString("vi-VN")}
+                                    Nộp bài lúc {formatDateTime(attempt.submittedAt)}
                                 </p>
                                 <div className="flex items-center gap-2 pt-1">
                                     <Badge variant={isPassed ? "success" : "danger"} className="text-xs">

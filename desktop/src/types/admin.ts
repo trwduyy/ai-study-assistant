@@ -13,6 +13,16 @@ export interface AdminUserItem {
     updatedAt: string;
 }
 
+export interface AdminUpdateUserRequest {
+    fullName: string;
+    email: string;
+    version: number;
+}
+
+export interface AdminResetPasswordRequest {
+    newPassword: string;
+}
+
 export interface AdminClassItem {
     id: number;
     code: string;

@@ -1,5 +1,7 @@
 package com.aistudy.assistant.identity.service;
 
+import com.aistudy.assistant.identity.dto.AdminResetPasswordRequest;
+import com.aistudy.assistant.identity.dto.AdminUpdateUserRequest;
 import com.aistudy.assistant.identity.dto.ChangePasswordRequest;
 import com.aistudy.assistant.identity.dto.UpdateProfileRequest;
 import com.aistudy.assistant.identity.dto.UpdateUserRoleRequest;
@@ -20,6 +22,10 @@ public interface UserService {
     void changePassword(ChangePasswordRequest request);
 
     Page<UserSummaryResponse> getUsers(UserRole role, UserStatus status, String keyword, Pageable pageable);
+
+    UserProfileResponse updateUserInfo(Long userId, AdminUpdateUserRequest request, Integer ifMatchVersion);
+
+    void resetUserPassword(Long userId, AdminResetPasswordRequest request);
 
     UserProfileResponse updateUserRole(Long userId, UpdateUserRoleRequest request, Integer ifMatchVersion);
 

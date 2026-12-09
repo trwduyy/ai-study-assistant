@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
     BookOpen,
@@ -16,12 +16,10 @@ import {
     UserCircle,
     BarChart3,
     ClipboardList,
-    BrainCircuit,
-    ShieldCheck
+    BrainCircuit
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { UserRole } from "../../types";
-import ReportFeedbackDialog from "../common/ReportFeedbackDialog";
 
 interface MenuItem {
     path: string;
@@ -53,6 +51,7 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
         { path: "/profile", label: "Hồ sơ", icon: UserCircle }
     ],
     ADMIN: [
+        { path: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
         { path: "/admin/users", label: "Người dùng", icon: Users },
         { path: "/admin/classes", label: "Lớp học", icon: BookOpen },
         { path: "/admin/reports", label: "Báo cáo & Nhật ký", icon: Flag },
@@ -64,7 +63,6 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
 export const Sidebar: React.FC = () => {
     const location = useLocation();
     const { user } = useAuth();
-    const [isReportOpen, setIsReportOpen] = useState(false);
     const menuItems = menuByRole[user?.role ?? "STUDENT"];
 
     const isActive = (path: string) => {
@@ -78,12 +76,17 @@ export const Sidebar: React.FC = () => {
         if (path === "/calendar") {
             return location.pathname.startsWith("/calendar") || location.pathname.startsWith("/schedule");
         }
+        if (path === "/admin/reports") {
+            return (
+                location.pathname.startsWith("/admin/reports") ||
+                location.pathname.startsWith("/admin/audit-logs")
+            );
+        }
         return location.pathname.startsWith(path);
     };
 
     return (
-        <>
-            <aside className="w-64 bg-slate-900 text-white flex flex-col shrink-0 h-screen sticky top-0">
+        <aside className="w-64 bg-slate-900 text-white flex flex-col shrink-0 h-screen sticky top-0">
                 <div className="h-16 flex items-center gap-3 px-6 border-b border-slate-800">
                     <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-white shadow-lg shadow-primary/30">
                         <GraduationCap className="w-6 h-6" />
@@ -122,27 +125,7 @@ export const Sidebar: React.FC = () => {
                         );
                     })}
                 </nav>
-
-                <div className="p-3 border-t border-slate-800 space-y-2.5 text-xs">
-                    <button
-                        type="button"
-                        onClick={() => setIsReportOpen(true)}
-                        className="w-full flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
-                    >
-                        <Flag className="h-3.5 w-3.5 text-amber-400" />
-                        <span>Gửi báo cáo / Góp ý</span>
-                    </button>
-                    <div className="text-slate-400 text-center">
-                        <p className="flex items-center justify-center gap-1 font-medium text-slate-300">
-                            <ShieldCheck className="h-3.5 w-3.5" /> Phiên bản V2
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">Học tập và giảng dạy thông minh</p>
-                    </div>
-                </div>
             </aside>
-
-            <ReportFeedbackDialog open={isReportOpen} onOpenChange={setIsReportOpen} />
-        </>
     );
 };
 

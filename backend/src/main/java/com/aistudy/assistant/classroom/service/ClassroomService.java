@@ -37,6 +37,10 @@ public interface ClassroomService {
 
     Page<ClassJoinRequestResponse> getJoinRequests(Long classId, JoinRequestStatus status, Pageable pageable);
 
+    Page<ClassJoinRequestResponse> getMyJoinRequests(JoinRequestStatus status, Pageable pageable);
+
+    ClassJoinRequestResponse getJoinRequestById(Long reqId);
+
     ClassJoinRequestResponse decideJoinRequest(Long classId, Long reqId, DecideJoinRequestRequest request);
 
     Page<ClassMemberResponse> getMembers(Long classId, ClassRole role, Pageable pageable);
@@ -52,6 +56,8 @@ public interface ClassroomService {
     ClassPostResponse createPost(Long classId, CreateClassPostRequest request);
 
     ClassPostResponse pinPost(Long classId, Long postId, PinClassPostRequest request);
+
+    void deletePost(Long classId, Long postId);
 
     Page<ClassMaterialResponse> getMaterials(Long classId, Pageable pageable);
 

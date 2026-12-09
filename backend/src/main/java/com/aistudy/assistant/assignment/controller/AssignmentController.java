@@ -99,6 +99,25 @@ public class AssignmentController {
         return ResponseEntity.ok(ApiResponse.success(assignmentService.getAssignmentDetail(id)));
     }
 
+    @GetMapping("/assignments/{id}/attachments/{attachmentId}/download")
+    @Operation(summary = "Tải tệp đính kèm đề bài (thành viên lớp)")
+    public ResponseEntity<Resource> downloadAttachment(
+            @PathVariable Long id,
+            @PathVariable Long attachmentId) {
+        AssignmentService.AssignmentAttachmentDownload download = assignmentService.downloadAttachment(id, attachmentId);
+        String encodedFilename = URLEncoder.encode(download.fileName(), StandardCharsets.UTF_8)
+                .replace("+", "%20");
+        MediaType contentType = MediaType.parseMediaType(download.mimeType());
+
+        return ResponseEntity.ok()
+                .contentType(contentType)
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + download.fileName() + "\"; filename*=UTF-8''" + encodedFilename
+                )
+                .body(download.resource());
+    }
+
     @PutMapping("/assignments/{id}")
     @Operation(summary = "Cập nhật bài tập (kiểm tra version hoặc header If-Match)")
     public ResponseEntity<ApiResponse<AssignmentResponse>> updateAssignment(
@@ -157,6 +176,12 @@ public class AssignmentController {
     @Operation(summary = "Sinh viên xem bài nộp của bản thân")
     public ResponseEntity<ApiResponse<SubmissionResponse>> getMySubmission(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success(submissionService.getMySubmission(id)));
+    }
+
+    @GetMapping("/submissions/{id}")
+    @Operation(summary = "Xem chi tiết bài nộp (chủ bài nộp hoặc giảng viên lớp)")
+    public ResponseEntity<ApiResponse<SubmissionResponse>> getSubmissionDetail(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(submissionService.getSubmissionDetail(id)));
     }
 
     @PutMapping("/submissions/{id}/grade")

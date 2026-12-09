@@ -189,9 +189,52 @@ export const assignmentService = {
         return response.data.data;
     },
 
-    getDownloadSubmissionFileUrl(submissionId: number, fileId: number): string {
-        const baseURL = apiClient.defaults.baseURL || "http://localhost:8080/api/v1";
-        return `${baseURL}/submissions/${submissionId}/download?fileId=${fileId}`;
+    async downloadAttachment(
+        assignmentId: number,
+        attachmentId: number,
+        defaultFileName = "attachment"
+    ): Promise<void> {
+        const response = await apiClient.get(
+            `/assignments/${assignmentId}/attachments/${attachmentId}/download`,
+            { responseType: "blob" }
+        );
+        const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.setAttribute("download", defaultFileName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(blobUrl);
+    },
+
+    async getSubmissionDetail(submissionId: number): Promise<Submission> {
+        const response = await apiClient.get<ApiResponse<Submission>>(
+            `/submissions/${submissionId}`
+        );
+        return response.data.data;
+    },
+
+    async downloadSubmissionFile(
+        submissionId: number,
+        fileId: number,
+        defaultFileName = "submission-file"
+    ): Promise<void> {
+        const response = await apiClient.get(
+            `/submissions/${submissionId}/download`,
+            {
+                params: { fileId },
+                responseType: "blob"
+            }
+        );
+        const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.setAttribute("download", defaultFileName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(blobUrl);
     }
 };
 

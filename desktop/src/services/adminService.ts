@@ -1,6 +1,8 @@
 import apiClient from "./apiClient";
 import {
     AdminClassItem,
+    AdminResetPasswordRequest,
+    AdminUpdateUserRequest,
     AdminUserItem,
     ApiResponse,
     AuditLogItem,
@@ -54,6 +56,23 @@ export const adminService = {
             }
         );
         return response.data.data;
+    },
+
+    async updateUserInfo(userId: number, data: AdminUpdateUserRequest): Promise<User> {
+        const response = await apiClient.put<ApiResponse<User>>(
+            `/users/${userId}`,
+            data,
+            {
+                headers: {
+                    "If-Match": `"${data.version}"`
+                }
+            }
+        );
+        return response.data.data;
+    },
+
+    async resetUserPassword(userId: number, data: AdminResetPasswordRequest): Promise<void> {
+        await apiClient.put<ApiResponse<null>>(`/users/${userId}/password`, data);
     },
 
     async updateUserStatus(userId: number, status: UserStatus, version: number): Promise<User> {

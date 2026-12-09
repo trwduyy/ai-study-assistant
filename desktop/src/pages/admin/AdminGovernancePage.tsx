@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import adminService from "../../services/adminService";
+import { formatDateTime } from "../../utils/dateFormat";
 import {
     AuditLogItem,
     ReportItem,
@@ -52,6 +53,16 @@ function getReportTypeLabel(type: string): string {
             return type;
     }
 }
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+    USER_INFO_UPDATED: "Cập nhật thông tin người dùng",
+    USER_PASSWORD_RESET: "Đặt lại mật khẩu người dùng",
+    USER_ROLE_UPDATED: "Đổi vai trò người dùng",
+    USER_STATUS_UPDATED: "Đổi trạng thái người dùng",
+    CLASSROOM_STATUS_UPDATED: "Đổi trạng thái lớp học",
+    REPORT_RESOLVED: "Xử lý báo cáo",
+    SYSTEM_SETTINGS_UPDATED: "Cập nhật cấu hình hệ thống"
+};
 
 export const AdminGovernancePage: React.FC = () => {
     const location = useLocation();
@@ -379,7 +390,7 @@ export const AdminGovernancePage: React.FC = () => {
                                                         )}
                                                     </td>
                                                     <td className="py-3.5 px-4 text-xs text-muted-foreground">
-                                                        {new Date(report.createdAt).toLocaleString("vi-VN")}
+                                                        {formatDateTime(report.createdAt)}
                                                     </td>
                                                     <td className="py-3.5 px-4 text-right">
                                                         <Button
@@ -599,14 +610,29 @@ export const AdminGovernancePage: React.FC = () => {
                             setAuditPage(0);
                             void fetchAuditLogs();
                         }}
-                        className="flex items-center gap-2 w-full sm:w-96"
+                        className="flex flex-wrap items-center gap-2"
                     >
                         <Input
                             value={auditActionFilter}
                             onChange={(e) => setAuditActionFilter(e.target.value)}
-                            placeholder="Lọc theo mã hành động (ví dụ: REPORT_RESOLVED)..."
-                            className="h-9 text-xs"
+                            placeholder="Lọc theo mã hành động (ví dụ: USER_INFO_UPDATED)..."
+                            className="h-9 text-xs w-full sm:w-80"
                         />
+                        <select
+                            value={AUDIT_ACTION_LABELS[auditActionFilter] ? auditActionFilter : ""}
+                            onChange={(e) => {
+                                setAuditActionFilter(e.target.value);
+                                setAuditPage(0);
+                            }}
+                            className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium"
+                        >
+                            <option value="">Chọn nhanh loại hành động...</option>
+                            {Object.entries(AUDIT_ACTION_LABELS).map(([code, label]) => (
+                                <option key={code} value={code}>
+                                    {label} ({code})
+                                </option>
+                            ))}
+                        </select>
                         <Button type="submit" variant="outline" size="sm" className="h-9 text-xs shrink-0">
                             Lọc
                         </Button>
@@ -644,15 +670,22 @@ export const AdminGovernancePage: React.FC = () => {
                                             {auditLogs.map((log) => (
                                                 <tr key={log.id} className="hover:bg-slate-50/70">
                                                     <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
-                                                        {new Date(log.createdAt).toLocaleString("vi-VN")}
+                                                        {formatDateTime(log.createdAt)}
                                                     </td>
                                                     <td className="py-3 px-4 text-xs font-medium text-slate-800">
                                                         {log.userEmail || `User #${log.userId ?? "Hệ thống"}`}
                                                     </td>
                                                     <td className="py-3 px-4">
-                                                        <Badge variant="outline" className="font-mono text-[11px]">
-                                                            {log.action}
-                                                        </Badge>
+                                                        <div className="flex flex-col gap-0.5">
+                                                            {AUDIT_ACTION_LABELS[log.action] && (
+                                                                <span className="text-xs font-medium text-slate-800">
+                                                                    {AUDIT_ACTION_LABELS[log.action]}
+                                                                </span>
+                                                            )}
+                                                            <Badge variant="outline" className="font-mono text-[11px] w-fit">
+                                                                {log.action}
+                                                            </Badge>
+                                                        </div>
                                                     </td>
                                                     <td className="py-3 px-4 text-xs text-slate-600">
                                                         {log.objectType
@@ -747,7 +780,7 @@ export const AdminGovernancePage: React.FC = () => {
                                     <p className="text-xs text-muted-foreground">
                                         Đã xử lý bởi <strong>{selectedReport.handledByName}</strong> lúc{" "}
                                         {selectedReport.handledAt
-                                            ? new Date(selectedReport.handledAt).toLocaleString("vi-VN")
+                                            ? formatDateTime(selectedReport.handledAt)
                                             : ""}
                                     </p>
                                 )}

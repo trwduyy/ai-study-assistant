@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { classroomService } from "../services/classroomService";
-import { Classroom, ClassroomStatus } from "../types";
+import { ClassJoinRequest, Classroom, ClassroomStatus } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -34,6 +34,8 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { DateInput } from "../components/ui/date-input";
+import { formatDate, formatDateTime } from "../utils/dateFormat";
 import { Pagination } from "../components/ui/pagination";
 
 export const ClassesPage: React.FC = () => {
@@ -67,6 +69,7 @@ export const ClassesPage: React.FC = () => {
     const [isJoinOpen, setIsJoinOpen] = useState<boolean>(false);
     const [joinCode, setJoinCode] = useState<string>("");
     const [isJoining, setIsJoining] = useState<boolean>(false);
+    const [myJoinRequests, setMyJoinRequests] = useState<ClassJoinRequest[]>([]);
 
     // Copy helper state
     const [copiedClassId, setCopiedClassId] = useState<number | null>(null);
@@ -93,9 +96,25 @@ export const ClassesPage: React.FC = () => {
         }
     };
 
+    const fetchMyJoinRequests = async () => {
+        if (isTeacher) {
+            return;
+        }
+        try {
+            const res = await classroomService.getMyJoinRequests("PENDING", 0, 20);
+            setMyJoinRequests(res.items.filter((req) => req.status === "PENDING"));
+        } catch {
+            // Non-blocking: main class list remains usable even if request history fails
+        }
+    };
+
     useEffect(() => {
         void fetchClasses();
     }, [page, statusFilter]);
+
+    useEffect(() => {
+        void fetchMyJoinRequests();
+    }, [isTeacher]);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -176,6 +195,7 @@ export const ClassesPage: React.FC = () => {
             setIsJoinOpen(false);
             setJoinCode("");
             void fetchClasses();
+            void fetchMyJoinRequests();
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Không thể gửi yêu cầu tham gia lớp.");
         } finally {
@@ -187,22 +207,31 @@ export const ClassesPage: React.FC = () => {
         switch (status) {
             case "OPEN":
                 return (
-                    <Badge variant="success" className="gap-1 text-xs font-semibold">
-                        <DoorOpen className="w-3 h-3" />
+                    <Badge
+                        variant="success"
+                        icon={<DoorOpen className="w-3 h-3" />}
+                        className="gap-1 text-xs font-semibold whitespace-nowrap"
+                    >
                         Đang mở
                     </Badge>
                 );
             case "CLOSED":
                 return (
-                    <Badge variant="warning" className="gap-1 text-xs font-semibold">
-                        <Lock className="w-3 h-3" />
+                    <Badge
+                        variant="warning"
+                        icon={<Lock className="w-3 h-3" />}
+                        className="gap-1 text-xs font-semibold whitespace-nowrap"
+                    >
                         Đã đóng
                     </Badge>
                 );
             case "ARCHIVED":
                 return (
-                    <Badge variant="outline" className="gap-1 text-xs font-semibold text-slate-500">
-                        <Archive className="w-3 h-3" />
+                    <Badge
+                        variant="outline"
+                        icon={<Archive className="w-3 h-3" />}
+                        className="gap-1 text-xs font-semibold text-slate-500 whitespace-nowrap"
+                    >
                         Lưu trữ
                     </Badge>
                 );
@@ -289,6 +318,59 @@ export const ClassesPage: React.FC = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Student Join Requests Status */}
+            {!isTeacher && myJoinRequests.length > 0 && (
+                <Card className="border-slate-200 shadow-sm">
+                    <CardContent className="p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                <Clock className="w-4 h-4 text-teal-700" />
+                                <span>Yêu cầu tham gia lớp đã gửi ({myJoinRequests.length})</span>
+                            </h2>
+                        </div>
+                        <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                            {myJoinRequests.map((req) => (
+                                <div
+                                    key={req.id}
+                                    className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                                >
+                                    <div className="space-y-0.5 min-w-0">
+                                        <p className="font-semibold text-slate-900 truncate">
+                                            {req.className}
+                                        </p>
+                                        <p className="text-slate-500">
+                                            Gửi lúc: {formatDateTime(req.createdAt)}
+                                            {req.decidedAt && ` • Xử lý lúc: ${formatDateTime(req.decidedAt)}`}
+                                        </p>
+                                        {req.status === "REJECTED" && req.rejectionReason && (
+                                            <p className="text-rose-600">
+                                                Lý do từ chối: {req.rejectionReason}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <Badge
+                                        variant={
+                                            req.status === "PENDING"
+                                                ? "warning"
+                                                : req.status === "APPROVED"
+                                                ? "success"
+                                                : "danger"
+                                        }
+                                        className="shrink-0 w-fit whitespace-nowrap"
+                                    >
+                                        {req.status === "PENDING"
+                                            ? "Đang chờ duyệt"
+                                            : req.status === "APPROVED"
+                                            ? "Đã duyệt"
+                                            : "Từ chối"}
+                                    </Badge>
+                                </div>
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
 
             {/* Classes Grid */}
             {isLoading ? (
@@ -412,7 +494,7 @@ export const ClassesPage: React.FC = () => {
                                     <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between">
                                         <span className="text-[11px] text-slate-400">
                                             {cls.startAt
-                                                ? `Bắt đầu: ${new Date(cls.startAt).toLocaleDateString("vi-VN")}`
+                                                ? `Bắt đầu: ${formatDate(cls.startAt)}`
                                                 : "Lớp học phần"}
                                         </span>
                                         <Button
@@ -534,10 +616,9 @@ export const ClassesPage: React.FC = () => {
                                     <label className="text-xs font-semibold text-slate-700">
                                         Ngày bắt đầu
                                     </label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         value={startAt}
-                                        onChange={(e) => setStartAt(e.target.value)}
+                                        onChange={setStartAt}
                                         disabled={isSubmitting}
                                         className="text-xs"
                                     />
@@ -546,10 +627,9 @@ export const ClassesPage: React.FC = () => {
                                     <label className="text-xs font-semibold text-slate-700">
                                         Ngày kết thúc
                                     </label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         value={endAt}
-                                        onChange={(e) => setEndAt(e.target.value)}
+                                        onChange={setEndAt}
                                         disabled={isSubmitting}
                                         className="text-xs"
                                     />

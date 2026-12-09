@@ -32,6 +32,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
+import { formatDate } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { toast } from "sonner";
 
@@ -676,7 +677,7 @@ export const FlashcardsPage: React.FC = () => {
                                                 <span className="font-bold text-slate-500">Thẻ #{i + 1}</span>
                                                 {card.nextReviewAt && (
                                                     <span>
-                                                        Ôn tiếp: {new Date(card.nextReviewAt).toLocaleDateString("vi-VN")}
+                                                        Ôn tiếp: {formatDate(card.nextReviewAt)}
                                                     </span>
                                                 )}
                                             </div>

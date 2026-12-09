@@ -86,6 +86,7 @@ public class NotificationWorker {
     private NotificationText formatNotificationText(String eventType, Map<String, Object> payload) {
         String className = str(payload.get("className"), "lớp học");
         String studentName = str(payload.get("studentName"), "Sinh viên");
+        String authorName = str(payload.get("authorName"), "Giảng viên");
         String title = str(payload.get("title"), str(payload.get("assignmentTitle"), "mục học tập"));
 
         return switch (eventType) {
@@ -108,6 +109,10 @@ public class NotificationWorker {
             case "CLASS_CO_TEACHER_ADDED" -> new NotificationText(
                     "Bạn được phân công đồng giảng dạy",
                     "Bạn đã được thêm làm giảng viên đồng giảng dạy của lớp " + className + "."
+            );
+            case "CLASS_POST_CREATED" -> new NotificationText(
+                    "Thông báo mới trong lớp " + className,
+                    authorName + " vừa đăng \"" + title + "\" lên bảng tin."
             );
             case "ASSIGNMENT_CREATED" -> new NotificationText(
                     "Bài tập mới trong lớp " + className,

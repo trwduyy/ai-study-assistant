@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { useAuth } from "../contexts/AuthContext";
 import { useWebSocket } from "../contexts/WebSocketContext";
 import { ApiRequestError } from "../services/apiClient";
+import { formatShortDate, formatTime } from "../utils/dateFormat";
 import chatService from "../services/chatService";
 import classroomService from "../services/classroomService";
 import {
@@ -74,14 +75,7 @@ function getInitials(name: string): string {
 }
 
 function formatMessageTime(isoDate: string): string {
-    const date = new Date(isoDate);
-    if (Number.isNaN(date.getTime())) {
-        return "";
-    }
-    return date.toLocaleTimeString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit"
-    });
+    return formatTime(isoDate, "");
 }
 
 function formatConversationTime(isoDate: string): string {
@@ -98,10 +92,7 @@ function formatConversationTime(isoDate: string): string {
     if (isSameDay) {
         return formatMessageTime(isoDate);
     }
-    return date.toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit"
-    });
+    return formatShortDate(isoDate, "");
 }
 
 function isAccessForbiddenError(err: unknown): boolean {

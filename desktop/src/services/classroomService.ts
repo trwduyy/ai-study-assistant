@@ -77,6 +77,27 @@ export const classroomService = {
         return response.data.data;
     },
 
+    async getMyJoinRequests(
+        status?: JoinRequestStatus,
+        page: number = 0,
+        size: number = 20
+    ): Promise<{ items: ClassJoinRequest[]; meta?: PageMeta | null }> {
+        const response = await apiClient.get<ApiResponse<ClassJoinRequest[]>>("/classes/join-requests/me", {
+            params: { status, page, size }
+        });
+        return {
+            items: response.data.data || [],
+            meta: response.data.meta
+        };
+    },
+
+    async getJoinRequestById(reqId: number): Promise<ClassJoinRequest> {
+        const response = await apiClient.get<ApiResponse<ClassJoinRequest>>(
+            `/classes/join-requests/${reqId}`
+        );
+        return response.data.data;
+    },
+
     async getJoinRequests(
         classId: number,
         status: JoinRequestStatus = "PENDING",
@@ -165,6 +186,10 @@ export const classroomService = {
         return response.data.data;
     },
 
+    async deletePost(classId: number, postId: number): Promise<void> {
+        await apiClient.delete<ApiResponse<null>>(`/classes/${classId}/posts/${postId}`);
+    },
+
     // -------------------------------------------------------------
     // Class Materials
     // -------------------------------------------------------------
@@ -195,9 +220,18 @@ export const classroomService = {
         return response.data.data;
     },
 
-    getDownloadMaterialUrl(materialId: number): string {
-        const baseURL = apiClient.defaults.baseURL || "http://localhost:8080/api/v1";
-        return `${baseURL}/class-materials/${materialId}/download`;
+    async downloadMaterial(materialId: number, defaultFileName = "material"): Promise<void> {
+        const response = await apiClient.get(`/class-materials/${materialId}/download`, {
+            responseType: "blob"
+        });
+        const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.setAttribute("download", defaultFileName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(blobUrl);
     }
 };
 

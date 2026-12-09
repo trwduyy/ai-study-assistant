@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { cn } from "../../lib/utils";
 
 export const Avatar = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanElement>>(({ className, ...props }, ref) => (
@@ -6,9 +6,32 @@ export const Avatar = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTM
 ));
 Avatar.displayName = "Avatar";
 
-export const AvatarImage = React.forwardRef<HTMLImageElement, React.ImgHTMLAttributes<HTMLImageElement>>(({ className, ...props }, ref) => (
-    <img ref={ref} className={cn("relative z-10 aspect-square h-full w-full object-cover", className)} {...props} />
-));
+export const AvatarImage = React.forwardRef<HTMLImageElement, React.ImgHTMLAttributes<HTMLImageElement>>(
+    ({ className, src, onError, ...props }, ref) => {
+        const [hasError, setHasError] = useState(false);
+
+        useEffect(() => {
+            setHasError(false);
+        }, [src]);
+
+        if (!src || hasError) {
+            return null;
+        }
+
+        return (
+            <img
+                ref={ref}
+                src={src}
+                onError={(event) => {
+                    setHasError(true);
+                    onError?.(event);
+                }}
+                className={cn("relative z-10 aspect-square h-full w-full object-cover", className)}
+                {...props}
+            />
+        );
+    }
+);
 AvatarImage.displayName = "AvatarImage";
 
 export const AvatarFallback = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanElement>>(({ className, ...props }, ref) => (

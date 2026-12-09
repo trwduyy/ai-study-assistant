@@ -21,6 +21,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { formatDateTime } from "../utils/dateFormat";
 
 interface EnrichedTest extends ClassTest {
     className: string;
@@ -155,25 +156,11 @@ export const TestsListPage: React.FC = () => {
                                     <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 space-y-1">
                                         <p className="flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                            <span>
-                                                Mở: {start.toLocaleString("vi-VN", {
-                                                    day: "2-digit",
-                                                    month: "2-digit",
-                                                    hour: "2-digit",
-                                                    minute: "2-digit"
-                                                })}
-                                            </span>
+                                            <span>Mở: {formatDateTime(start)}</span>
                                         </p>
                                         <p className="flex items-center gap-1.5">
                                             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                            <span>
-                                                Đóng: {end.toLocaleString("vi-VN", {
-                                                    day: "2-digit",
-                                                    month: "2-digit",
-                                                    hour: "2-digit",
-                                                    minute: "2-digit"
-                                                })}
-                                            </span>
+                                            <span>Đóng: {formatDateTime(end)}</span>
                                         </p>
                                     </div>
 

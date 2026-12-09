@@ -294,6 +294,25 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<ClassJoinRequestResponse> getMyJoinRequests(JoinRequestStatus status, Pageable pageable) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        return classJoinRequestRepository.findProjectedByStudentIdAndStatus(currentUserId, status, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ClassJoinRequestResponse getJoinRequestById(Long reqId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        ClassJoinRequest joinRequest = classJoinRequestRepository.findWithDetailsById(reqId)
+                .orElseThrow(() -> new AppException(ErrorCode.JOIN_REQUEST_NOT_FOUND));
+        if (!joinRequest.getStudent().getId().equals(currentUserId)) {
+            classroomAccessService.requireTeacherInClass(joinRequest.getClassroom().getId(), currentUserId);
+        }
+        return classroomMapper.toJoinRequestResponse(joinRequest);
+    }
+
+    @Override
     @Transactional
     public ClassJoinRequestResponse decideJoinRequest(Long classId, Long reqId, DecideJoinRequestRequest request) {
         Long currentUserId = SecurityUtils.currentUserId();
@@ -538,6 +557,29 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .build();
 
         ClassPost saved = classPostRepository.save(post);
+        List<ClassMember> students = classMemberRepository.findActiveWithUserByClassIdAndRoles(
+                classId,
+                List.of(ClassRole.STUDENT)
+        );
+        if (!students.isEmpty()) {
+            Map<String, Object> payload = Map.of(
+                    "classId", classroom.getId(),
+                    "className", classroom.getName(),
+                    "postId", saved.getId(),
+                    "title", saved.getTitle(),
+                    "authorName", author.getFullName()
+            );
+            for (ClassMember student : students) {
+                notificationOutboxService.enqueueForAllChannels(
+                        student.getUser(),
+                        "CLASS_POST_CREATED",
+                        "CLASSROOM",
+                        classroom.getId(),
+                        "",
+                        payload
+                );
+            }
+        }
         log.info("Created class post id={} in classroom id={} by userId={}",
                 saved.getId(), classId, currentUserId);
         return classroomMapper.toClassPostResponse(saved);
@@ -561,6 +603,19 @@ public class ClassroomServiceImpl implements ClassroomService {
         log.info("Updated pin state of class post id={} in classroom id={} to {} by userId={}",
                 postId, classId, nextPinned, currentUserId);
         return classroomMapper.toClassPostResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public void deletePost(Long classId, Long postId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        classroomAccessService.requireTeacherInClass(classId, currentUserId);
+
+        ClassPost post = classPostRepository.findWithAuthorByIdAndClassroomId(postId, classId)
+                .orElseThrow(() -> new AppException(ErrorCode.CLASS_POST_NOT_FOUND));
+        classPostRepository.delete(post);
+        log.info("Deleted class post id={} in classroom id={} by userId={}",
+                postId, classId, currentUserId);
     }
 
     @Override

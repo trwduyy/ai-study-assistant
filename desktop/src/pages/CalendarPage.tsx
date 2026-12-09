@@ -49,6 +49,16 @@ import {
 } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { EmptyState } from "../components/common/EmptyState";
+import { DateTimeInput } from "../components/ui/date-input";
+import {
+    formatDate,
+    formatDateTime,
+    formatMonthYear,
+    formatShortDate,
+    formatShortDateTime,
+    formatTime,
+    formatWeekdayDate
+} from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
 
@@ -104,25 +114,16 @@ function toDateTimeLocalValue(iso?: string | null): string {
 }
 
 function formatTimeRange(startIso: string, endIso: string): string {
-    const s = new Date(startIso);
-    const e = new Date(endIso);
-    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return "";
-    const startTime = s.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-    const endTime = e.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    const startTime = formatTime(startIso, "");
+    const endTime = formatTime(endIso, "");
+    if (!startTime || !endTime) return "";
     return `${startTime} - ${endTime}`;
 }
 
 function formatFullLocalDateTime(iso: string): string {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleString("vi-VN", {
-        weekday: "short",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit"
-    });
+    const dayStr = formatWeekdayDate(iso, "");
+    const timeStr = formatTime(iso, "");
+    return dayStr && timeStr ? `${dayStr} ${timeStr}` : "";
 }
 
 function getEventTypeMeta(type: EventType): {
@@ -388,29 +389,14 @@ export const CalendarPage: React.FC = () => {
 
     const rangeLabel = useMemo(() => {
         if (viewMode === "DAY") {
-            return anchorDate.toLocaleDateString("vi-VN", {
-                weekday: "long",
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric"
-            });
+            return formatWeekdayDate(anchorDate);
         }
         if (viewMode === "WEEK") {
-            const startStr = visibleRange.from.toLocaleDateString("vi-VN", {
-                day: "2-digit",
-                month: "2-digit"
-            });
-            const endStr = visibleRange.to.toLocaleDateString("vi-VN", {
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric"
-            });
+            const startStr = formatShortDate(visibleRange.from);
+            const endStr = formatDate(visibleRange.to);
             return `Tuần ${startStr} - ${endStr}`;
         }
-        return anchorDate.toLocaleDateString("vi-VN", {
-            month: "long",
-            year: "numeric"
-        });
+        return formatMonthYear(anchorDate);
     }, [anchorDate, viewMode, visibleRange.from, visibleRange.to]);
 
     // -------------------------------------------------------------------------
@@ -835,12 +821,7 @@ export const CalendarPage: React.FC = () => {
                             {googleStatus.lastSyncedAt && (
                                 <span className="text-[11px] text-emerald-800">
                                     Đồng bộ lần cuối:{" "}
-                                    {new Date(googleStatus.lastSyncedAt).toLocaleString("vi-VN", {
-                                        day: "2-digit",
-                                        month: "2-digit",
-                                        hour: "2-digit",
-                                        minute: "2-digit"
-                                    })}
+                                    {formatShortDateTime(googleStatus.lastSyncedAt)}
                                 </span>
                             )}
                             <Button
@@ -1052,10 +1033,7 @@ export const CalendarPage: React.FC = () => {
                                             isToday ? "text-primary" : "text-slate-900"
                                         }`}
                                     >
-                                        {day.toLocaleDateString("vi-VN", {
-                                            day: "2-digit",
-                                            month: "2-digit"
-                                        })}
+                                        {formatShortDate(day)}
                                     </p>
                                 </div>
 
@@ -1364,31 +1342,27 @@ export const CalendarPage: React.FC = () => {
                             />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Bắt đầu <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={personalStart}
-                                    onChange={(e) => setPersonalStart(e.target.value)}
+                                    onChange={setPersonalStart}
                                     required
                                     disabled={isSavingPersonal}
-                                    className="text-xs"
                                 />
                             </div>
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Kết thúc <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={personalEnd}
-                                    onChange={(e) => setPersonalEnd(e.target.value)}
+                                    onChange={setPersonalEnd}
                                     required
                                     disabled={isSavingPersonal}
-                                    className="text-xs"
                                 />
                             </div>
                         </div>
@@ -1491,31 +1465,27 @@ export const CalendarPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Bắt đầu <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={classEventStart}
-                                    onChange={(e) => setClassEventStart(e.target.value)}
+                                    onChange={setClassEventStart}
                                     required
                                     disabled={isSavingClassEvent}
-                                    className="text-xs"
                                 />
                             </div>
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Kết thúc <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={classEventEnd}
-                                    onChange={(e) => setClassEventEnd(e.target.value)}
+                                    onChange={setClassEventEnd}
                                     required
                                     disabled={isSavingClassEvent}
-                                    className="text-xs"
                                 />
                             </div>
                         </div>
@@ -1794,7 +1764,7 @@ export const CalendarPage: React.FC = () => {
                                     <div className="flex items-center justify-between text-slate-600">
                                         <span>Đồng bộ gần nhất:</span>
                                         <strong>
-                                            {new Date(googleStatus.lastSyncedAt).toLocaleString("vi-VN")}
+                                            {formatDateTime(googleStatus.lastSyncedAt)}
                                         </strong>
                                     </div>
                                 )}

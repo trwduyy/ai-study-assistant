@@ -4,6 +4,8 @@ import com.aistudy.assistant.admin.service.AuditLogService;
 import com.aistudy.assistant.common.dto.FieldErrorDetail;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.identity.dto.AdminResetPasswordRequest;
+import com.aistudy.assistant.identity.dto.AdminUpdateUserRequest;
 import com.aistudy.assistant.identity.dto.ChangePasswordRequest;
 import com.aistudy.assistant.identity.dto.UpdateProfileRequest;
 import com.aistudy.assistant.identity.dto.UpdateUserRoleRequest;
@@ -29,6 +31,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -103,6 +106,80 @@ public class UserServiceImpl implements UserService {
     public Page<UserSummaryResponse> getUsers(UserRole role, UserStatus status, String keyword, Pageable pageable) {
         String normalizedKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
         return userRepository.findAllProjected(role, status, normalizedKeyword, pageable);
+    }
+
+    @Override
+    @Transactional
+    public UserProfileResponse updateUserInfo(Long userId, AdminUpdateUserRequest request, Integer ifMatchVersion) {
+        Long adminUserId = SecurityUtils.currentUserId();
+        Integer expectedVersion = ifMatchVersion != null ? ifMatchVersion : request.getVersion();
+        if (expectedVersion == null) {
+            throw new AppException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Thiếu thông tin version để cập nhật người dùng.",
+                    List.of(new FieldErrorDetail("version", "Vui lòng cung cấp version trong body hoặc header If-Match"))
+            );
+        }
+
+        User user = findUserById(userId);
+        verifyVersionMatches(user, expectedVersion);
+
+        String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        String normalizedFullName = request.getFullName().trim();
+
+        if (!normalizedEmail.equalsIgnoreCase(user.getEmail())
+                && userRepository.existsByEmailIgnoreCaseAndIdNot(normalizedEmail, userId)) {
+            throw new AppException(ErrorCode.EMAIL_EXISTS, "Email đã được sử dụng bởi tài khoản khác.");
+        }
+
+        String previousEmail = user.getEmail();
+        String previousFullName = user.getFullName();
+
+        user.setEmail(normalizedEmail);
+        user.setFullName(normalizedFullName);
+        User updated = userRepository.saveAndFlush(user);
+
+        auditLogService.record(
+                adminUserId,
+                "USER_INFO_UPDATED",
+                "USER",
+                userId,
+                Map.of(
+                        "oldEmail", previousEmail,
+                        "newEmail", updated.getEmail(),
+                        "oldFullName", previousFullName,
+                        "newFullName", updated.getFullName()
+                )
+        );
+        log.info("Admin id={} updated info for user id={}, newVersion={}", adminUserId, userId, updated.getVersion());
+        return userMapper.toProfileResponse(updated);
+    }
+
+    @Override
+    @Transactional
+    public void resetUserPassword(Long userId, AdminResetPasswordRequest request) {
+        Long adminUserId = SecurityUtils.currentUserId();
+        if (userId.equals(adminUserId)) {
+            throw new AppException(
+                    ErrorCode.BAD_REQUEST,
+                    "Quản trị viên không thể tự đặt lại mật khẩu tại đây. Vui lòng sử dụng mục Đổi mật khẩu cá nhân."
+            );
+        }
+
+        User user = findUserById(userId);
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.resetFailedLogins();
+        userRepository.save(user);
+
+        refreshTokenRepository.revokeAllActiveByUserId(userId, Instant.now());
+        auditLogService.record(
+                adminUserId,
+                "USER_PASSWORD_RESET",
+                "USER",
+                userId,
+                Map.of("revokedSessions", true)
+        );
+        log.info("Admin id={} reset password and revoked active refresh tokens for user id={}", adminUserId, userId);
     }
 
     @Override

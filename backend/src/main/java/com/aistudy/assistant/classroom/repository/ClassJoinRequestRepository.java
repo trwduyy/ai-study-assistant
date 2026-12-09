@@ -33,6 +33,9 @@ public interface ClassJoinRequestRepository extends JpaRepository<ClassJoinReque
     long countPendingForTeacher(@Param("teacherId") Long teacherId);
 
     @EntityGraph(attributePaths = {"classroom", "student", "decidedBy"})
+    Optional<ClassJoinRequest> findWithDetailsById(Long id);
+
+    @EntityGraph(attributePaths = {"classroom", "student", "decidedBy"})
     Optional<ClassJoinRequest> findWithDetailsByIdAndClassroomId(Long id, Long classroomId);
 
     @Query(
@@ -68,6 +71,43 @@ public interface ClassJoinRequestRepository extends JpaRepository<ClassJoinReque
     )
     Page<ClassJoinRequestResponse> findProjectedByClassIdAndStatus(
             @Param("classId") Long classId,
+            @Param("status") JoinRequestStatus status,
+            Pageable pageable
+    );
+
+    @Query(
+            value = """
+                    SELECT new com.aistudy.assistant.classroom.dto.ClassJoinRequestResponse(
+                        r.id,
+                        c.id,
+                        c.name,
+                        s.id,
+                        s.fullName,
+                        s.email,
+                        r.status,
+                        d.id,
+                        d.fullName,
+                        r.decidedAt,
+                        r.rejectionReason,
+                        r.createdAt,
+                        r.updatedAt
+                    )
+                    FROM ClassJoinRequest r
+                    JOIN r.classroom c
+                    JOIN r.student s
+                    LEFT JOIN r.decidedBy d
+                    WHERE s.id = :studentId
+                      AND (:status IS NULL OR r.status = :status)
+                    """,
+            countQuery = """
+                    SELECT COUNT(r)
+                    FROM ClassJoinRequest r
+                    WHERE r.student.id = :studentId
+                      AND (:status IS NULL OR r.status = :status)
+                    """
+    )
+    Page<ClassJoinRequestResponse> findProjectedByStudentIdAndStatus(
+            @Param("studentId") Long studentId,
             @Param("status") JoinRequestStatus status,
             Pageable pageable
     );

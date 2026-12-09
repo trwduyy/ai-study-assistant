@@ -28,6 +28,8 @@ import { Input } from "../components/ui/input";
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { DateTimeInput } from "../components/ui/date-input";
+import { formatTime, formatWeekdayDate } from "../utils/dateFormat";
 
 function toDateTimeLocalValue(date: Date): string {
     const year = date.getFullYear();
@@ -244,27 +246,12 @@ export const TeacherMeetingsPage: React.FC = () => {
                                 <div className="p-3 rounded-lg bg-slate-50 border border-border text-xs text-slate-700 space-y-1">
                                     <p className="flex items-center gap-1.5">
                                         <Calendar className="h-3.5 w-3.5 text-primary" />
-                                        <span>
-                                            {new Date(ev.startAt).toLocaleDateString("vi-VN", {
-                                                weekday: "long",
-                                                day: "2-digit",
-                                                month: "2-digit",
-                                                year: "numeric"
-                                            })}
-                                        </span>
+                                        <span>{formatWeekdayDate(ev.startAt)}</span>
                                     </p>
                                     <p className="flex items-center gap-1.5">
                                         <Clock className="h-3.5 w-3.5 text-slate-400" />
                                         <span>
-                                            {new Date(ev.startAt).toLocaleTimeString("vi-VN", {
-                                                hour: "2-digit",
-                                                minute: "2-digit"
-                                            })}{" "}
-                                            -{" "}
-                                            {new Date(ev.endAt).toLocaleTimeString("vi-VN", {
-                                                hour: "2-digit",
-                                                minute: "2-digit"
-                                            })}
+                                            {formatTime(ev.startAt)} - {formatTime(ev.endAt)}
                                         </span>
                                     </p>
                                 </div>
@@ -354,27 +341,23 @@ export const TeacherMeetingsPage: React.FC = () => {
                             />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">Bắt đầu</label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={startAt}
-                                    onChange={(e) => setStartAt(e.target.value)}
+                                    onChange={setStartAt}
                                     required
                                     disabled={isSaving}
-                                    className="text-xs"
                                 />
                             </div>
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">Kết thúc</label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={endAt}
-                                    onChange={(e) => setEndAt(e.target.value)}
+                                    onChange={setEndAt}
                                     required
                                     disabled={isSaving}
-                                    className="text-xs"
                                 />
                             </div>
                         </div>

@@ -28,6 +28,7 @@ import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -251,6 +252,31 @@ public class AssignmentServiceImpl implements AssignmentService {
         log.info("Deleted assignment id={} by teacher userId={}", assignmentId, currentUserId);
     }
 
+    @Override
+    public AssignmentAttachmentDownload downloadAttachment(Long assignmentId, Long attachmentId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+
+        AttachmentRef fileRef = transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            Assignment assignment = assignmentRepository.findWithDetailsById(assignmentId)
+                    .orElseThrow(() -> new AppException(ErrorCode.ASSIGNMENT_NOT_FOUND));
+            classroomAccessService.requireActiveMember(assignment.getClassroom().getId(), currentUserId);
+
+            AssignmentAttachment attachment = assignmentAttachmentRepository
+                    .findByIdAndAssignmentId(attachmentId, assignmentId)
+                    .orElseThrow(() -> new AppException(ErrorCode.ASSIGNMENT_ATTACHMENT_NOT_FOUND));
+
+            return new AttachmentRef(
+                    attachment.getFileName(),
+                    inferMimeType(attachment.getFileName()),
+                    attachment.getStoredPath()
+            );
+        });
+
+        Resource resource = fileStorageService.loadFileAsResource(fileRef.storedPath());
+        return new AssignmentAttachmentDownload(fileRef.fileName(), fileRef.mimeType(), resource);
+    }
+
     private List<FileStorageService.StoredFile> storeFilesOutsideTransaction(
             List<MultipartFile> files,
             Long userId) {
@@ -303,6 +329,23 @@ public class AssignmentServiceImpl implements AssignmentService {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
 
+    private String inferMimeType(String fileName) {
+        String lower = fileName != null ? fileName.toLowerCase() : "";
+        if (lower.endsWith(".pdf")) {
+            return "application/pdf";
+        }
+        if (lower.endsWith(".docx")) {
+            return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        }
+        if (lower.endsWith(".txt")) {
+            return "text/plain";
+        }
+        return "application/octet-stream";
+    }
+
     private record AssignmentResult(Assignment assignment, List<AssignmentAttachment> attachments) {
+    }
+
+    private record AttachmentRef(String fileName, String mimeType, String storedPath) {
     }
 }

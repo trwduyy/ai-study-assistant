@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
     Users,
     MessageSquare,
@@ -61,17 +61,36 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { DateTimeInput } from "../components/ui/date-input";
+import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 
 type TabKey = "feed" | "materials" | "assignments" | "tests" | "members";
 
+const VALID_TABS: readonly TabKey[] = ["feed", "materials", "assignments", "tests", "members"];
+
+function parseTabParam(raw: string | null): TabKey {
+    if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
+        return raw as TabKey;
+    }
+    return "feed";
+}
+
 export const ClassDetailPage: React.FC = () => {
     const { classId } = useParams<{ classId: string }>();
+    const [searchParams] = useSearchParams();
     const numericClassId = Number(classId);
     const navigate = useNavigate();
     const { user } = useAuth();
 
     const [classroom, setClassroom] = useState<Classroom | null>(null);
-    const [activeTab, setActiveTab] = useState<TabKey>("feed");
+    const [activeTab, setActiveTab] = useState<TabKey>(() => parseTabParam(searchParams.get("tab")));
+
+    useEffect(() => {
+        const tabFromUrl = searchParams.get("tab");
+        if (tabFromUrl && (VALID_TABS as readonly string[]).includes(tabFromUrl)) {
+            setActiveTab(tabFromUrl as TabKey);
+        }
+    }, [searchParams]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -99,6 +118,7 @@ export const ClassDetailPage: React.FC = () => {
     const [isUploadOpen, setIsUploadOpen] = useState<boolean>(false);
     const [uploadFile, setUploadFile] = useState<File | null>(null);
     const [isUploading, setIsUploading] = useState<boolean>(false);
+    const [downloadingMaterialId, setDownloadingMaterialId] = useState<number | null>(null);
 
     // -------------------------------------------------------------------------
     // TAB 3: Bài tập (Assignments)
@@ -282,6 +302,19 @@ export const ClassDetailPage: React.FC = () => {
         }
     };
 
+    const handleDeletePost = async (post: ClassPost) => {
+        if (!window.confirm(`Bạn có chắc muốn xóa thông báo "${post.title}" khỏi bảng tin?`)) {
+            return;
+        }
+        try {
+            await classroomService.deletePost(numericClassId, post.id);
+            setPosts((prev) => prev.filter((item) => item.id !== post.id));
+            toast.success("Đã xóa thông báo khỏi bảng tin.");
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể xóa thông báo.");
+        }
+    };
+
     // -------------------------------------------------------------------------
     // Handlers: Materials
     // -------------------------------------------------------------------------
@@ -308,6 +341,17 @@ export const ClassDetailPage: React.FC = () => {
             toast.error(err instanceof Error ? err.message : "Tải tài liệu thất bại.");
         } finally {
             setIsUploading(false);
+        }
+    };
+
+    const handleDownloadMaterial = async (mat: ClassMaterial) => {
+        try {
+            setDownloadingMaterialId(mat.id);
+            await classroomService.downloadMaterial(mat.id, mat.fileName);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể tải tệp tài liệu.");
+        } finally {
+            setDownloadingMaterialId(null);
         }
     };
 
@@ -714,8 +758,11 @@ export const ClassDetailPage: React.FC = () => {
                                             <div className="space-y-1">
                                                 <div className="flex items-center gap-2">
                                                     {post.pinned && (
-                                                        <Badge variant="warning" className="gap-1 text-[11px] font-semibold">
-                                                            <Pin className="w-3 h-3 fill-amber-600" />
+                                                        <Badge
+                                                            variant="warning"
+                                                            icon={<Pin className="w-3 h-3 fill-amber-600" />}
+                                                            className="gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                                        >
                                                             Đã ghim
                                                         </Badge>
                                                     )}
@@ -725,25 +772,31 @@ export const ClassDetailPage: React.FC = () => {
                                                 </div>
                                                 <p className="text-xs text-slate-500">
                                                     Đăng bởi <strong>{post.authorName}</strong> •{" "}
-                                                    {new Date(post.createdAt).toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}
+                                                    {formatShortDateTime(post.createdAt)}
                                                 </p>
                                             </div>
 
                                             {isTeacher && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => handleTogglePin(post)}
-                                                    className="text-xs text-slate-500 hover:text-amber-600 gap-1 h-8"
-                                                >
-                                                    <Pin className={`w-3.5 h-3.5 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
-                                                    <span>{post.pinned ? "Bỏ ghim" : "Ghim"}</span>
-                                                </Button>
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => handleTogglePin(post)}
+                                                        className="text-xs text-slate-500 hover:text-amber-600 gap-1 h-8"
+                                                    >
+                                                        <Pin className={`w-3.5 h-3.5 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
+                                                        <span>{post.pinned ? "Bỏ ghim" : "Ghim"}</span>
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => void handleDeletePost(post)}
+                                                        className="text-xs text-slate-500 hover:text-rose-600 gap-1 h-8"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                        <span>Xóa</span>
+                                                    </Button>
+                                                </div>
                                             )}
                                         </div>
 
@@ -812,19 +865,18 @@ export const ClassDetailPage: React.FC = () => {
                                                     {mat.uploaderName}
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-500">
-                                                    {new Date(mat.createdAt).toLocaleDateString("vi-VN")}
+                                                    {formatDate(mat.createdAt)}
                                                 </td>
                                                 <td className="py-3 px-4 text-right">
-                                                    <a
-                                                        href={classroomService.getDownloadMaterialUrl(mat.id)}
-                                                        download
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleDownloadMaterial(mat)}
+                                                        disabled={downloadingMaterialId === mat.id}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
                                                     >
                                                         <Download className="w-3.5 h-3.5" />
-                                                        Tải tệp
-                                                    </a>
+                                                        {downloadingMaterialId === mat.id ? "Đang tải..." : "Tải tệp"}
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}
@@ -869,7 +921,8 @@ export const ClassDetailPage: React.FC = () => {
                                         key={assign.id}
                                         className="border-slate-200 shadow-sm hover:border-slate-300 transition-colors flex flex-col justify-between"
                                     >
-                                        <CardContent className="p-5 space-y-4">
+                                        <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
+                                            <div className="space-y-4">
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="space-y-1">
                                                     <h3 className="font-bold text-base text-slate-900 line-clamp-1">
@@ -902,12 +955,7 @@ export const ClassDetailPage: React.FC = () => {
                                             <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                                                 <p className="flex items-center gap-1.5">
                                                     <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                                    <span>Hạn chót: <strong>{new Date(assign.dueAt).toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}</strong></span>
+                                                    <span>Hạn chót: <strong>{formatDateTime(assign.dueAt)}</strong></span>
                                                     {isOverdue && (
                                                         <span className="text-rose-600 font-bold ml-1">(Đã hết hạn)</span>
                                                     )}
@@ -915,6 +963,13 @@ export const ClassDetailPage: React.FC = () => {
                                                 <p className="text-[11px] text-slate-500">
                                                     {assign.allowLate ? "Cho phép nộp muộn sau hạn" : "Khóa nộp bài khi hết hạn"}
                                                 </p>
+                                                {assign.attachmentCount !== undefined && assign.attachmentCount > 0 && (
+                                                    <p className="flex items-center gap-1.5 text-[11px] text-primary font-medium pt-0.5">
+                                                        <Paperclip className="w-3 h-3" />
+                                                        <span>{assign.attachmentCount} tệp đính kèm đề bài</span>
+                                                    </p>
+                                                )}
+                                            </div>
                                             </div>
 
                                             <div className="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -1008,20 +1063,10 @@ export const ClassDetailPage: React.FC = () => {
 
                                             <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                                                 <p>
-                                                    Mở lúc: <strong>{start.toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}</strong>
+                                                    Mở lúc: <strong>{formatDateTime(start)}</strong>
                                                 </p>
                                                 <p>
-                                                    Đóng lúc: <strong>{end.toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}</strong>
+                                                    Đóng lúc: <strong>{formatDateTime(end)}</strong>
                                                 </p>
                                             </div>
 
@@ -1091,7 +1136,7 @@ export const ClassDetailPage: React.FC = () => {
                                     >
                                         <div>
                                             <p className="font-semibold text-slate-900">{req.studentName}</p>
-                                            <p className="text-xs text-slate-500">{req.studentEmail} • Gửi lúc: {new Date(req.createdAt).toLocaleString("vi-VN")}</p>
+                                            <p className="text-xs text-slate-500">{req.studentEmail} • Gửi lúc: {formatDateTime(req.createdAt)}</p>
                                         </div>
                                         <div className="flex items-center gap-2 self-end sm:self-auto">
                                             <Button
@@ -1187,7 +1232,7 @@ export const ClassDetailPage: React.FC = () => {
                                                             </Badge>
                                                         </td>
                                                         <td className="py-3 px-4 text-xs text-slate-500">
-                                                            {new Date(mem.joinedAt).toLocaleDateString("vi-VN")}
+                                                            {formatDate(mem.joinedAt)}
                                                         </td>
                                                         {isTeacher && (
                                                             <td className="py-3 px-4 text-right">
@@ -1399,10 +1444,9 @@ export const ClassDetailPage: React.FC = () => {
                                 <label className="text-xs font-semibold text-slate-700">
                                     Hạn nộp bài <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={assignDueAt}
-                                    onChange={(e) => setAssignDueAt(e.target.value)}
+                                    onChange={setAssignDueAt}
                                     required
                                     disabled={isSavingAssignment}
                                 />
@@ -1420,6 +1464,19 @@ export const ClassDetailPage: React.FC = () => {
                                 disabled={isSavingAssignment}
                                 className="text-xs"
                             />
+                            {assignFiles.length > 0 && (
+                                <ul className="space-y-1 pt-1">
+                                    {assignFiles.map((file, idx) => (
+                                        <li
+                                            key={`${file.name}-${idx}`}
+                                            className="flex items-center gap-1.5 text-[11px] text-slate-600"
+                                        >
+                                            <Paperclip className="w-3 h-3 text-slate-400 shrink-0" />
+                                            <span className="truncate">{file.name}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
 
                         <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
@@ -1501,31 +1558,27 @@ export const ClassDetailPage: React.FC = () => {
                             />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Thời gian mở <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={testStartAt}
-                                    onChange={(e) => setTestStartAt(e.target.value)}
+                                    onChange={setTestStartAt}
                                     required
                                     disabled={isSavingTest}
-                                    className="text-xs"
                                 />
                             </div>
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Thời gian đóng <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={testEndAt}
-                                    onChange={(e) => setTestEndAt(e.target.value)}
+                                    onChange={setTestEndAt}
                                     required
                                     disabled={isSavingTest}
-                                    className="text-xs"
                                 />
                             </div>
                         </div>

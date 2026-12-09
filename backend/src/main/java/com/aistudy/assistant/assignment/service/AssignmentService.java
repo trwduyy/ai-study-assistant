@@ -4,6 +4,7 @@ import com.aistudy.assistant.assignment.dto.AssignmentResponse;
 import com.aistudy.assistant.assignment.dto.AssignmentSummaryResponse;
 import com.aistudy.assistant.assignment.dto.CreateAssignmentRequest;
 import com.aistudy.assistant.assignment.dto.UpdateAssignmentRequest;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
@@ -21,4 +22,9 @@ public interface AssignmentService {
     AssignmentResponse updateAssignment(Long assignmentId, UpdateAssignmentRequest request, Integer ifMatchVersion);
 
     void deleteAssignment(Long assignmentId);
+
+    AssignmentAttachmentDownload downloadAttachment(Long assignmentId, Long attachmentId);
+
+    record AssignmentAttachmentDownload(String fileName, String mimeType, Resource resource) {
+    }
 }

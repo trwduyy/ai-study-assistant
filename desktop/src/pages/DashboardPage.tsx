@@ -43,18 +43,23 @@ import {
 } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import TeacherDashboardPage from "./TeacherDashboardPage";
+import AdminDashboardPage from "./admin/AdminDashboardPage";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { formatDateTime, formatShortDate, formatTime, formatWeekdayDate } from "../utils/dateFormat";
 
 export const DashboardPage: React.FC = () => {
     const navigate = useNavigate();
     const { user } = useAuth();
 
-    // If teacher or admin, render Teacher Dashboard directly
-    if (user?.role === "TEACHER" || user?.role === "ADMIN") {
+    if (user?.role === "ADMIN") {
+        return <AdminDashboardPage />;
+    }
+
+    if (user?.role === "TEACHER") {
         return <TeacherDashboardPage />;
     }
 
@@ -145,10 +150,7 @@ export const DashboardPage: React.FC = () => {
 
     const chartData = scoreTrend.map((item, idx) => ({
         index: idx + 1,
-        date: new Date(item.submittedAt).toLocaleDateString("vi-VN", {
-            month: "numeric",
-            day: "numeric"
-        }),
+        date: formatShortDate(item.submittedAt),
         score: item.score,
         quizTitle: item.quizTitle
     }));
@@ -298,12 +300,7 @@ export const DashboardPage: React.FC = () => {
                                                 </Badge>
                                                 {deadlineStr && (
                                                     <Badge variant={isOverdue ? "danger" : "warning"} className="text-[10px]">
-                                                        {isOverdue ? "Đã quá hạn" : `Hạn: ${new Date(deadlineStr).toLocaleString("vi-VN", {
-                                                            day: "2-digit",
-                                                            month: "2-digit",
-                                                            hour: "2-digit",
-                                                            minute: "2-digit"
-                                                        })}`}
+                                                        {isOverdue ? "Đã quá hạn" : `Hạn: ${formatDateTime(deadlineStr)}`}
                                                     </Badge>
                                                 )}
                                             </div>
@@ -393,19 +390,8 @@ export const DashboardPage: React.FC = () => {
                                                 <p className="text-[11px] text-slate-500 flex items-center gap-1">
                                                     <Clock className="w-3 h-3 shrink-0" />
                                                     <span>
-                                                        {new Date(startStr).toLocaleString("vi-VN", {
-                                                            weekday: "short",
-                                                            day: "2-digit",
-                                                            month: "2-digit",
-                                                            hour: "2-digit",
-                                                            minute: "2-digit"
-                                                        })}
-                                                        {endStr
-                                                            ? ` - ${new Date(endStr).toLocaleTimeString("vi-VN", {
-                                                                  hour: "2-digit",
-                                                                  minute: "2-digit"
-                                                              })}`
-                                                            : ""}
+                                                        {formatWeekdayDate(startStr)} {formatTime(startStr)}
+                                                        {endStr ? ` - ${formatTime(endStr)}` : ""}
                                                     </span>
                                                 </p>
                                             )}

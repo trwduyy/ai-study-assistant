@@ -16,6 +16,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
+import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 
 interface HistoryEntry {
@@ -142,7 +143,7 @@ export const QuizHistoryPage: React.FC = () => {
                                                 </span>
                                                 <span>•</span>
                                                 <span>
-                                                    {new Date(attempt.submittedAt).toLocaleString("vi-VN")}
+                                                    {formatDateTime(attempt.submittedAt)}
                                                 </span>
                                             </div>
                                         </div>
