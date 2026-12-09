@@ -291,7 +291,21 @@ export const AssignmentDetailPage: React.FC = () => {
     }
 
     if (error || !assignment) {
-        return (
+        const isReopenedSubmission = Boolean(
+        mySubmission &&
+            (mySubmission.reopened ||
+                mySubmission.status === "REOPENED" ||
+                (mySubmission.status === "RETURNED" &&
+                    mySubmission.score === null &&
+                    !mySubmission.gradedAt))
+    );
+    const isGradedOrReturnedSubmission = Boolean(
+        mySubmission &&
+            !isReopenedSubmission &&
+            (mySubmission.status === "GRADED" || mySubmission.status === "RETURNED")
+    );
+
+    return (
             <ErrorBanner
                 title="Lỗi tải bài tập"
                 message={error || "Không tìm thấy bài tập được yêu cầu."}
@@ -304,6 +318,20 @@ export const AssignmentDetailPage: React.FC = () => {
     const dueDate = new Date(assignment.dueAt);
     const isOverdue = now > dueDate;
     const isCanSubmit = !mySubmission || mySubmission.status === "REOPENED";
+
+    const isReopenedSubmission = Boolean(
+        mySubmission &&
+            (mySubmission.reopened ||
+                mySubmission.status === "REOPENED" ||
+                (mySubmission.status === "RETURNED" &&
+                    mySubmission.score === null &&
+                    !mySubmission.gradedAt))
+    );
+    const isGradedOrReturnedSubmission = Boolean(
+        mySubmission &&
+            !isReopenedSubmission &&
+            (mySubmission.status === "GRADED" || mySubmission.status === "RETURNED")
+    );
 
     return (
         <div className="space-y-6 p-6 max-w-5xl mx-auto">
@@ -426,14 +454,41 @@ export const AssignmentDetailPage: React.FC = () => {
             {/* VIEW 1: STUDENT VIEW (SUBMIT OR VIEW GRADED RESULT) */}
             {!isTeacher && (
                 <div className="space-y-6">
+                    {/* Reopened for Resubmission Banner */}
+                    {isReopenedSubmission && mySubmission && (
+                        <Card className="border-amber-200 bg-amber-50/50 shadow-sm">
+                            <CardContent className="p-6 space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-base font-bold text-amber-950 flex items-center gap-2">
+                                        <RotateCcw className="w-5 h-5 text-amber-600" />
+                                        Giảng viên đã mở lại bài nộp — Yêu cầu nộp lại
+                                    </h3>
+                                    <Badge variant="warning" className="text-xs font-semibold">
+                                        Mở lại nộp
+                                    </Badge>
+                                </div>
+                                {mySubmission.feedback && (
+                                    <div className="p-3.5 rounded-lg bg-white border border-amber-200 space-y-1">
+                                        <p className="text-xs font-semibold text-slate-700">Yêu cầu của Giảng viên:</p>
+                                        <p className="text-sm text-slate-800 whitespace-pre-line">
+                                            {mySubmission.feedback}
+                                        </p>
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
+
                     {/* Graded & Returned Feedback Banner */}
-                    {mySubmission && (mySubmission.status === "GRADED" || mySubmission.status === "RETURNED") && (
+                    {isGradedOrReturnedSubmission && mySubmission && (
                         <Card className="border-emerald-200 bg-emerald-50/40 shadow-sm">
                             <CardContent className="p-6 space-y-3">
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-base font-bold text-emerald-950 flex items-center gap-2">
                                         <Award className="w-5 h-5 text-emerald-600" />
-                                        Kết quả chấm bài của Giảng viên
+                                        {mySubmission.status === "RETURNED"
+                                            ? "Kết quả chấm bài (Đã trả bài)"
+                                            : "Kết quả chấm bài của Giảng viên"}
                                     </h3>
                                     <Badge variant="success" className="text-sm font-bold px-3 py-1">
                                         Điểm: {mySubmission.score} / {assignment.maxScore}
@@ -450,7 +505,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     )}
 
                     {/* Submitted details card */}
-                    {mySubmission && mySubmission.status !== "REOPENED" ? (
+                    {mySubmission && !isReopenedSubmission ? (
                         <Card className="border-slate-200 shadow-sm">
                             <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
                                 <div>
@@ -699,20 +754,22 @@ export const AssignmentDetailPage: React.FC = () => {
                                                 <td className="py-3.5 px-4 text-xs">
                                                     <Badge
                                                         variant={
-                                                            sub.status === "GRADED" || sub.status === "RETURNED"
-                                                                ? "success"
-                                                                : sub.status === "REOPENED"
+                                                            sub.status === "REOPENED" ||
+                                                            (sub.status === "RETURNED" && typeof sub.score !== "number")
                                                                 ? "warning"
+                                                                : sub.status === "GRADED" || sub.status === "RETURNED"
+                                                                ? "success"
                                                                 : "secondary"
                                                         }
                                                         className="text-[11px]"
                                                     >
-                                                        {sub.status === "GRADED"
+                                                        {sub.status === "REOPENED" ||
+                                                        (sub.status === "RETURNED" && typeof sub.score !== "number")
+                                                            ? "Được mở lại"
+                                                            : sub.status === "GRADED"
                                                             ? "Đã chấm"
                                                             : sub.status === "RETURNED"
                                                             ? "Đã trả bài"
-                                                            : sub.status === "REOPENED"
-                                                            ? "Được mở lại"
                                                             : "Đã nộp"}
                                                     </Badge>
                                                 </td>

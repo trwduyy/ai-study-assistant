@@ -943,7 +943,9 @@ export const ClassDetailPage: React.FC = () => {
                                                         }
                                                         className="shrink-0 text-xs"
                                                     >
-                                                        {assign.mySubmissionStatus === "GRADED" || assign.mySubmissionStatus === "RETURNED"
+                                                        {assign.mySubmissionStatus === "RETURNED"
+                                                            ? "Đã trả bài"
+                                                            : assign.mySubmissionStatus === "GRADED"
                                                             ? "Đã chấm"
                                                             : assign.mySubmissionStatus === "SUBMITTED"
                                                             ? "Đã nộp"

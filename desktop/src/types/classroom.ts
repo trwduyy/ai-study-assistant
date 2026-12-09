@@ -215,6 +215,7 @@ export interface Submission {
     textAnswer: string | null;
     status: SubmissionStatus;
     late: boolean;
+    reopened?: boolean;
     submittedAt: string;
     score: number | null;
     feedback: string | null;
@@ -231,6 +232,7 @@ export interface SubmissionSummary {
     studentName: string;
     status: SubmissionStatus;
     late: boolean;
+    reopened?: boolean;
     submittedAt: string;
     score: number | null;
     gradedAt: string | null;
