@@ -175,9 +175,8 @@ export const AssignmentsListPage: React.FC = () => {
                                                 }
                                                 className="text-[11px]"
                                             >
-                                                {assign.mySubmissionStatus === "RETURNED"
-                                                    ? "Đã trả bài"
-                                                    : assign.mySubmissionStatus === "GRADED"
+                                                {assign.mySubmissionStatus === "RETURNED" ||
+                                                assign.mySubmissionStatus === "GRADED"
                                                     ? "Đã chấm"
                                                     : assign.mySubmissionStatus === "SUBMITTED"
                                                     ? "Đã nộp"

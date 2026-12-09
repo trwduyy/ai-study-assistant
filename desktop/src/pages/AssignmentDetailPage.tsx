@@ -86,7 +86,6 @@ export const AssignmentDetailPage: React.FC = () => {
     const [isLoadingGradingDetail, setIsLoadingGradingDetail] = useState<boolean>(false);
     const [gradeScore, setGradeScore] = useState<number>(0);
     const [gradeFeedback, setGradeFeedback] = useState<string>("");
-    const [gradeStatus, setGradeStatus] = useState<"GRADED" | "RETURNED">("RETURNED");
     const [isGrading, setIsGrading] = useState<boolean>(false);
 
     // Teacher Reopen Modal
@@ -124,10 +123,21 @@ export const AssignmentDetailPage: React.FC = () => {
         try {
             setIsSubmissionsLoading(true);
             const res = await assignmentService.getSubmissions(numericAssignmentId, {
-                status: statusFilter === "ALL" ? undefined : statusFilter,
+                status:
+                    statusFilter === "ALL" || statusFilter === "GRADED"
+                        ? undefined
+                        : statusFilter,
                 late: lateFilter
             });
-            setSubmissions(res.items);
+            const filteredItems =
+                statusFilter === "GRADED"
+                    ? res.items.filter(
+                          (item) =>
+                              item.status === "GRADED" ||
+                              (item.status === "RETURNED" && typeof item.score === "number")
+                      )
+                    : res.items;
+            setSubmissions(filteredItems);
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Lỗi tải danh sách bài nộp.");
         } finally {
@@ -251,7 +261,7 @@ export const AssignmentDetailPage: React.FC = () => {
             await assignmentService.gradeSubmission(selectedSubForGrade.id, {
                 score: Number(gradeScore),
                 feedback: gradeFeedback.trim() || undefined,
-                status: gradeStatus
+                status: "GRADED"
             });
 
             toast.success("Đã chấm điểm và cập nhật bài nộp!");
@@ -472,9 +482,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-base font-bold text-emerald-950 flex items-center gap-2">
                                         <Award className="w-5 h-5 text-emerald-600" />
-                                        {mySubmission.status === "RETURNED"
-                                            ? "Kết quả chấm bài (Đã trả bài)"
-                                            : "Kết quả chấm bài của Giảng viên"}
+                                        Kết quả chấm bài của Giảng viên
                                     </h3>
                                     <Badge variant="success" className="text-sm font-bold px-3 py-1">
                                         Điểm: {mySubmission.score} / {assignment.maxScore}
@@ -751,7 +759,7 @@ export const AssignmentDetailPage: React.FC = () => {
                         <div className="flex items-center gap-2 text-xs">
                             <span className="text-slate-500 font-medium">Lọc:</span>
                             <div className="flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
-                                {(["ALL", "SUBMITTED", "GRADED", "RETURNED"] as const).map((st) => (
+                                {(["ALL", "SUBMITTED", "GRADED"] as const).map((st) => (
                                     <button
                                         key={st}
                                         onClick={() => setStatusFilter(st)}
@@ -765,9 +773,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                             ? "Tất cả"
                                             : st === "SUBMITTED"
                                             ? "Chưa chấm"
-                                            : st === "GRADED"
-                                            ? "Đã chấm"
-                                            : "Đã trả bài"}
+                                            : "Đã chấm"}
                                     </button>
                                 ))}
                             </div>
@@ -822,10 +828,8 @@ export const AssignmentDetailPage: React.FC = () => {
                                                         {sub.status === "REOPENED" ||
                                                         (sub.status === "RETURNED" && typeof sub.score !== "number")
                                                             ? "Được mở lại"
-                                                            : sub.status === "GRADED"
+                                                            : sub.status === "GRADED" || sub.status === "RETURNED"
                                                             ? "Đã chấm"
-                                                            : sub.status === "RETURNED"
-                                                            ? "Đã trả bài"
                                                             : "Đã nộp"}
                                                     </Badge>
                                                 </td>
@@ -1066,21 +1070,6 @@ export const AssignmentDetailPage: React.FC = () => {
                                 className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
                                 disabled={isGrading}
                             />
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700">
-                                Trạng thái trả kết quả
-                            </label>
-                            <select
-                                value={gradeStatus}
-                                onChange={(e) => setGradeStatus(e.target.value as "GRADED" | "RETURNED")}
-                                className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
-                                disabled={isGrading}
-                            >
-                                <option value="RETURNED">Trả bài ngay (Sinh viên thấy điểm & nhận xét)</option>
-                                <option value="GRADED">Lưu nháp điểm (Chưa công bố cho sinh viên)</option>
-                            </select>
                         </div>
 
                         <DialogFooter className="pt-2">

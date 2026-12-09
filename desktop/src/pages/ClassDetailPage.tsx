@@ -142,7 +142,9 @@ export const ClassDetailPage: React.FC = () => {
     const [tests, setTests] = useState<ClassTest[]>([]);
     const [isTestsLoading, setIsTestsLoading] = useState<boolean>(false);
     const [isCreateTestOpen, setIsCreateTestOpen] = useState<boolean>(false);
+    const [testMode, setTestMode] = useState<"QUIZ" | "ESSAY">("QUIZ");
     const [availableQuizzes, setAvailableQuizzes] = useState<QuizSummary[]>([]);
+    const [isLoadingQuizzes, setIsLoadingQuizzes] = useState<boolean>(false);
     const [selectedQuizId, setSelectedQuizId] = useState<number | "">("");
     const [testTitle, setTestTitle] = useState<string>("");
     const [testStartAt, setTestStartAt] = useState<string>("");
@@ -150,6 +152,9 @@ export const ClassDetailPage: React.FC = () => {
     const [testDuration, setTestDuration] = useState<number>(15);
     const [testMaxAttempts, setTestMaxAttempts] = useState<number>(1);
     const [testShuffle, setTestShuffle] = useState<boolean>(true);
+    const [essayTestInstructions, setEssayTestInstructions] = useState<string>("");
+    const [essayTestMaxScore, setEssayTestMaxScore] = useState<number>(10);
+    const [essayTestFiles, setEssayTestFiles] = useState<File[]>([]);
     const [isSavingTest, setIsSavingTest] = useState<boolean>(false);
 
     // -------------------------------------------------------------------------
@@ -432,42 +437,83 @@ export const ClassDetailPage: React.FC = () => {
     // -------------------------------------------------------------------------
     const handleOpenCreateTest = async () => {
         setIsCreateTestOpen(true);
+        setTestMode("QUIZ");
         try {
+            setIsLoadingQuizzes(true);
             const res = await quizService.listQuizzes(undefined, 0, 50);
-            setAvailableQuizzes(res.items);
-            if (res.items.length > 0) {
-                setSelectedQuizId(res.items[0].id);
-                setTestTitle(res.items[0].title);
+            const items = res.items || [];
+            setAvailableQuizzes(items);
+            if (items.length > 0) {
+                setSelectedQuizId(items[0].id);
+                setTestTitle(items[0].title);
+            } else {
+                setSelectedQuizId("");
             }
         } catch {
             toast.error("Không thể tải danh sách bộ câu hỏi Quiz.");
+        } finally {
+            setIsLoadingQuizzes(false);
         }
     };
 
     const handleCreateTest = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedQuizId || !testTitle.trim() || !testStartAt || !testEndAt) {
+        if (!testTitle.trim() || !testStartAt || !testEndAt) {
             toast.error("Vui lòng điền đầy đủ tiêu đề và khung giờ kiểm tra.");
+            return;
+        }
+        if (testMode === "QUIZ" && !selectedQuizId) {
+            toast.error("Vui lòng chọn bộ câu hỏi Quiz.");
+            return;
+        }
+        if (testMode === "ESSAY" && !essayTestInstructions.trim() && essayTestFiles.length === 0) {
+            toast.error("Vui lòng nhập đề bài tự luận hoặc đính kèm tệp đề bài.");
             return;
         }
 
         try {
             setIsSavingTest(true);
-            await testService.createTest(numericClassId, {
-                quizId: Number(selectedQuizId),
-                title: testTitle.trim(),
-                startAt: new Date(testStartAt).toISOString(),
-                endAt: new Date(testEndAt).toISOString(),
-                durationMinutes: Number(testDuration) || 15,
-                maxAttempts: Number(testMaxAttempts) || 1,
-                shuffleQuestions: testShuffle
-            });
-            toast.success("Tạo bài kiểm tra thành công!");
-            setIsCreateTestOpen(false);
-            setTestTitle("");
-            setTestStartAt("");
-            setTestEndAt("");
-            void fetchTests();
+            if (testMode === "QUIZ") {
+                await testService.createTest(numericClassId, {
+                    quizId: Number(selectedQuizId),
+                    title: testTitle.trim(),
+                    startAt: new Date(testStartAt).toISOString(),
+                    endAt: new Date(testEndAt).toISOString(),
+                    durationMinutes: Number(testDuration) || 15,
+                    maxAttempts: Number(testMaxAttempts) || 1,
+                    shuffleQuestions: testShuffle
+                });
+                toast.success("Tạo bài kiểm tra trắc nghiệm thành công!");
+                setIsCreateTestOpen(false);
+                setTestTitle("");
+                setTestStartAt("");
+                setTestEndAt("");
+                void fetchTests();
+            } else {
+                await assignmentService.createAssignment(
+                    numericClassId,
+                    {
+                        title: testTitle.trim(),
+                        instructions: essayTestInstructions.trim(),
+                        maxScore: Number(essayTestMaxScore) || 10,
+                        openAt: new Date(testStartAt).toISOString(),
+                        dueAt: new Date(testEndAt).toISOString(),
+                        allowLate: false,
+                        maxSubmissions: 1
+                    },
+                    essayTestFiles
+                );
+                toast.success("Tạo bài kiểm tra tự luận thành công! (Đã thêm vào mục Bài tập để chấm điểm)");
+                setIsCreateTestOpen(false);
+                setTestTitle("");
+                setTestStartAt("");
+                setTestEndAt("");
+                setEssayTestInstructions("");
+                setEssayTestMaxScore(10);
+                setEssayTestFiles([]);
+                void fetchAssignments();
+                setActiveTab("assignments");
+            }
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Tạo bài kiểm tra thất bại.");
         } finally {
@@ -973,9 +1019,8 @@ export const ClassDetailPage: React.FC = () => {
                                                         }
                                                         className="shrink-0 text-xs"
                                                     >
-                                                        {assign.mySubmissionStatus === "RETURNED"
-                                                            ? "Đã trả bài"
-                                                            : assign.mySubmissionStatus === "GRADED"
+                                                        {assign.mySubmissionStatus === "RETURNED" ||
+                                                        assign.mySubmissionStatus === "GRADED"
                                                             ? "Đã chấm"
                                                             : assign.mySubmissionStatus === "SUBMITTED"
                                                             ? "Đã nộp"
@@ -1553,6 +1598,42 @@ export const ClassDetailPage: React.FC = () => {
                     </DialogHeader>
 
                     <form onSubmit={handleCreateTest} className="space-y-4 py-2">
+                        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 border border-slate-200">
+                            <button
+                                type="button"
+                                onClick={() => setTestMode("QUIZ")}
+                                disabled={isSavingTest}
+                                className={`py-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
+                                    testMode === "QUIZ"
+                                        ? "bg-white text-slate-900 shadow-sm"
+                                        : "text-slate-600 hover:text-slate-900"
+                                }`}
+                            >
+                                Trắc nghiệm (Quiz)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setTestMode("ESSAY");
+                                    if (
+                                        selectedQuizId &&
+                                        availableQuizzes.some((q) => q.id === selectedQuizId && q.title === testTitle)
+                                    ) {
+                                        setTestTitle("");
+                                    }
+                                }}
+                                disabled={isSavingTest}
+                                className={`py-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
+                                    testMode === "ESSAY"
+                                        ? "bg-white text-slate-900 shadow-sm"
+                                        : "text-slate-600 hover:text-slate-900"
+                                }`}
+                            >
+                                Tự luận (Viết / Nộp tệp)
+                            </button>
+                        </div>
+
+                        {testMode === "QUIZ" && (
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
                                 Chọn bộ câu hỏi Quiz <span className="text-rose-500">*</span>
@@ -1560,22 +1641,39 @@ export const ClassDetailPage: React.FC = () => {
                             <select
                                 value={selectedQuizId}
                                 onChange={(e) => {
-                                    const qid = Number(e.target.value);
+                                    const qid = e.target.value ? Number(e.target.value) : "";
                                     setSelectedQuizId(qid);
                                     const matched = availableQuizzes.find((q) => q.id === qid);
                                     if (matched) setTestTitle(matched.title);
                                 }}
-                                className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
+                                className="w-full text-sm rounded-lg border border-slate-200 p-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50 disabled:bg-slate-50"
                                 required
-                                disabled={isSavingTest}
+                                disabled={isSavingTest || isLoadingQuizzes || availableQuizzes.length === 0}
                             >
-                                {availableQuizzes.map((quiz) => (
-                                    <option key={quiz.id} value={quiz.id}>
-                                        {quiz.title} ({quiz.questionCount} câu - {quiz.difficulty})
-                                    </option>
-                                ))}
+                                {isLoadingQuizzes ? (
+                                    <option value="">Đang tải danh sách bộ câu hỏi...</option>
+                                ) : availableQuizzes.length === 0 ? (
+                                    <option value="">Chưa có bộ câu hỏi Quiz nào</option>
+                                ) : (
+                                    <>
+                                        <option value="" disabled>
+                                            -- Chọn bộ câu hỏi Quiz --
+                                        </option>
+                                        {availableQuizzes.map((quiz) => (
+                                            <option key={quiz.id} value={quiz.id}>
+                                                {quiz.title} ({quiz.questionCount} câu - {quiz.difficulty})
+                                            </option>
+                                        ))}
+                                    </>
+                                )}
                             </select>
+                            {!isLoadingQuizzes && availableQuizzes.length === 0 && (
+                                <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
+                                    Bạn chưa có bộ câu hỏi Quiz nào. Hãy tạo Quiz trước hoặc chuyển sang tab <strong>Tự luận</strong> ở trên.
+                                </p>
+                            )}
                         </div>
+                        )}
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
@@ -1584,11 +1682,75 @@ export const ClassDetailPage: React.FC = () => {
                             <Input
                                 value={testTitle}
                                 onChange={(e) => setTestTitle(e.target.value)}
-                                placeholder="Ví dụ: Kiểm tra 15 phút: Tầng giao vận"
+                                placeholder={
+                                    testMode === "QUIZ"
+                                        ? "Ví dụ: Kiểm tra 15 phút: Tầng giao vận"
+                                        : "Ví dụ: Kiểm tra giữa kỳ - Tự luận"
+                                }
                                 required
                                 disabled={isSavingTest}
                             />
                         </div>
+
+                        {testMode === "ESSAY" && (
+                            <>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-slate-700">
+                                        Đề bài & Hướng dẫn làm bài
+                                    </label>
+                                    <textarea
+                                        value={essayTestInstructions}
+                                        onChange={(e) => setEssayTestInstructions(e.target.value)}
+                                        placeholder="Nhập nội dung câu hỏi tự luận, yêu cầu trình bày, định dạng tệp nộp..."
+                                        rows={3}
+                                        className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
+                                        disabled={isSavingTest}
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-1">
+                                        <label className="text-xs font-semibold text-slate-700">
+                                            Thang điểm tối đa
+                                        </label>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            max={100}
+                                            value={essayTestMaxScore}
+                                            onChange={(e) => setEssayTestMaxScore(Number(e.target.value))}
+                                            required
+                                            disabled={isSavingTest}
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs font-semibold text-slate-700">
+                                            Tệp đề bài (tùy chọn)
+                                        </label>
+                                        <Input
+                                            type="file"
+                                            multiple
+                                            onChange={(e) => setEssayTestFiles(Array.from(e.target.files || []))}
+                                            disabled={isSavingTest}
+                                            className="text-xs"
+                                        />
+                                    </div>
+                                </div>
+                                {essayTestFiles.length > 0 && (
+                                    <ul className="space-y-1">
+                                        {essayTestFiles.map((file, idx) => (
+                                            <li
+                                                key={`${file.name}-${idx}`}
+                                                className="flex items-center gap-1.5 text-[11px] text-slate-600"
+                                            >
+                                                <Paperclip className="w-3 h-3 text-slate-400 shrink-0" />
+                                                <span className="truncate">{file.name}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </>
+                        )}
 
                         <div className="grid grid-cols-1 gap-3">
                             <div className="space-y-1">
@@ -1615,6 +1777,8 @@ export const ClassDetailPage: React.FC = () => {
                             </div>
                         </div>
 
+                        {testMode === "QUIZ" && (
+                        <>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
@@ -1656,6 +1820,8 @@ export const ClassDetailPage: React.FC = () => {
                             />
                             <span>Tự động xáo trộn thứ tự câu hỏi cho từng sinh viên</span>
                         </label>
+                        </>
+                        )}
 
                         <DialogFooter className="pt-2">
                             <Button
