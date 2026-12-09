@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { classroomService } from "../services/classroomService";
-import { Classroom, ClassroomStatus } from "../types";
+import { ClassJoinRequest, Classroom, ClassroomStatus } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -35,7 +35,7 @@ import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { DateInput } from "../components/ui/date-input";
-import { formatDate } from "../utils/dateFormat";
+import { formatDate, formatDateTime } from "../utils/dateFormat";
 import { Pagination } from "../components/ui/pagination";
 
 export const ClassesPage: React.FC = () => {
@@ -69,6 +69,7 @@ export const ClassesPage: React.FC = () => {
     const [isJoinOpen, setIsJoinOpen] = useState<boolean>(false);
     const [joinCode, setJoinCode] = useState<string>("");
     const [isJoining, setIsJoining] = useState<boolean>(false);
+    const [myJoinRequests, setMyJoinRequests] = useState<ClassJoinRequest[]>([]);
 
     // Copy helper state
     const [copiedClassId, setCopiedClassId] = useState<number | null>(null);
@@ -95,9 +96,25 @@ export const ClassesPage: React.FC = () => {
         }
     };
 
+    const fetchMyJoinRequests = async () => {
+        if (isTeacher) {
+            return;
+        }
+        try {
+            const res = await classroomService.getMyJoinRequests(undefined, 0, 20);
+            setMyJoinRequests(res.items);
+        } catch {
+            // Non-blocking: main class list remains usable even if request history fails
+        }
+    };
+
     useEffect(() => {
         void fetchClasses();
     }, [page, statusFilter]);
+
+    useEffect(() => {
+        void fetchMyJoinRequests();
+    }, [isTeacher]);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -178,6 +195,7 @@ export const ClassesPage: React.FC = () => {
             setIsJoinOpen(false);
             setJoinCode("");
             void fetchClasses();
+            void fetchMyJoinRequests();
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Không thể gửi yêu cầu tham gia lớp.");
         } finally {
@@ -300,6 +318,59 @@ export const ClassesPage: React.FC = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Student Join Requests Status */}
+            {!isTeacher && myJoinRequests.length > 0 && (
+                <Card className="border-slate-200 shadow-sm">
+                    <CardContent className="p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                <Clock className="w-4 h-4 text-teal-700" />
+                                <span>Yêu cầu tham gia lớp đã gửi ({myJoinRequests.length})</span>
+                            </h2>
+                        </div>
+                        <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                            {myJoinRequests.map((req) => (
+                                <div
+                                    key={req.id}
+                                    className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                                >
+                                    <div className="space-y-0.5 min-w-0">
+                                        <p className="font-semibold text-slate-900 truncate">
+                                            {req.className}
+                                        </p>
+                                        <p className="text-slate-500">
+                                            Gửi lúc: {formatDateTime(req.createdAt)}
+                                            {req.decidedAt && ` • Xử lý lúc: ${formatDateTime(req.decidedAt)}`}
+                                        </p>
+                                        {req.status === "REJECTED" && req.rejectionReason && (
+                                            <p className="text-rose-600">
+                                                Lý do từ chối: {req.rejectionReason}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <Badge
+                                        variant={
+                                            req.status === "PENDING"
+                                                ? "warning"
+                                                : req.status === "APPROVED"
+                                                ? "success"
+                                                : "danger"
+                                        }
+                                        className="shrink-0 w-fit whitespace-nowrap"
+                                    >
+                                        {req.status === "PENDING"
+                                            ? "Đang chờ duyệt"
+                                            : req.status === "APPROVED"
+                                            ? "Đã duyệt"
+                                            : "Từ chối"}
+                                    </Badge>
+                                </div>
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
 
             {/* Classes Grid */}
             {isLoading ? (

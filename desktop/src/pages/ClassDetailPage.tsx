@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
     Users,
     MessageSquare,
@@ -66,14 +66,31 @@ import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFo
 
 type TabKey = "feed" | "materials" | "assignments" | "tests" | "members";
 
+const VALID_TABS: readonly TabKey[] = ["feed", "materials", "assignments", "tests", "members"];
+
+function parseTabParam(raw: string | null): TabKey {
+    if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
+        return raw as TabKey;
+    }
+    return "feed";
+}
+
 export const ClassDetailPage: React.FC = () => {
     const { classId } = useParams<{ classId: string }>();
+    const [searchParams] = useSearchParams();
     const numericClassId = Number(classId);
     const navigate = useNavigate();
     const { user } = useAuth();
 
     const [classroom, setClassroom] = useState<Classroom | null>(null);
-    const [activeTab, setActiveTab] = useState<TabKey>("feed");
+    const [activeTab, setActiveTab] = useState<TabKey>(() => parseTabParam(searchParams.get("tab")));
+
+    useEffect(() => {
+        const tabFromUrl = searchParams.get("tab");
+        if (tabFromUrl && (VALID_TABS as readonly string[]).includes(tabFromUrl)) {
+            setActiveTab(tabFromUrl as TabKey);
+        }
+    }, [searchParams]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 

@@ -294,6 +294,25 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<ClassJoinRequestResponse> getMyJoinRequests(JoinRequestStatus status, Pageable pageable) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        return classJoinRequestRepository.findProjectedByStudentIdAndStatus(currentUserId, status, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ClassJoinRequestResponse getJoinRequestById(Long reqId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        ClassJoinRequest joinRequest = classJoinRequestRepository.findWithDetailsById(reqId)
+                .orElseThrow(() -> new AppException(ErrorCode.JOIN_REQUEST_NOT_FOUND));
+        if (!joinRequest.getStudent().getId().equals(currentUserId)) {
+            classroomAccessService.requireTeacherInClass(joinRequest.getClassroom().getId(), currentUserId);
+        }
+        return classroomMapper.toJoinRequestResponse(joinRequest);
+    }
+
+    @Override
     @Transactional
     public ClassJoinRequestResponse decideJoinRequest(Long classId, Long reqId, DecideJoinRequestRequest request) {
         Long currentUserId = SecurityUtils.currentUserId();

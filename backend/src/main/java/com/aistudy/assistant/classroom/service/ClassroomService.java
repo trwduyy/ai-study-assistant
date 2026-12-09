@@ -37,6 +37,10 @@ public interface ClassroomService {
 
     Page<ClassJoinRequestResponse> getJoinRequests(Long classId, JoinRequestStatus status, Pageable pageable);
 
+    Page<ClassJoinRequestResponse> getMyJoinRequests(JoinRequestStatus status, Pageable pageable);
+
+    ClassJoinRequestResponse getJoinRequestById(Long reqId);
+
     ClassJoinRequestResponse decideJoinRequest(Long classId, Long reqId, DecideJoinRequestRequest request);
 
     Page<ClassMemberResponse> getMembers(Long classId, ClassRole role, Pageable pageable);

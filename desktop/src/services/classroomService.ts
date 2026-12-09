@@ -77,6 +77,27 @@ export const classroomService = {
         return response.data.data;
     },
 
+    async getMyJoinRequests(
+        status?: JoinRequestStatus,
+        page: number = 0,
+        size: number = 20
+    ): Promise<{ items: ClassJoinRequest[]; meta?: PageMeta | null }> {
+        const response = await apiClient.get<ApiResponse<ClassJoinRequest[]>>("/classes/join-requests/me", {
+            params: { status, page, size }
+        });
+        return {
+            items: response.data.data || [],
+            meta: response.data.meta
+        };
+    },
+
+    async getJoinRequestById(reqId: number): Promise<ClassJoinRequest> {
+        const response = await apiClient.get<ApiResponse<ClassJoinRequest>>(
+            `/classes/join-requests/${reqId}`
+        );
+        return response.data.data;
+    },
+
     async getJoinRequests(
         classId: number,
         status: JoinRequestStatus = "PENDING",

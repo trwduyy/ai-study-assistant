@@ -127,6 +127,22 @@ public class ClassroomController {
                 .body(ApiResponse.success(response));
     }
 
+    @GetMapping("/classes/join-requests/me")
+    @Operation(summary = "Danh sách yêu cầu tham gia lớp của sinh viên hiện tại")
+    public ResponseEntity<ApiResponse<List<ClassJoinRequestResponse>>> getMyJoinRequests(
+            @RequestParam(value = "status", required = false) JoinRequestStatus status,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        Page<ClassJoinRequestResponse> page = classroomService.getMyJoinRequests(status, pageable);
+        return ResponseEntity.ok(ApiResponse.success(page.getContent(), PageMeta.ofPage(page)));
+    }
+
+    @GetMapping("/classes/join-requests/{reqId}")
+    @Operation(summary = "Chi tiết yêu cầu tham gia lớp")
+    public ResponseEntity<ApiResponse<ClassJoinRequestResponse>> getJoinRequestById(@PathVariable Long reqId) {
+        ClassJoinRequestResponse response = classroomService.getJoinRequestById(reqId);
+        return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
     @GetMapping("/classes/{id}/join-requests")
     @Operation(summary = "Danh sách yêu cầu tham gia lớp (mặc định lọc PENDING)")
     public ResponseEntity<ApiResponse<List<ClassJoinRequestResponse>>> getJoinRequests(
