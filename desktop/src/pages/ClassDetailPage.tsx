@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
     Users,
@@ -28,7 +28,8 @@ import {
     BarChart3,
     UploadCloud,
     Paperclip,
-    Sparkles
+    Sparkles,
+    BrainCircuit
 } from "lucide-react";
 import { toast } from "sonner";
 import { classroomService } from "../services/classroomService";
@@ -66,9 +67,9 @@ import { EmptyState } from "../components/common/EmptyState";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 
-type TabKey = "feed" | "materials" | "assignments" | "tests" | "members";
+type TabKey = "feed" | "materials" | "ai-quiz" | "assignments" | "tests" | "members";
 
-const VALID_TABS: readonly TabKey[] = ["feed", "materials", "assignments", "tests", "members"];
+const VALID_TABS: readonly TabKey[] = ["feed", "materials", "ai-quiz", "assignments", "tests", "members"];
 
 function parseTabParam(raw: string | null): TabKey {
     if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
@@ -160,10 +161,12 @@ export const ClassDetailPage: React.FC = () => {
     const [isSavingTest, setIsSavingTest] = useState<boolean>(false);
     const [isQuickQuizOpen, setIsQuickQuizOpen] = useState<boolean>(false);
     const [quickQuizTitle, setQuickQuizTitle] = useState<string>("");
+    const [quickQuizTopic, setQuickQuizTopic] = useState<string>("");
     const [quickQuizCount, setQuickQuizCount] = useState<number>(10);
     const [quickQuizDifficulty, setQuickQuizDifficulty] = useState<"EASY" | "MEDIUM" | "HARD">("MEDIUM");
     const [quickQuizMaterialIds, setQuickQuizMaterialIds] = useState<number[]>([]);
     const [isGeneratingQuickQuiz, setIsGeneratingQuickQuiz] = useState<boolean>(false);
+    const [deletingQuizId, setDeletingQuizId] = useState<number | null>(null);
 
     // -------------------------------------------------------------------------
     // TAB 5: Thành viên & Yêu cầu chờ duyệt (Members)
@@ -269,6 +272,14 @@ export const ClassDetailPage: React.FC = () => {
         if (!classroom) return;
         if (activeTab === "feed") void fetchPosts();
         if (activeTab === "materials") void fetchMaterials();
+        if (activeTab === "ai-quiz") {
+            if (!isTeacher) {
+                setActiveTab("materials");
+                return;
+            }
+            void fetchMaterials();
+            void fetchAvailableQuizzes();
+        }
         if (activeTab === "assignments") void fetchAssignments();
         if (activeTab === "tests") void fetchTests();
         if (activeTab === "members") void fetchMembersAndRequests();
@@ -443,29 +454,47 @@ export const ClassDetailPage: React.FC = () => {
     // -------------------------------------------------------------------------
     // Handlers: Tests
     // -------------------------------------------------------------------------
-    const handleOpenCreateTest = async () => {
+    const fetchAvailableQuizzes = async (): Promise<QuizSummary[]> => {
+        try {
+            setIsLoadingQuizzes(true);
+            const res = await quizService.listQuizzes(undefined, 0, 50);
+            const items = res.items || [];
+            setAvailableQuizzes(items);
+            return items;
+        } catch {
+            toast.error("Không thể tải danh sách bộ câu hỏi Quiz.");
+            return [];
+        } finally {
+            setIsLoadingQuizzes(false);
+        }
+    };
+
+    const handleOpenCreateTestWithQuiz = async (preselectedQuiz?: QuizSummary) => {
         setIsCreateTestOpen(true);
         setTestMode("QUIZ");
         setIsQuickQuizOpen(false);
         if (materials.length === 0) {
             void fetchMaterials();
         }
-        try {
-            setIsLoadingQuizzes(true);
-            const res = await quizService.listQuizzes(undefined, 0, 50);
-            const items = res.items || [];
-            setAvailableQuizzes(items);
-            if (items.length > 0) {
-                setSelectedQuizId(items[0].id);
-                setTestTitle(items[0].title);
-            } else {
-                setSelectedQuizId("");
+        if (preselectedQuiz) {
+            setSelectedQuizId(preselectedQuiz.id);
+            setTestTitle(preselectedQuiz.title);
+            if (availableQuizzes.length === 0) {
+                void fetchAvailableQuizzes();
             }
-        } catch {
-            toast.error("Không thể tải danh sách bộ câu hỏi Quiz.");
-        } finally {
-            setIsLoadingQuizzes(false);
+            return;
         }
+        const items = await fetchAvailableQuizzes();
+        if (items.length > 0) {
+            setSelectedQuizId(items[0].id);
+            setTestTitle(items[0].title);
+        } else {
+            setSelectedQuizId("");
+        }
+    };
+
+    const handleOpenCreateTest = async () => {
+        await handleOpenCreateTestWithQuiz();
     };
 
     const handleGenerateQuizFromClassMaterials = async () => {
@@ -483,6 +512,7 @@ export const ClassDetailPage: React.FC = () => {
             const accepted = await classroomService.generateQuizFromMaterials(numericClassId, {
                 classMaterialIds: quickQuizMaterialIds,
                 title: quickQuizTitle.trim(),
+                topic: quickQuizTopic.trim() || undefined,
                 questionCount: Number(quickQuizCount) || 10,
                 difficulty: quickQuizDifficulty
             });
@@ -506,9 +536,7 @@ export const ClassDetailPage: React.FC = () => {
                 throw new Error("Quá thời gian chờ tạo Quiz. Vui lòng thử tải lại danh sách sau ít giây.");
             }
 
-            const res = await quizService.listQuizzes(undefined, 0, 50);
-            const items = res.items || [];
-            setAvailableQuizzes(items);
+            const items = await fetchAvailableQuizzes();
             const matched =
                 (createdQuizId ? items.find((q) => q.id === createdQuizId) : undefined) ||
                 items.find((q) => q.title === quickQuizTitle.trim()) ||
@@ -520,11 +548,31 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã tạo bộ câu hỏi Quiz từ tài liệu lớp!");
             setIsQuickQuizOpen(false);
             setQuickQuizTitle("");
+            setQuickQuizTopic("");
             setQuickQuizMaterialIds([]);
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Tạo Quiz từ tài liệu lớp thất bại.");
         } finally {
             setIsGeneratingQuickQuiz(false);
+        }
+    };
+
+    const handleDeleteQuiz = async (quiz: QuizSummary) => {
+        if (!window.confirm(`Bạn có chắc chắn muốn xóa bộ câu hỏi "${quiz.title}" không?`)) {
+            return;
+        }
+        try {
+            setDeletingQuizId(quiz.id);
+            await quizService.deleteQuiz(quiz.id);
+            setAvailableQuizzes((prev) => prev.filter((q) => q.id !== quiz.id));
+            if (selectedQuizId === quiz.id) {
+                setSelectedQuizId("");
+            }
+            toast.success("Đã xóa bộ câu hỏi Quiz.");
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể xóa bộ câu hỏi Quiz.");
+        } finally {
+            setDeletingQuizId(null);
         }
     };
 
@@ -814,6 +862,19 @@ export const ClassDetailPage: React.FC = () => {
                     <FileText className="w-4 h-4" />
                     <span>Tài liệu lớp</span>
                 </button>
+                {isTeacher && (
+                    <button
+                        onClick={() => setActiveTab("ai-quiz")}
+                        className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                            activeTab === "ai-quiz"
+                                ? "border-primary text-primary"
+                                : "border-transparent text-slate-500 hover:text-slate-800"
+                        }`}
+                    >
+                        <BrainCircuit className="w-4 h-4" />
+                        <span>Tài liệu AI & Quiz</span>
+                    </button>
+                )}
                 <button
                     onClick={() => setActiveTab("assignments")}
                     className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
@@ -950,7 +1011,17 @@ export const ClassDetailPage: React.FC = () => {
             {activeTab === "materials" && (
                 <div className="space-y-5">
                     {isTeacher && (
-                        <div className="flex justify-end">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            {materials.length > 0 && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setActiveTab("ai-quiz")}
+                                    className="gap-2 text-xs text-primary border-primary/30 hover:bg-primary/5"
+                                >
+                                    <Sparkles className="w-4 h-4" />
+                                    Tạo Quiz AI từ tài liệu
+                                </Button>
+                            )}
                             <Button
                                 onClick={() => setIsUploadOpen(true)}
                                 className="gap-2 text-xs"
@@ -1033,6 +1104,291 @@ export const ClassDetailPage: React.FC = () => {
                             </div>
                         </Card>
                     )}
+                </div>
+            )}
+
+            {/* 2B. TÀI LIỆU AI & QUIZ (Dành cho Giảng viên) */}
+            {activeTab === "ai-quiz" && isTeacher && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    {/* Cột trái: Tạo bộ câu hỏi Quiz từ Tài liệu lớp */}
+                    <Card className="lg:col-span-5 border-slate-200 shadow-sm h-fit">
+                        <CardHeader className="pb-3 border-b border-slate-100">
+                            <div className="flex items-center justify-between gap-2">
+                                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                                    <Sparkles className="w-4 h-4 text-primary" />
+                                    Tạo Quiz AI từ Tài liệu lớp
+                                </CardTitle>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setIsUploadOpen(true)}
+                                    className="h-7 text-xs gap-1"
+                                >
+                                    <UploadCloud className="w-3.5 h-3.5" />
+                                    Tải tài liệu
+                                </Button>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Chọn trực tiếp tài liệu đã tải lên trong lớp để AI trích xuất và tạo bộ câu hỏi Quiz cho bài kiểm tra.
+                            </p>
+                        </CardHeader>
+                        <CardContent className="pt-4 space-y-4">
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-xs font-semibold text-slate-700">
+                                        Chọn tài liệu lớp ({quickQuizMaterialIds.length}/{materials.length})
+                                    </label>
+                                    {materials.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setQuickQuizMaterialIds(
+                                                    quickQuizMaterialIds.length === materials.length
+                                                        ? []
+                                                        : materials.map((m) => m.id)
+                                                )
+                                            }
+                                            disabled={isGeneratingQuickQuiz}
+                                            className="text-[11px] font-semibold text-primary hover:underline disabled:opacity-50"
+                                        >
+                                            {quickQuizMaterialIds.length === materials.length
+                                                ? "Bỏ chọn tất cả"
+                                                : "Chọn tất cả"}
+                                        </button>
+                                    )}
+                                </div>
+
+                                {isMaterialsLoading ? (
+                                    <LoadingState label="Đang tải tài liệu lớp..." />
+                                ) : materials.length === 0 ? (
+                                    <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center space-y-2">
+                                        <FileText className="w-8 h-8 text-slate-300 mx-auto" />
+                                        <p className="text-xs text-slate-500">
+                                            Lớp học chưa có tài liệu nào. Hãy tải tài liệu lên để AI tạo Quiz.
+                                        </p>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => setIsUploadOpen(true)}
+                                            className="text-xs gap-1.5"
+                                        >
+                                            <UploadCloud className="w-3.5 h-3.5" />
+                                            Tải tài liệu lên lớp
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 border border-slate-200 rounded-xl p-2.5 bg-slate-50/60">
+                                        {materials.map((mat) => {
+                                            const checked = quickQuizMaterialIds.includes(mat.id);
+                                            return (
+                                                <label
+                                                    key={mat.id}
+                                                    className={`flex items-center gap-2.5 p-2 rounded-lg text-xs cursor-pointer transition-colors ${
+                                                        checked
+                                                            ? "bg-primary/10 text-slate-900 font-semibold"
+                                                            : "hover:bg-white text-slate-700"
+                                                    }`}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={checked}
+                                                        onChange={(e) => {
+                                                            setQuickQuizMaterialIds((prev) =>
+                                                                e.target.checked
+                                                                    ? [...prev, mat.id]
+                                                                    : prev.filter((id) => id !== mat.id)
+                                                            );
+                                                            if (e.target.checked && !quickQuizTitle.trim()) {
+                                                                setQuickQuizTitle(
+                                                                    `Quiz - ${mat.fileName.replace(/\.[^.]+$/, "")}`
+                                                                );
+                                                            }
+                                                        }}
+                                                        disabled={isGeneratingQuickQuiz}
+                                                        className="rounded text-primary focus:ring-primary h-3.5 w-3.5 shrink-0"
+                                                    />
+                                                    <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                    <span className="truncate flex-1">{mat.fileName}</span>
+                                                    <span className="text-[10px] text-slate-400 shrink-0">
+                                                        {(mat.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                                                    </span>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Tiêu đề bộ câu hỏi Quiz <span className="text-rose-500">*</span>
+                                </label>
+                                <Input
+                                    value={quickQuizTitle}
+                                    onChange={(e) => setQuickQuizTitle(e.target.value)}
+                                    placeholder="Ví dụ: Kiểm tra giữa kỳ - Chương 1..."
+                                    disabled={isGeneratingQuickQuiz}
+                                    className="text-sm"
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Chủ đề / Trọng tâm (tùy chọn)
+                                </label>
+                                <Input
+                                    value={quickQuizTopic}
+                                    onChange={(e) => setQuickQuizTopic(e.target.value)}
+                                    placeholder="Ví dụ: Khái niệm cơ bản, thuật toán..."
+                                    disabled={isGeneratingQuickQuiz}
+                                    className="text-sm"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-slate-700">Số câu hỏi</label>
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={50}
+                                        value={quickQuizCount}
+                                        onChange={(e) => setQuickQuizCount(Number(e.target.value))}
+                                        disabled={isGeneratingQuickQuiz}
+                                        className="text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-slate-700">Độ khó</label>
+                                    <select
+                                        value={quickQuizDifficulty}
+                                        onChange={(e) =>
+                                            setQuickQuizDifficulty(e.target.value as "EASY" | "MEDIUM" | "HARD")
+                                        }
+                                        disabled={isGeneratingQuickQuiz}
+                                        className="w-full h-10 text-sm rounded-lg border border-slate-200 px-3 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                    >
+                                        <option value="EASY">Dễ</option>
+                                        <option value="MEDIUM">Trung bình</option>
+                                        <option value="HARD">Khó</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <Button
+                                type="button"
+                                onClick={() => void handleGenerateQuizFromClassMaterials()}
+                                disabled={isGeneratingQuickQuiz || quickQuizMaterialIds.length === 0}
+                                className="w-full gap-2 text-xs"
+                            >
+                                <Sparkles className="w-4 h-4" />
+                                {isGeneratingQuickQuiz
+                                    ? "AI đang trích xuất & tạo Quiz..."
+                                    : "Tạo bộ câu hỏi Quiz bằng AI"}
+                            </Button>
+                        </CardContent>
+                    </Card>
+
+                    {/* Cột phải: Ngân hàng Quiz đã tạo để giao bài kiểm tra */}
+                    <Card className="lg:col-span-7 border-slate-200 shadow-sm">
+                        <CardHeader className="pb-3 border-b border-slate-100">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                                        <BrainCircuit className="w-4 h-4 text-primary" />
+                                        Ngân hàng bộ câu hỏi Quiz
+                                    </CardTitle>
+                                    <p className="text-xs text-slate-500 mt-1">
+                                        Chọn bộ câu hỏi Quiz để tạo bài kiểm tra định thời cho sinh viên trong lớp.
+                                    </p>
+                                </div>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => void fetchAvailableQuizzes()}
+                                    disabled={isLoadingQuizzes}
+                                    className="h-8 text-xs"
+                                >
+                                    Làm mới
+                                </Button>
+                            </div>
+                        </CardHeader>
+                        <CardContent className="pt-4">
+                            {isLoadingQuizzes ? (
+                                <LoadingState label="Đang tải danh sách bộ câu hỏi Quiz..." />
+                            ) : availableQuizzes.length === 0 ? (
+                                <EmptyState
+                                    icon={<BrainCircuit className="w-10 h-10 text-slate-300" />}
+                                    title="Chưa có bộ câu hỏi Quiz nào"
+                                    description="Hãy chọn tài liệu lớp ở khung bên trái để AI tự động tạo bộ câu hỏi Quiz đầu tiên."
+                                />
+                            ) : (
+                                <div className="space-y-3">
+                                    {availableQuizzes.map((quiz) => (
+                                        <div
+                                            key={quiz.id}
+                                            className="p-4 rounded-xl border border-slate-200 hover:border-primary/40 bg-white transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                        >
+                                            <div className="space-y-1 min-w-0">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <h4 className="font-bold text-sm text-slate-900 truncate">
+                                                        {quiz.title}
+                                                    </h4>
+                                                    <Badge variant="outline" className="text-[11px] font-semibold">
+                                                        {quiz.questionCount} câu
+                                                    </Badge>
+                                                    <Badge
+                                                        variant={
+                                                            quiz.difficulty === "HARD"
+                                                                ? "danger"
+                                                                : quiz.difficulty === "MEDIUM"
+                                                                ? "warning"
+                                                                : "success"
+                                                        }
+                                                        className="text-[11px] font-semibold"
+                                                    >
+                                                        {quiz.difficulty === "EASY"
+                                                            ? "Dễ"
+                                                            : quiz.difficulty === "MEDIUM"
+                                                            ? "Trung bình"
+                                                            : "Khó"}
+                                                    </Badge>
+                                                </div>
+                                                <p className="text-xs text-slate-500">
+                                                    Tạo ngày {formatDate(quiz.createdAt)}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => void handleDeleteQuiz(quiz)}
+                                                    disabled={deletingQuizId === quiz.id}
+                                                    className="h-8 text-xs text-rose-600 hover:bg-rose-50"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                                    {deletingQuizId === quiz.id ? "Đang xóa..." : "Xóa"}
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() => void handleOpenCreateTestWithQuiz(quiz)}
+                                                    className="h-8 text-xs gap-1.5"
+                                                >
+                                                    <Clock className="w-3.5 h-3.5" />
+                                                    Tạo bài kiểm tra
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
                 </div>
             )}
 

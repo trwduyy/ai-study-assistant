@@ -47,6 +47,14 @@ const RoleHomeRedirect: React.FC = () => {
     return <Navigate to="/dashboard" replace />;
 };
 
+const AiMaterialsRoute: React.FC = () => {
+    const { user } = useAuth();
+    if (user?.role === "TEACHER") {
+        return <Navigate to="/my-classes" replace />;
+    }
+    return <CoursesPage />;
+};
+
 const App: React.FC = () => {
     return (
         <AuthProvider>
@@ -78,7 +86,7 @@ const App: React.FC = () => {
                                 <Route path="history" element={<QuizHistoryPage />} />
                                 <Route path="flashcards" element={<FlashcardsPage />} />
                                 <Route path="flashcards/:deckId/review" element={<FlashcardReviewPage />} />
-                                <Route path="ai-materials" element={<CoursesPage />} />
+                                <Route path="ai-materials" element={<AiMaterialsRoute />} />
                                 <Route path="profile" element={<ProfilePage />} />
 
                                 {/* Classroom & Assignment Modules (FE-2A) */}
