@@ -301,6 +301,19 @@ export const ClassDetailPage: React.FC = () => {
         }
     };
 
+    const handleDeletePost = async (post: ClassPost) => {
+        if (!window.confirm(`Bạn có chắc muốn xóa thông báo "${post.title}" khỏi bảng tin?`)) {
+            return;
+        }
+        try {
+            await classroomService.deletePost(numericClassId, post.id);
+            setPosts((prev) => prev.filter((item) => item.id !== post.id));
+            toast.success("Đã xóa thông báo khỏi bảng tin.");
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể xóa thông báo.");
+        }
+    };
+
     // -------------------------------------------------------------------------
     // Handlers: Materials
     // -------------------------------------------------------------------------
@@ -749,15 +762,26 @@ export const ClassDetailPage: React.FC = () => {
                                             </div>
 
                                             {isTeacher && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => handleTogglePin(post)}
-                                                    className="text-xs text-slate-500 hover:text-amber-600 gap-1 h-8"
-                                                >
-                                                    <Pin className={`w-3.5 h-3.5 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
-                                                    <span>{post.pinned ? "Bỏ ghim" : "Ghim"}</span>
-                                                </Button>
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => handleTogglePin(post)}
+                                                        className="text-xs text-slate-500 hover:text-amber-600 gap-1 h-8"
+                                                    >
+                                                        <Pin className={`w-3.5 h-3.5 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
+                                                        <span>{post.pinned ? "Bỏ ghim" : "Ghim"}</span>
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => void handleDeletePost(post)}
+                                                        className="text-xs text-slate-500 hover:text-rose-600 gap-1 h-8"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                        <span>Xóa</span>
+                                                    </Button>
+                                                </div>
                                             )}
                                         </div>
 

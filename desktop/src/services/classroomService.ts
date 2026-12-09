@@ -186,6 +186,10 @@ export const classroomService = {
         return response.data.data;
     },
 
+    async deletePost(classId: number, postId: number): Promise<void> {
+        await apiClient.delete<ApiResponse<null>>(`/classes/${classId}/posts/${postId}`);
+    },
+
     // -------------------------------------------------------------
     // Class Materials
     // -------------------------------------------------------------

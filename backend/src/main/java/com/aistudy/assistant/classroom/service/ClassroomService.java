@@ -57,6 +57,8 @@ public interface ClassroomService {
 
     ClassPostResponse pinPost(Long classId, Long postId, PinClassPostRequest request);
 
+    void deletePost(Long classId, Long postId);
+
     Page<ClassMaterialResponse> getMaterials(Long classId, Pageable pageable);
 
     ClassMaterialResponse uploadMaterial(Long classId, MultipartFile file);

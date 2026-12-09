@@ -606,6 +606,19 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     @Override
+    @Transactional
+    public void deletePost(Long classId, Long postId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        classroomAccessService.requireTeacherInClass(classId, currentUserId);
+
+        ClassPost post = classPostRepository.findWithAuthorByIdAndClassroomId(postId, classId)
+                .orElseThrow(() -> new AppException(ErrorCode.CLASS_POST_NOT_FOUND));
+        classPostRepository.delete(post);
+        log.info("Deleted class post id={} in classroom id={} by userId={}",
+                postId, classId, currentUserId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Page<ClassMaterialResponse> getMaterials(Long classId, Pageable pageable) {
         Long currentUserId = SecurityUtils.currentUserId();

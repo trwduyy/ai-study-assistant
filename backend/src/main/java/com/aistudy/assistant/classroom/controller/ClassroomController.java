@@ -230,6 +230,15 @@ public class ClassroomController {
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
+    @DeleteMapping("/classes/{id}/posts/{postId}")
+    @Operation(summary = "Xóa bài đăng trên bảng tin lớp")
+    public ResponseEntity<ApiResponse<Void>> deletePost(
+            @PathVariable Long id,
+            @PathVariable Long postId) {
+        classroomService.deletePost(id, postId);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
     @GetMapping("/classes/{id}/materials")
     @Operation(summary = "Danh sách tài liệu của lớp học")
     public ResponseEntity<ApiResponse<List<ClassMaterialResponse>>> getMaterials(
