@@ -921,7 +921,8 @@ export const ClassDetailPage: React.FC = () => {
                                         key={assign.id}
                                         className="border-slate-200 shadow-sm hover:border-slate-300 transition-colors flex flex-col justify-between"
                                     >
-                                        <CardContent className="p-5 space-y-4">
+                                        <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
+                                            <div className="space-y-4">
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="space-y-1">
                                                     <h3 className="font-bold text-base text-slate-900 line-clamp-1">
@@ -968,6 +969,7 @@ export const ClassDetailPage: React.FC = () => {
                                                         <span>{assign.attachmentCount} tệp đính kèm đề bài</span>
                                                     </p>
                                                 )}
+                                            </div>
                                             </div>
 
                                             <div className="flex items-center justify-between pt-2 border-t border-slate-100">
