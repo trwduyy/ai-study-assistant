@@ -59,7 +59,7 @@ export const AssignmentDetailPage: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
     const [downloadingSubmissionFileId, setDownloadingSubmissionFileId] = useState<number | null>(null);
-    const [isInstructionsCollapsed, setIsInstructionsCollapsed] = useState<boolean>(false);
+    const [isInstructionsCollapsed, setIsInstructionsCollapsed] = useState<boolean>(() => isTeacher);
 
     // Student View State
     const [mySubmission, setMySubmission] = useState<Submission | null>(null);
@@ -291,21 +291,7 @@ export const AssignmentDetailPage: React.FC = () => {
     }
 
     if (error || !assignment) {
-        const isReopenedSubmission = Boolean(
-        mySubmission &&
-            (mySubmission.reopened ||
-                mySubmission.status === "REOPENED" ||
-                (mySubmission.status === "RETURNED" &&
-                    mySubmission.score === null &&
-                    !mySubmission.gradedAt))
-    );
-    const isGradedOrReturnedSubmission = Boolean(
-        mySubmission &&
-            !isReopenedSubmission &&
-            (mySubmission.status === "GRADED" || mySubmission.status === "RETURNED")
-    );
-
-    return (
+        return (
             <ErrorBanner
                 title="Lỗi tải bài tập"
                 message={error || "Không tìm thấy bài tập được yêu cầu."}
