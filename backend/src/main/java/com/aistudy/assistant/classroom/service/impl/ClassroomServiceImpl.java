@@ -557,6 +557,29 @@ public class ClassroomServiceImpl implements ClassroomService {
                 .build();
 
         ClassPost saved = classPostRepository.save(post);
+        List<ClassMember> students = classMemberRepository.findActiveWithUserByClassIdAndRoles(
+                classId,
+                List.of(ClassRole.STUDENT)
+        );
+        if (!students.isEmpty()) {
+            Map<String, Object> payload = Map.of(
+                    "classId", classroom.getId(),
+                    "className", classroom.getName(),
+                    "postId", saved.getId(),
+                    "title", saved.getTitle(),
+                    "authorName", author.getFullName()
+            );
+            for (ClassMember student : students) {
+                notificationOutboxService.enqueueForAllChannels(
+                        student.getUser(),
+                        "CLASS_POST_CREATED",
+                        "CLASSROOM",
+                        classroom.getId(),
+                        "",
+                        payload
+                );
+            }
+        }
         log.info("Created class post id={} in classroom id={} by userId={}",
                 saved.getId(), classId, currentUserId);
         return classroomMapper.toClassPostResponse(saved);

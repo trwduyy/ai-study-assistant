@@ -42,6 +42,7 @@ public class NotificationServiceImpl implements NotificationService {
             "CLASS_JOIN_REQUEST_APPROVED",
             "CLASS_JOIN_REQUEST_REJECTED",
             "CLASS_CO_TEACHER_ADDED",
+            "CLASS_POST_CREATED",
             "ASSIGNMENT_CREATED",
             "ASSIGNMENT_SUBMITTED",
             "ASSIGNMENT_GRADED",

@@ -86,6 +86,11 @@ const EVENT_TYPE_LABELS: Record<string, EventTypeDisplayMeta> = {
         description: "Thông báo khi bạn được mời làm giảng viên đồng giảng dạy lớp.",
         category: "Lớp học"
     },
+    CLASS_POST_CREATED: {
+        label: "Thông báo bảng tin lớp",
+        description: "Thông báo khi giảng viên đăng bài mới lên bảng tin lớp học.",
+        category: "Lớp học"
+    },
     CLASS_EVENT_CREATED: {
         label: "Lịch học / Cuộc họp mới",
         description: "Thông báo khi lớp có lịch học trực tuyến hoặc buổi học mới.",
