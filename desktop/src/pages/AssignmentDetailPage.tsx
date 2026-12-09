@@ -16,7 +16,9 @@ import {
     Calendar,
     Users,
     UploadCloud,
-    X
+    X,
+    ChevronDown,
+    ChevronUp
 } from "lucide-react";
 import { toast } from "sonner";
 import { assignmentService } from "../services/assignmentService";
@@ -55,6 +57,7 @@ export const AssignmentDetailPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
+    const [isInstructionsCollapsed, setIsInstructionsCollapsed] = useState<boolean>(false);
 
     // Student View State
     const [mySubmission, setMySubmission] = useState<Submission | null>(null);
@@ -301,12 +304,34 @@ export const AssignmentDetailPage: React.FC = () => {
 
                     {/* Instructions */}
                     <div className="space-y-2">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                            Yêu cầu & Hướng dẫn làm bài
-                        </h3>
-                        <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
-                            {assignment.instructions || "Không có hướng dẫn bổ sung từ giảng viên."}
-                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setIsInstructionsCollapsed((prev) => !prev)}
+                            className="w-full flex items-center justify-between text-left group"
+                            aria-expanded={!isInstructionsCollapsed}
+                        >
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 group-hover:text-slate-700 transition-colors">
+                                Yêu cầu & Hướng dẫn làm bài
+                            </h3>
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">
+                                {isInstructionsCollapsed ? (
+                                    <>
+                                        Mở rộng
+                                        <ChevronDown className="w-4 h-4" />
+                                    </>
+                                ) : (
+                                    <>
+                                        Thu gọn
+                                        <ChevronUp className="w-4 h-4" />
+                                    </>
+                                )}
+                            </span>
+                        </button>
+                        {!isInstructionsCollapsed && (
+                            <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
+                                {assignment.instructions || "Không có hướng dẫn bổ sung từ giảng viên."}
+                            </p>
+                        )}
                     </div>
 
                     {/* Attachments */}
