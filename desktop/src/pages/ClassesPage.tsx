@@ -189,22 +189,31 @@ export const ClassesPage: React.FC = () => {
         switch (status) {
             case "OPEN":
                 return (
-                    <Badge variant="success" className="gap-1 text-xs font-semibold">
-                        <DoorOpen className="w-3 h-3" />
+                    <Badge
+                        variant="success"
+                        icon={<DoorOpen className="w-3 h-3" />}
+                        className="gap-1 text-xs font-semibold whitespace-nowrap"
+                    >
                         Đang mở
                     </Badge>
                 );
             case "CLOSED":
                 return (
-                    <Badge variant="warning" className="gap-1 text-xs font-semibold">
-                        <Lock className="w-3 h-3" />
+                    <Badge
+                        variant="warning"
+                        icon={<Lock className="w-3 h-3" />}
+                        className="gap-1 text-xs font-semibold whitespace-nowrap"
+                    >
                         Đã đóng
                     </Badge>
                 );
             case "ARCHIVED":
                 return (
-                    <Badge variant="outline" className="gap-1 text-xs font-semibold text-slate-500">
-                        <Archive className="w-3 h-3" />
+                    <Badge
+                        variant="outline"
+                        icon={<Archive className="w-3 h-3" />}
+                        className="gap-1 text-xs font-semibold text-slate-500 whitespace-nowrap"
+                    >
                         Lưu trữ
                     </Badge>
                 );

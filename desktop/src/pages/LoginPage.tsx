@@ -8,6 +8,7 @@ import tokenStorage from "../services/tokenStorage";
 import type { SavedAccountProfile } from "../types/electron";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 
 interface LocationState {
@@ -144,13 +145,12 @@ const LoginPage: React.FC = () => {
                                             onClick={() => void handleSelectAccount(account)}
                                             className="flex flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-60"
                                         >
-                                            {account.user.avatarUrl ? (
-                                                <img src={account.user.avatarUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
-                                            ) : (
-                                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">
+                                            <Avatar className="h-10 w-10 shrink-0">
+                                                <AvatarImage src={account.user.avatarUrl ?? undefined} alt="" />
+                                                <AvatarFallback className="bg-primary text-white">
                                                     {getInitials(account.user.fullName, account.user.email)}
-                                                </span>
-                                            )}
+                                                </AvatarFallback>
+                                            </Avatar>
                                             <span className="min-w-0 flex-1">
                                                 <span className="block truncate text-sm font-medium text-foreground">{account.user.fullName || account.user.email}</span>
                                                 <span className="block truncate text-xs text-muted-foreground">{isSwitching ? "Đang đăng nhập..." : account.user.email}</span>
