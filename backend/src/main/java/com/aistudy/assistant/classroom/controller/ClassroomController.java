@@ -1,6 +1,8 @@
 package com.aistudy.assistant.classroom.controller;
 
+import com.aistudy.assistant.ai.dto.AiJobAcceptedResponse;
 import com.aistudy.assistant.classroom.dto.AddCoTeacherRequest;
+import com.aistudy.assistant.classroom.dto.CreateQuizFromClassMaterialsRequest;
 import com.aistudy.assistant.classroom.dto.ClassJoinRequestResponse;
 import com.aistudy.assistant.classroom.dto.ClassMaterialResponse;
 import com.aistudy.assistant.classroom.dto.ClassMemberResponse;
@@ -274,6 +276,23 @@ public class ClassroomController {
                         "attachment; filename=\"" + download.fileName() + "\"; filename*=UTF-8''" + encodedFilename
                 )
                 .body(download.resource());
+    }
+
+    @DeleteMapping("/class-materials/{id}")
+    @Operation(summary = "Xóa tài liệu lớp học (giảng viên lớp)")
+    public ResponseEntity<ApiResponse<Void>> deleteMaterial(@PathVariable Long id) {
+        classroomService.deleteMaterial(id);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PostMapping("/classes/{id}/quizzes/from-materials")
+    @Operation(summary = "Tạo bộ câu hỏi Quiz bằng AI trực tiếp từ Tài liệu lớp")
+    public ResponseEntity<ApiResponse<AiJobAcceptedResponse>> generateQuizFromMaterials(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateQuizFromClassMaterialsRequest request) {
+        return ResponseEntity
+                .status(HttpStatus.ACCEPTED)
+                .body(ApiResponse.success(classroomService.generateQuizFromMaterials(id, request)));
     }
 
     private Integer parseIfMatchVersion(String ifMatchHeader) {

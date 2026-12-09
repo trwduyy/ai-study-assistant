@@ -34,6 +34,12 @@ public interface MaterialRepository extends JpaRepository<Material, Long> {
             MaterialStatus status
     );
 
+    Optional<Material> findFirstByCourseIdAndOwnerIdAndStoredPathAndDeletedAtIsNull(
+            Long courseId,
+            Long ownerId,
+            String storedPath
+    );
+
     List<Material> findByTopicIdInAndStatusAndDeletedAtIsNullOrderByUpdatedAtDesc(
             Collection<Long> topicIds,
             MaterialStatus status

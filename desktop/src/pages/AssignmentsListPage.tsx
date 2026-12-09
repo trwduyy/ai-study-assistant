@@ -167,10 +167,16 @@ export const AssignmentsListPage: React.FC = () => {
                                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
                                         {!isTeacher && assign.mySubmissionStatus && (
                                             <Badge
-                                                variant={assign.mySubmissionStatus === "GRADED" ? "success" : "secondary"}
+                                                variant={
+                                                    assign.mySubmissionStatus === "GRADED" ||
+                                                    assign.mySubmissionStatus === "RETURNED"
+                                                        ? "success"
+                                                        : "secondary"
+                                                }
                                                 className="text-[11px]"
                                             >
-                                                {assign.mySubmissionStatus === "GRADED"
+                                                {assign.mySubmissionStatus === "RETURNED" ||
+                                                assign.mySubmissionStatus === "GRADED"
                                                     ? "Đã chấm"
                                                     : assign.mySubmissionStatus === "SUBMITTED"
                                                     ? "Đã nộp"

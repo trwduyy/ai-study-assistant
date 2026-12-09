@@ -7,6 +7,8 @@ public interface FileProcessingService {
 
     void extractAsync(Long materialId);
 
+    void extractSync(Long materialId);
+
     ExtractionResult extractPagesFromFile(Path filePath, String fileName);
 
     String cleanText(String rawText);

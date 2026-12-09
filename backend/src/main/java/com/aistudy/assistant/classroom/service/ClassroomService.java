@@ -1,6 +1,8 @@
 package com.aistudy.assistant.classroom.service;
 
+import com.aistudy.assistant.ai.dto.AiJobAcceptedResponse;
 import com.aistudy.assistant.classroom.dto.AddCoTeacherRequest;
+import com.aistudy.assistant.classroom.dto.CreateQuizFromClassMaterialsRequest;
 import com.aistudy.assistant.classroom.dto.ClassJoinRequestResponse;
 import com.aistudy.assistant.classroom.dto.ClassMaterialResponse;
 import com.aistudy.assistant.classroom.dto.ClassMemberResponse;
@@ -64,6 +66,10 @@ public interface ClassroomService {
     ClassMaterialResponse uploadMaterial(Long classId, MultipartFile file);
 
     ClassMaterialDownload downloadMaterial(Long materialId);
+
+    void deleteMaterial(Long materialId);
+
+    AiJobAcceptedResponse generateQuizFromMaterials(Long classId, CreateQuizFromClassMaterialsRequest request);
 
     record ClassMaterialDownload(String fileName, String mimeType, Resource resource) {
     }

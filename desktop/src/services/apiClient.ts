@@ -162,9 +162,12 @@ export function createIdempotencyHeaders(): Record<string, string> {
 // Request interceptor: Attach Bearer accessToken
 apiClient.interceptors.request.use(
     (config: InternalAxiosRequestConfig) => {
+        config.headers = AxiosHeaders.from(config.headers);
+        if (config.data instanceof FormData) {
+            config.headers.delete("Content-Type");
+        }
         const accessToken = tokenStorage.getAccessToken();
         if (accessToken) {
-            config.headers = AxiosHeaders.from(config.headers);
             config.headers.set("Authorization", `Bearer ${accessToken}`);
         }
         return config;

@@ -59,7 +59,7 @@ export const AssignmentDetailPage: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
     const [downloadingSubmissionFileId, setDownloadingSubmissionFileId] = useState<number | null>(null);
-    const [isInstructionsCollapsed, setIsInstructionsCollapsed] = useState<boolean>(false);
+    const [isInstructionsCollapsed, setIsInstructionsCollapsed] = useState<boolean>(() => isTeacher);
 
     // Student View State
     const [mySubmission, setMySubmission] = useState<Submission | null>(null);
@@ -86,7 +86,6 @@ export const AssignmentDetailPage: React.FC = () => {
     const [isLoadingGradingDetail, setIsLoadingGradingDetail] = useState<boolean>(false);
     const [gradeScore, setGradeScore] = useState<number>(0);
     const [gradeFeedback, setGradeFeedback] = useState<string>("");
-    const [gradeStatus, setGradeStatus] = useState<"GRADED" | "RETURNED">("RETURNED");
     const [isGrading, setIsGrading] = useState<boolean>(false);
 
     // Teacher Reopen Modal
@@ -124,10 +123,21 @@ export const AssignmentDetailPage: React.FC = () => {
         try {
             setIsSubmissionsLoading(true);
             const res = await assignmentService.getSubmissions(numericAssignmentId, {
-                status: statusFilter === "ALL" ? undefined : statusFilter,
+                status:
+                    statusFilter === "ALL" || statusFilter === "GRADED"
+                        ? undefined
+                        : statusFilter,
                 late: lateFilter
             });
-            setSubmissions(res.items);
+            const filteredItems =
+                statusFilter === "GRADED"
+                    ? res.items.filter(
+                          (item) =>
+                              item.status === "GRADED" ||
+                              (item.status === "RETURNED" && typeof item.score === "number")
+                      )
+                    : res.items;
+            setSubmissions(filteredItems);
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Lỗi tải danh sách bài nộp.");
         } finally {
@@ -251,7 +261,7 @@ export const AssignmentDetailPage: React.FC = () => {
             await assignmentService.gradeSubmission(selectedSubForGrade.id, {
                 score: Number(gradeScore),
                 feedback: gradeFeedback.trim() || undefined,
-                status: gradeStatus
+                status: "GRADED"
             });
 
             toast.success("Đã chấm điểm và cập nhật bài nộp!");
@@ -304,6 +314,20 @@ export const AssignmentDetailPage: React.FC = () => {
     const dueDate = new Date(assignment.dueAt);
     const isOverdue = now > dueDate;
     const isCanSubmit = !mySubmission || mySubmission.status === "REOPENED";
+
+    const isReopenedSubmission = Boolean(
+        mySubmission &&
+            (mySubmission.reopened ||
+                mySubmission.status === "REOPENED" ||
+                (mySubmission.status === "RETURNED" &&
+                    mySubmission.score === null &&
+                    !mySubmission.gradedAt))
+    );
+    const isGradedOrReturnedSubmission = Boolean(
+        mySubmission &&
+            !isReopenedSubmission &&
+            (mySubmission.status === "GRADED" || mySubmission.status === "RETURNED")
+    );
 
     return (
         <div className="space-y-6 p-6 max-w-5xl mx-auto">
@@ -426,8 +450,33 @@ export const AssignmentDetailPage: React.FC = () => {
             {/* VIEW 1: STUDENT VIEW (SUBMIT OR VIEW GRADED RESULT) */}
             {!isTeacher && (
                 <div className="space-y-6">
+                    {/* Reopened for Resubmission Banner */}
+                    {isReopenedSubmission && mySubmission && (
+                        <Card className="border-amber-200 bg-amber-50/50 shadow-sm">
+                            <CardContent className="p-6 space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-base font-bold text-amber-950 flex items-center gap-2">
+                                        <RotateCcw className="w-5 h-5 text-amber-600" />
+                                        Giảng viên đã mở lại bài nộp — Yêu cầu nộp lại
+                                    </h3>
+                                    <Badge variant="warning" className="text-xs font-semibold">
+                                        Mở lại nộp
+                                    </Badge>
+                                </div>
+                                {mySubmission.feedback && (
+                                    <div className="p-3.5 rounded-lg bg-white border border-amber-200 space-y-1">
+                                        <p className="text-xs font-semibold text-slate-700">Yêu cầu của Giảng viên:</p>
+                                        <p className="text-sm text-slate-800 whitespace-pre-line">
+                                            {mySubmission.feedback}
+                                        </p>
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
+
                     {/* Graded & Returned Feedback Banner */}
-                    {mySubmission && (mySubmission.status === "GRADED" || mySubmission.status === "RETURNED") && (
+                    {isGradedOrReturnedSubmission && mySubmission && (
                         <Card className="border-emerald-200 bg-emerald-50/40 shadow-sm">
                             <CardContent className="p-6 space-y-3">
                                 <div className="flex items-center justify-between">
@@ -450,7 +499,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     )}
 
                     {/* Submitted details card */}
-                    {mySubmission && mySubmission.status !== "REOPENED" ? (
+                    {mySubmission && !isReopenedSubmission ? (
                         <Card className="border-slate-200 shadow-sm">
                             <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
                                 <div>
@@ -569,9 +618,26 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             multiple
                                                             className="hidden"
                                                             onChange={(e) => {
-                                                                if (e.target.files) {
-                                                                    setSelectedFiles(Array.from(e.target.files));
+                                                                const incoming = Array.from(e.target.files || []);
+                                                                const emptyFiles = incoming.filter((f) => f.size === 0);
+                                                                if (emptyFiles.length > 0) {
+                                                                    toast.error(
+                                                                        `Tệp "${emptyFiles[0].name}" bị rỗng (0 byte), vui lòng chọn tệp có nội dung.`
+                                                                    );
                                                                 }
+                                                                const validIncoming = incoming.filter((f) => f.size > 0);
+                                                                if (validIncoming.length > 0) {
+                                                                    setSelectedFiles((prev) => {
+                                                                        const existingKeys = new Set(
+                                                                            prev.map((f) => `${f.name}-${f.size}-${f.lastModified}`)
+                                                                        );
+                                                                        const uniqueNew = validIncoming.filter(
+                                                                            (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`)
+                                                                        );
+                                                                        return [...prev, ...uniqueNew];
+                                                                    });
+                                                                }
+                                                                e.target.value = "";
                                                             }}
                                                             disabled={isSubmitting}
                                                         />
@@ -594,16 +660,69 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                 <span className="font-medium text-slate-800 truncate">{file.name}</span>
                                                                 <span className="text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
                                                             </div>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSelectedFiles(selectedFiles.filter((_, i) => i !== idx))}
-                                                                className="text-slate-400 hover:text-rose-600 p-1"
-                                                                disabled={isSubmitting}
-                                                            >
-                                                                <X className="w-3.5 h-3.5" />
-                                                            </button>
+                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        const url = window.URL.createObjectURL(file);
+                                                                        window.open(url, "_blank", "noopener,noreferrer");
+                                                                        setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+                                                                    }}
+                                                                    className="text-primary hover:underline px-2 py-1 text-xs font-medium"
+                                                                    disabled={isSubmitting}
+                                                                >
+                                                                    Xem
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedFiles(selectedFiles.filter((_, i) => i !== idx))}
+                                                                    className="text-slate-400 hover:text-rose-600 p-1"
+                                                                    disabled={isSubmitting}
+                                                                >
+                                                                    <X className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     ))}
+                                                </div>
+                                            )}
+
+                                            {isReopenedSubmission && mySubmission?.files && mySubmission.files.length > 0 && (
+                                                <div className="space-y-1.5 pt-2">
+                                                    <p className="text-xs font-semibold text-slate-600">
+                                                        Tệp đã nộp ở lần trước (lưu ý: tệp mới sẽ thay thế tệp cũ khi nộp lại):
+                                                    </p>
+                                                    <div className="space-y-1.5">
+                                                        {mySubmission.files.map((f) => (
+                                                            <div
+                                                                key={f.id}
+                                                                className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                                                            >
+                                                                <div className="flex items-center gap-2 truncate">
+                                                                    <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                                    <span className="font-medium text-slate-800 truncate">{f.fileName}</span>
+                                                                    <span className="text-slate-400 shrink-0">
+                                                                        ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                                    </span>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        void handleDownloadSubmissionFile(
+                                                                            mySubmission.id,
+                                                                            f.id,
+                                                                            f.fileName
+                                                                        )
+                                                                    }
+                                                                    disabled={downloadingSubmissionFileId === f.id}
+                                                                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 disabled:opacity-50"
+                                                                >
+                                                                    <Download className="w-3.5 h-3.5" />
+                                                                    {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải về"}
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
                                                 </div>
                                             )}
                                         </div>
@@ -640,7 +759,7 @@ export const AssignmentDetailPage: React.FC = () => {
                         <div className="flex items-center gap-2 text-xs">
                             <span className="text-slate-500 font-medium">Lọc:</span>
                             <div className="flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
-                                {(["ALL", "SUBMITTED", "GRADED", "RETURNED"] as const).map((st) => (
+                                {(["ALL", "SUBMITTED", "GRADED"] as const).map((st) => (
                                     <button
                                         key={st}
                                         onClick={() => setStatusFilter(st)}
@@ -654,9 +773,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                             ? "Tất cả"
                                             : st === "SUBMITTED"
                                             ? "Chưa chấm"
-                                            : st === "GRADED"
-                                            ? "Đã chấm"
-                                            : "Đã trả bài"}
+                                            : "Đã chấm"}
                                     </button>
                                 ))}
                             </div>
@@ -699,20 +816,20 @@ export const AssignmentDetailPage: React.FC = () => {
                                                 <td className="py-3.5 px-4 text-xs">
                                                     <Badge
                                                         variant={
-                                                            sub.status === "GRADED" || sub.status === "RETURNED"
-                                                                ? "success"
-                                                                : sub.status === "REOPENED"
+                                                            sub.status === "REOPENED" ||
+                                                            (sub.status === "RETURNED" && typeof sub.score !== "number")
                                                                 ? "warning"
+                                                                : sub.status === "GRADED" || sub.status === "RETURNED"
+                                                                ? "success"
                                                                 : "secondary"
                                                         }
                                                         className="text-[11px]"
                                                     >
-                                                        {sub.status === "GRADED"
-                                                            ? "Đã chấm"
-                                                            : sub.status === "RETURNED"
-                                                            ? "Đã trả bài"
-                                                            : sub.status === "REOPENED"
+                                                        {sub.status === "REOPENED" ||
+                                                        (sub.status === "RETURNED" && typeof sub.score !== "number")
                                                             ? "Được mở lại"
+                                                            : sub.status === "GRADED" || sub.status === "RETURNED"
+                                                            ? "Đã chấm"
                                                             : "Đã nộp"}
                                                     </Badge>
                                                 </td>
@@ -953,21 +1070,6 @@ export const AssignmentDetailPage: React.FC = () => {
                                 className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
                                 disabled={isGrading}
                             />
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700">
-                                Trạng thái trả kết quả
-                            </label>
-                            <select
-                                value={gradeStatus}
-                                onChange={(e) => setGradeStatus(e.target.value as "GRADED" | "RETURNED")}
-                                className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
-                                disabled={isGrading}
-                            >
-                                <option value="RETURNED">Trả bài ngay (Sinh viên thấy điểm & nhận xét)</option>
-                                <option value="GRADED">Lưu nháp điểm (Chưa công bố cho sinh viên)</option>
-                            </select>
                         </div>
 
                         <DialogFooter className="pt-2">
