@@ -758,8 +758,11 @@ export const ClassDetailPage: React.FC = () => {
                                             <div className="space-y-1">
                                                 <div className="flex items-center gap-2">
                                                     {post.pinned && (
-                                                        <Badge variant="warning" className="gap-1 text-[11px] font-semibold">
-                                                            <Pin className="w-3 h-3 fill-amber-600" />
+                                                        <Badge
+                                                            variant="warning"
+                                                            icon={<Pin className="w-3 h-3 fill-amber-600" />}
+                                                            className="gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                                        >
                                                             Đã ghim
                                                         </Badge>
                                                     )}
