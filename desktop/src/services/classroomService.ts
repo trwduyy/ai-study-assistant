@@ -220,9 +220,18 @@ export const classroomService = {
         return response.data.data;
     },
 
-    getDownloadMaterialUrl(materialId: number): string {
-        const baseURL = apiClient.defaults.baseURL || "http://localhost:8080/api/v1";
-        return `${baseURL}/class-materials/${materialId}/download`;
+    async downloadMaterial(materialId: number, defaultFileName = "material"): Promise<void> {
+        const response = await apiClient.get(`/class-materials/${materialId}/download`, {
+            responseType: "blob"
+        });
+        const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.setAttribute("download", defaultFileName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(blobUrl);
     }
 };
 

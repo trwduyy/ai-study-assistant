@@ -118,6 +118,7 @@ export const ClassDetailPage: React.FC = () => {
     const [isUploadOpen, setIsUploadOpen] = useState<boolean>(false);
     const [uploadFile, setUploadFile] = useState<File | null>(null);
     const [isUploading, setIsUploading] = useState<boolean>(false);
+    const [downloadingMaterialId, setDownloadingMaterialId] = useState<number | null>(null);
 
     // -------------------------------------------------------------------------
     // TAB 3: Bài tập (Assignments)
@@ -340,6 +341,17 @@ export const ClassDetailPage: React.FC = () => {
             toast.error(err instanceof Error ? err.message : "Tải tài liệu thất bại.");
         } finally {
             setIsUploading(false);
+        }
+    };
+
+    const handleDownloadMaterial = async (mat: ClassMaterial) => {
+        try {
+            setDownloadingMaterialId(mat.id);
+            await classroomService.downloadMaterial(mat.id, mat.fileName);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể tải tệp tài liệu.");
+        } finally {
+            setDownloadingMaterialId(null);
         }
     };
 
@@ -853,16 +865,15 @@ export const ClassDetailPage: React.FC = () => {
                                                     {formatDate(mat.createdAt)}
                                                 </td>
                                                 <td className="py-3 px-4 text-right">
-                                                    <a
-                                                        href={classroomService.getDownloadMaterialUrl(mat.id)}
-                                                        download
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleDownloadMaterial(mat)}
+                                                        disabled={downloadingMaterialId === mat.id}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
                                                     >
                                                         <Download className="w-3.5 h-3.5" />
-                                                        Tải tệp
-                                                    </a>
+                                                        {downloadingMaterialId === mat.id ? "Đang tải..." : "Tải tệp"}
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}
