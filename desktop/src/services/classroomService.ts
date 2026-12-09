@@ -232,6 +232,10 @@ export const classroomService = {
         link.click();
         link.remove();
         window.URL.revokeObjectURL(blobUrl);
+    },
+
+    async deleteMaterial(materialId: number): Promise<void> {
+        await apiClient.delete<ApiResponse<null>>(`/class-materials/${materialId}`);
     }
 };
 

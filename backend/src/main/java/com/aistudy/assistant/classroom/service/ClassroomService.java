@@ -65,6 +65,8 @@ public interface ClassroomService {
 
     ClassMaterialDownload downloadMaterial(Long materialId);
 
+    void deleteMaterial(Long materialId);
+
     record ClassMaterialDownload(String fileName, String mimeType, Resource resource) {
     }
 }

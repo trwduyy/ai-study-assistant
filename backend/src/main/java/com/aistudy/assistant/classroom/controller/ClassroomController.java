@@ -276,6 +276,13 @@ public class ClassroomController {
                 .body(download.resource());
     }
 
+    @DeleteMapping("/class-materials/{id}")
+    @Operation(summary = "Xóa tài liệu lớp học (giảng viên lớp)")
+    public ResponseEntity<ApiResponse<Void>> deleteMaterial(@PathVariable Long id) {
+        classroomService.deleteMaterial(id);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
     private Integer parseIfMatchVersion(String ifMatchHeader) {
         if (!StringUtils.hasText(ifMatchHeader)) {
             return null;

@@ -624,9 +624,26 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             multiple
                                                             className="hidden"
                                                             onChange={(e) => {
-                                                                if (e.target.files) {
-                                                                    setSelectedFiles(Array.from(e.target.files));
+                                                                const incoming = Array.from(e.target.files || []);
+                                                                const emptyFiles = incoming.filter((f) => f.size === 0);
+                                                                if (emptyFiles.length > 0) {
+                                                                    toast.error(
+                                                                        `Tệp "${emptyFiles[0].name}" bị rỗng (0 byte), vui lòng chọn tệp có nội dung.`
+                                                                    );
                                                                 }
+                                                                const validIncoming = incoming.filter((f) => f.size > 0);
+                                                                if (validIncoming.length > 0) {
+                                                                    setSelectedFiles((prev) => {
+                                                                        const existingKeys = new Set(
+                                                                            prev.map((f) => `${f.name}-${f.size}-${f.lastModified}`)
+                                                                        );
+                                                                        const uniqueNew = validIncoming.filter(
+                                                                            (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`)
+                                                                        );
+                                                                        return [...prev, ...uniqueNew];
+                                                                    });
+                                                                }
+                                                                e.target.value = "";
                                                             }}
                                                             disabled={isSubmitting}
                                                         />
@@ -649,16 +666,69 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                 <span className="font-medium text-slate-800 truncate">{file.name}</span>
                                                                 <span className="text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
                                                             </div>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSelectedFiles(selectedFiles.filter((_, i) => i !== idx))}
-                                                                className="text-slate-400 hover:text-rose-600 p-1"
-                                                                disabled={isSubmitting}
-                                                            >
-                                                                <X className="w-3.5 h-3.5" />
-                                                            </button>
+                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        const url = window.URL.createObjectURL(file);
+                                                                        window.open(url, "_blank", "noopener,noreferrer");
+                                                                        setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+                                                                    }}
+                                                                    className="text-primary hover:underline px-2 py-1 text-xs font-medium"
+                                                                    disabled={isSubmitting}
+                                                                >
+                                                                    Xem
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedFiles(selectedFiles.filter((_, i) => i !== idx))}
+                                                                    className="text-slate-400 hover:text-rose-600 p-1"
+                                                                    disabled={isSubmitting}
+                                                                >
+                                                                    <X className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     ))}
+                                                </div>
+                                            )}
+
+                                            {isReopenedSubmission && mySubmission?.files && mySubmission.files.length > 0 && (
+                                                <div className="space-y-1.5 pt-2">
+                                                    <p className="text-xs font-semibold text-slate-600">
+                                                        Tệp đã nộp ở lần trước (lưu ý: tệp mới sẽ thay thế tệp cũ khi nộp lại):
+                                                    </p>
+                                                    <div className="space-y-1.5">
+                                                        {mySubmission.files.map((f) => (
+                                                            <div
+                                                                key={f.id}
+                                                                className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                                                            >
+                                                                <div className="flex items-center gap-2 truncate">
+                                                                    <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                                    <span className="font-medium text-slate-800 truncate">{f.fileName}</span>
+                                                                    <span className="text-slate-400 shrink-0">
+                                                                        ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                                    </span>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        void handleDownloadSubmissionFile(
+                                                                            mySubmission.id,
+                                                                            f.id,
+                                                                            f.fileName
+                                                                        )
+                                                                    }
+                                                                    disabled={downloadingSubmissionFileId === f.id}
+                                                                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 disabled:opacity-50"
+                                                                >
+                                                                    <Download className="w-3.5 h-3.5" />
+                                                                    {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải về"}
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
                                                 </div>
                                             )}
                                         </div>

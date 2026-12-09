@@ -684,6 +684,25 @@ public class ClassroomServiceImpl implements ClassroomService {
         return new ClassMaterialDownload(fileRef.fileName(), fileRef.mimeType(), resource);
     }
 
+    @Override
+    public void deleteMaterial(Long materialId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+
+        String storedPath = transactionTemplate.execute(status -> {
+            ClassMaterial material = classMaterialRepository.findWithClassroomById(materialId)
+                    .orElseThrow(() -> new AppException(ErrorCode.CLASS_MATERIAL_NOT_FOUND));
+            classroomAccessService.requireTeacherInClass(material.getClassroom().getId(), currentUserId);
+            String path = material.getStoredPath();
+            classMaterialRepository.delete(material);
+            return path;
+        });
+
+        if (storedPath != null) {
+            fileStorageService.deleteFile(storedPath);
+        }
+        log.info("Deleted class material id={} by teacher userId={}", materialId, currentUserId);
+    }
+
     private String generateUniqueClassCode() {
         for (int attempt = 0; attempt < MAX_CODE_GENERATION_ATTEMPTS; attempt++) {
             String candidate = randomClassCode();

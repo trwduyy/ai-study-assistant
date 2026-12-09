@@ -119,6 +119,7 @@ export const ClassDetailPage: React.FC = () => {
     const [uploadFile, setUploadFile] = useState<File | null>(null);
     const [isUploading, setIsUploading] = useState<boolean>(false);
     const [downloadingMaterialId, setDownloadingMaterialId] = useState<number | null>(null);
+    const [deletingMaterialId, setDeletingMaterialId] = useState<number | null>(null);
 
     // -------------------------------------------------------------------------
     // TAB 3: Bài tập (Assignments)
@@ -352,6 +353,22 @@ export const ClassDetailPage: React.FC = () => {
             toast.error(err instanceof Error ? err.message : "Không thể tải tệp tài liệu.");
         } finally {
             setDownloadingMaterialId(null);
+        }
+    };
+
+    const handleDeleteMaterial = async (mat: ClassMaterial) => {
+        if (!window.confirm(`Bạn có chắc chắn muốn xóa tài liệu "${mat.fileName}"?`)) {
+            return;
+        }
+        try {
+            setDeletingMaterialId(mat.id);
+            await classroomService.deleteMaterial(mat.id);
+            toast.success("Đã xóa tài liệu khỏi lớp học.");
+            void fetchMaterials();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể xóa tài liệu.");
+        } finally {
+            setDeletingMaterialId(null);
         }
     };
 
@@ -845,7 +862,7 @@ export const ClassDetailPage: React.FC = () => {
                                             <th className="py-3 px-4">Dung lượng</th>
                                             <th className="py-3 px-4">Người tải</th>
                                             <th className="py-3 px-4">Ngày tải</th>
-                                            <th className="py-3 px-4 text-right">Tải về</th>
+                                            <th className="py-3 px-4 text-right">{isTeacher ? "Thao tác" : "Tải về"}</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -868,15 +885,28 @@ export const ClassDetailPage: React.FC = () => {
                                                     {formatDate(mat.createdAt)}
                                                 </td>
                                                 <td className="py-3 px-4 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => void handleDownloadMaterial(mat)}
-                                                        disabled={downloadingMaterialId === mat.id}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
-                                                    >
-                                                        <Download className="w-3.5 h-3.5" />
-                                                        {downloadingMaterialId === mat.id ? "Đang tải..." : "Tải tệp"}
-                                                    </button>
+                                                    <div className="inline-flex items-center justify-end gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void handleDownloadMaterial(mat)}
+                                                            disabled={downloadingMaterialId === mat.id}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                                                        >
+                                                            <Download className="w-3.5 h-3.5" />
+                                                            {downloadingMaterialId === mat.id ? "Đang tải..." : "Tải tệp"}
+                                                        </button>
+                                                        {isTeacher && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => void handleDeleteMaterial(mat)}
+                                                                disabled={deletingMaterialId === mat.id}
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                {deletingMaterialId === mat.id ? "Đang xóa..." : "Xóa"}
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ))}
