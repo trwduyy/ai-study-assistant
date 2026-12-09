@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useAuth } from "../../contexts/AuthContext";
 import adminService from "../../services/adminService";
 import { ApiRequestError } from "../../services/apiClient";
+import { formatDate } from "../../utils/dateFormat";
 import { AdminUserItem, UserRole, UserStatus } from "../../types";
 import { Avatar, AvatarFallback } from "../../components/ui/avatar";
 import { Badge } from "../../components/ui/badge";
@@ -458,7 +459,7 @@ export const AdminUsersPage: React.FC = () => {
                                                 <td className="py-3.5 px-4">{getRoleBadge(item.role)}</td>
                                                 <td className="py-3.5 px-4">{getStatusBadge(item.status)}</td>
                                                 <td className="py-3.5 px-4 text-xs text-muted-foreground">
-                                                    {new Date(item.createdAt).toLocaleDateString("vi-VN")}
+                                                    {formatDate(item.createdAt)}
                                                 </td>
                                                 <td className="py-3.5 px-4 text-right">
                                                     <div className="flex items-center justify-end gap-2">

@@ -45,6 +45,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { DateInput, DateTimeInput } from "../components/ui/date-input";
+import { formatDate, formatDateTime, formatTime, formatWeekdayDate } from "../utils/dateFormat";
 
 const WEEKDAYS_OPTIONS: Array<{ value: string; label: string }> = [
     { value: "MON", label: "T2" },
@@ -797,7 +799,7 @@ export const StudyPlanPage: React.FC = () => {
                                                     <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                                                         <span className="inline-flex items-center gap-1">
                                                             <Calendar className="h-3.5 w-3.5" />
-                                                            {new Date(`${task.taskDate}T00:00:00`).toLocaleDateString("vi-VN")}
+                                                            {formatDate(task.taskDate)}
                                                         </span>
                                                         {task.goalTitle && (
                                                             <span className="inline-flex items-center gap-1 text-primary font-medium">
@@ -808,11 +810,7 @@ export const StudyPlanPage: React.FC = () => {
                                                         {task.remindAt && (
                                                             <span className="inline-flex items-center gap-1">
                                                                 <Clock className="h-3.5 w-3.5" />
-                                                                Nhắc lúc:{" "}
-                                                                {new Date(task.remindAt).toLocaleString("vi-VN", {
-                                                                    hour: "2-digit",
-                                                                    minute: "2-digit"
-                                                                })}
+                                                                Nhắc lúc: {formatTime(task.remindAt)}
                                                             </span>
                                                         )}
                                                     </div>
@@ -928,9 +926,7 @@ export const StudyPlanPage: React.FC = () => {
                                             {goal.dueDate && (
                                                 <p>
                                                     Hạn mục tiêu:{" "}
-                                                    <strong>
-                                                        {new Date(`${goal.dueDate}T00:00:00`).toLocaleDateString("vi-VN")}
-                                                    </strong>
+                                                    <strong>{formatDate(goal.dueDate)}</strong>
                                                 </p>
                                             )}
                                             {goal.freeTime && (
@@ -1058,7 +1054,7 @@ export const StudyPlanPage: React.FC = () => {
                                         {currentPlan.model && (
                                             <p className="text-[11px] text-muted-foreground">
                                                 Mô hình: {currentPlan.model} • Tạo lúc{" "}
-                                                {new Date(currentPlan.createdAt).toLocaleString("vi-VN")}
+                                                {formatDateTime(currentPlan.createdAt)}
                                             </p>
                                         )}
                                     </div>
@@ -1137,18 +1133,9 @@ export const StudyPlanPage: React.FC = () => {
                                                             <p className="text-xs text-slate-600 flex items-center gap-1.5">
                                                                 <Clock className="h-3.5 w-3.5 text-slate-400" />
                                                                 <span>
-                                                                    {new Date(item.plannedStart).toLocaleString("vi-VN", {
-                                                                        weekday: "short",
-                                                                        day: "2-digit",
-                                                                        month: "2-digit",
-                                                                        hour: "2-digit",
-                                                                        minute: "2-digit"
-                                                                    })}{" "}
-                                                                    →{" "}
-                                                                    {new Date(item.plannedEnd).toLocaleTimeString("vi-VN", {
-                                                                        hour: "2-digit",
-                                                                        minute: "2-digit"
-                                                                    })}
+                                                                    {formatWeekdayDate(item.plannedStart)}{" "}
+                                                                    {formatTime(item.plannedStart)} →{" "}
+                                                                    {formatTime(item.plannedEnd)}
                                                                 </span>
                                                             </p>
                                                         </div>
@@ -1200,17 +1187,8 @@ export const StudyPlanPage: React.FC = () => {
                                                             </p>
                                                             {item.conflictingEvents.map((conf) => (
                                                                 <p key={conf.eventId}>
-                                                                    • {conf.title} (
-                                                                    {new Date(conf.startAt).toLocaleTimeString("vi-VN", {
-                                                                        hour: "2-digit",
-                                                                        minute: "2-digit"
-                                                                    })}{" "}
-                                                                    -{" "}
-                                                                    {new Date(conf.endAt).toLocaleTimeString("vi-VN", {
-                                                                        hour: "2-digit",
-                                                                        minute: "2-digit"
-                                                                    })}
-                                                                    )
+                                                                    • {conf.title} ({formatTime(conf.startAt)} -{" "}
+                                                                    {formatTime(conf.endAt)})
                                                                 </p>
                                                             ))}
                                                         </div>
@@ -1254,10 +1232,9 @@ export const StudyPlanPage: React.FC = () => {
                                 <label className="text-xs font-semibold text-slate-700">
                                     Ngày thực hiện <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={taskDate}
-                                    onChange={(e) => setTaskDate(e.target.value)}
+                                    onChange={setTaskDate}
                                     required
                                     disabled={isSavingTask}
                                 />
@@ -1300,10 +1277,9 @@ export const StudyPlanPage: React.FC = () => {
                             <label className="text-xs font-semibold text-slate-700">
                                 Thời điểm nhắc nhở (tùy chọn)
                             </label>
-                            <Input
-                                type="datetime-local"
+                            <DateTimeInput
                                 value={taskRemindAt}
-                                onChange={(e) => setTaskRemindAt(e.target.value)}
+                                onChange={setTaskRemindAt}
                                 disabled={isSavingTask}
                             />
                         </div>
@@ -1377,10 +1353,9 @@ export const StudyPlanPage: React.FC = () => {
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">Hạn hoàn thành</label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={goalDueDate}
-                                    onChange={(e) => setGoalDueDate(e.target.value)}
+                                    onChange={setGoalDueDate}
                                     disabled={isSavingGoal}
                                 />
                             </div>
@@ -1510,20 +1485,18 @@ export const StudyPlanPage: React.FC = () => {
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">Từ ngày</label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={aiFromDate}
-                                    onChange={(e) => setAiFromDate(e.target.value)}
+                                    onChange={setAiFromDate}
                                     required
                                     disabled={isRequestingAiPlan}
                                 />
                             </div>
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">Đến ngày</label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={aiToDate}
-                                    onChange={(e) => setAiToDate(e.target.value)}
+                                    onChange={setAiToDate}
                                     required
                                     disabled={isRequestingAiPlan}
                                 />
@@ -1577,10 +1550,9 @@ export const StudyPlanPage: React.FC = () => {
                             <label className="text-xs font-semibold text-slate-700">
                                 Bắt đầu <span className="text-rose-500">*</span>
                             </label>
-                            <Input
-                                type="datetime-local"
+                            <DateTimeInput
                                 value={editItemStart}
-                                onChange={(e) => setEditItemStart(e.target.value)}
+                                onChange={setEditItemStart}
                                 required
                                 disabled={decidingItemId !== null}
                             />
@@ -1590,10 +1562,9 @@ export const StudyPlanPage: React.FC = () => {
                             <label className="text-xs font-semibold text-slate-700">
                                 Kết thúc <span className="text-rose-500">*</span>
                             </label>
-                            <Input
-                                type="datetime-local"
+                            <DateTimeInput
                                 value={editItemEnd}
-                                onChange={(e) => setEditItemEnd(e.target.value)}
+                                onChange={setEditItemEnd}
                                 required
                                 disabled={decidingItemId !== null}
                             />

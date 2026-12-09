@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import adminService from "../../services/adminService";
+import { formatDateTime } from "../../utils/dateFormat";
 import {
     AuditLogItem,
     ReportItem,
@@ -389,7 +390,7 @@ export const AdminGovernancePage: React.FC = () => {
                                                         )}
                                                     </td>
                                                     <td className="py-3.5 px-4 text-xs text-muted-foreground">
-                                                        {new Date(report.createdAt).toLocaleString("vi-VN")}
+                                                        {formatDateTime(report.createdAt)}
                                                     </td>
                                                     <td className="py-3.5 px-4 text-right">
                                                         <Button
@@ -669,7 +670,7 @@ export const AdminGovernancePage: React.FC = () => {
                                             {auditLogs.map((log) => (
                                                 <tr key={log.id} className="hover:bg-slate-50/70">
                                                     <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
-                                                        {new Date(log.createdAt).toLocaleString("vi-VN")}
+                                                        {formatDateTime(log.createdAt)}
                                                     </td>
                                                     <td className="py-3 px-4 text-xs font-medium text-slate-800">
                                                         {log.userEmail || `User #${log.userId ?? "Hệ thống"}`}
@@ -779,7 +780,7 @@ export const AdminGovernancePage: React.FC = () => {
                                     <p className="text-xs text-muted-foreground">
                                         Đã xử lý bởi <strong>{selectedReport.handledByName}</strong> lúc{" "}
                                         {selectedReport.handledAt
-                                            ? new Date(selectedReport.handledAt).toLocaleString("vi-VN")
+                                            ? formatDateTime(selectedReport.handledAt)
                                             : ""}
                                     </p>
                                 )}

@@ -20,6 +20,7 @@ import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { formatDate, formatShortDateTime } from "../utils/dateFormat";
 
 export const TeacherDashboardPage: React.FC = () => {
     const navigate = useNavigate();
@@ -200,12 +201,7 @@ export const TeacherDashboardPage: React.FC = () => {
                                                 variant={isOverdue ? "danger" : "secondary"}
                                                 className="shrink-0 text-xs"
                                             >
-                                                Hạn: {new Date(assignment.dueAt).toLocaleString("vi-VN", {
-                                                    day: "2-digit",
-                                                    month: "2-digit",
-                                                    hour: "2-digit",
-                                                    minute: "2-digit"
-                                                })}
+                                                Hạn: {formatShortDateTime(assignment.dueAt)}
                                             </Badge>
                                         </div>
 
@@ -291,13 +287,7 @@ export const TeacherDashboardPage: React.FC = () => {
                                                 </Badge>
                                             </td>
                                             <td className="py-3.5 px-4 text-xs text-slate-500">
-                                                {new Date(test.startAt).toLocaleDateString("vi-VN", {
-                                                    day: "2-digit",
-                                                    month: "2-digit"
-                                                })} - {new Date(test.endAt).toLocaleDateString("vi-VN", {
-                                                    day: "2-digit",
-                                                    month: "2-digit"
-                                                })}
+                                                {formatDate(test.startAt)} - {formatDate(test.endAt)}
                                             </td>
                                             <td className="py-3.5 px-4 text-center">
                                                 <span className="font-semibold text-slate-800">

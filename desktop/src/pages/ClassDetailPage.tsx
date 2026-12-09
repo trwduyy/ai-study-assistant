@@ -61,6 +61,8 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { DateTimeInput } from "../components/ui/date-input";
+import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 
 type TabKey = "feed" | "materials" | "assignments" | "tests" | "members";
 
@@ -725,12 +727,7 @@ export const ClassDetailPage: React.FC = () => {
                                                 </div>
                                                 <p className="text-xs text-slate-500">
                                                     Đăng bởi <strong>{post.authorName}</strong> •{" "}
-                                                    {new Date(post.createdAt).toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}
+                                                    {formatShortDateTime(post.createdAt)}
                                                 </p>
                                             </div>
 
@@ -812,7 +809,7 @@ export const ClassDetailPage: React.FC = () => {
                                                     {mat.uploaderName}
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-500">
-                                                    {new Date(mat.createdAt).toLocaleDateString("vi-VN")}
+                                                    {formatDate(mat.createdAt)}
                                                 </td>
                                                 <td className="py-3 px-4 text-right">
                                                     <a
@@ -902,12 +899,7 @@ export const ClassDetailPage: React.FC = () => {
                                             <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                                                 <p className="flex items-center gap-1.5">
                                                     <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                                    <span>Hạn chót: <strong>{new Date(assign.dueAt).toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}</strong></span>
+                                                    <span>Hạn chót: <strong>{formatDateTime(assign.dueAt)}</strong></span>
                                                     {isOverdue && (
                                                         <span className="text-rose-600 font-bold ml-1">(Đã hết hạn)</span>
                                                     )}
@@ -1008,20 +1000,10 @@ export const ClassDetailPage: React.FC = () => {
 
                                             <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                                                 <p>
-                                                    Mở lúc: <strong>{start.toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}</strong>
+                                                    Mở lúc: <strong>{formatDateTime(start)}</strong>
                                                 </p>
                                                 <p>
-                                                    Đóng lúc: <strong>{end.toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}</strong>
+                                                    Đóng lúc: <strong>{formatDateTime(end)}</strong>
                                                 </p>
                                             </div>
 
@@ -1091,7 +1073,7 @@ export const ClassDetailPage: React.FC = () => {
                                     >
                                         <div>
                                             <p className="font-semibold text-slate-900">{req.studentName}</p>
-                                            <p className="text-xs text-slate-500">{req.studentEmail} • Gửi lúc: {new Date(req.createdAt).toLocaleString("vi-VN")}</p>
+                                            <p className="text-xs text-slate-500">{req.studentEmail} • Gửi lúc: {formatDateTime(req.createdAt)}</p>
                                         </div>
                                         <div className="flex items-center gap-2 self-end sm:self-auto">
                                             <Button
@@ -1187,7 +1169,7 @@ export const ClassDetailPage: React.FC = () => {
                                                             </Badge>
                                                         </td>
                                                         <td className="py-3 px-4 text-xs text-slate-500">
-                                                            {new Date(mem.joinedAt).toLocaleDateString("vi-VN")}
+                                                            {formatDate(mem.joinedAt)}
                                                         </td>
                                                         {isTeacher && (
                                                             <td className="py-3 px-4 text-right">
@@ -1399,10 +1381,9 @@ export const ClassDetailPage: React.FC = () => {
                                 <label className="text-xs font-semibold text-slate-700">
                                     Hạn nộp bài <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={assignDueAt}
-                                    onChange={(e) => setAssignDueAt(e.target.value)}
+                                    onChange={setAssignDueAt}
                                     required
                                     disabled={isSavingAssignment}
                                 />
@@ -1501,31 +1482,27 @@ export const ClassDetailPage: React.FC = () => {
                             />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Thời gian mở <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={testStartAt}
-                                    onChange={(e) => setTestStartAt(e.target.value)}
+                                    onChange={setTestStartAt}
                                     required
                                     disabled={isSavingTest}
-                                    className="text-xs"
                                 />
                             </div>
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-slate-700">
                                     Thời gian đóng <span className="text-rose-500">*</span>
                                 </label>
-                                <Input
-                                    type="datetime-local"
+                                <DateTimeInput
                                     value={testEndAt}
-                                    onChange={(e) => setTestEndAt(e.target.value)}
+                                    onChange={setTestEndAt}
                                     required
                                     disabled={isSavingTest}
-                                    className="text-xs"
                                 />
                             </div>
                         </div>

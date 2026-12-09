@@ -23,6 +23,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { formatDateTime } from "../utils/dateFormat";
 
 interface EnrichedAssignment extends AssignmentSummary {
     className: string;
@@ -159,12 +160,7 @@ export const AssignmentsListPage: React.FC = () => {
                                     <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 flex items-center gap-1.5">
                                         <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                         <span>
-                                            Hạn nộp: <strong>{dueDate.toLocaleString("vi-VN", {
-                                                day: "2-digit",
-                                                month: "2-digit",
-                                                hour: "2-digit",
-                                                minute: "2-digit"
-                                            })}</strong>
+                                            Hạn nộp: <strong>{formatDateTime(dueDate)}</strong>
                                         </span>
                                     </div>
 

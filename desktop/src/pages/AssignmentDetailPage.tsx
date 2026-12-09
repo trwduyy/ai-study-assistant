@@ -41,6 +41,7 @@ import {
 } from "../components/ui/dialog";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 import { EmptyState } from "../components/common/EmptyState";
 
 export const AssignmentDetailPage: React.FC = () => {
@@ -277,13 +278,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600 pb-3 border-b border-slate-100">
                         <div className="flex items-center gap-2">
                             <Clock className="w-4 h-4 text-slate-400" />
-                            <span>Hạn nộp: <strong>{dueDate.toLocaleString("vi-VN", {
-                                day: "2-digit",
-                                month: "2-digit",
-                                year: "numeric",
-                                hour: "2-digit",
-                                minute: "2-digit"
-                            })}</strong></span>
+                            <span>Hạn nộp: <strong>{formatDateTime(dueDate)}</strong></span>
                         </div>
                         <div className="flex items-center gap-2">
                             <Calendar className="w-4 h-4 text-slate-400" />
@@ -362,7 +357,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                         Bài làm của bạn đã được ghi nhận
                                     </CardTitle>
                                     <p className="text-xs text-slate-500 mt-0.5">
-                                        Nộp lúc: <strong>{new Date(mySubmission.submittedAt).toLocaleString("vi-VN")}</strong>
+                                        Nộp lúc: <strong>{formatDateTime(mySubmission.submittedAt)}</strong>
                                         {mySubmission.late && (
                                             <span className="text-amber-600 font-bold ml-2">(Nộp muộn)</span>
                                         )}
@@ -593,12 +588,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     {sub.studentName}
                                                 </td>
                                                 <td className="py-3.5 px-4 text-xs text-slate-600">
-                                                    {new Date(sub.submittedAt).toLocaleString("vi-VN", {
-                                                        day: "2-digit",
-                                                        month: "2-digit",
-                                                        hour: "2-digit",
-                                                        minute: "2-digit"
-                                                    })}
+                                                    {formatShortDateTime(sub.submittedAt)}
                                                     {sub.late && (
                                                         <span className="text-amber-600 font-bold ml-1.5">(Muộn)</span>
                                                     )}

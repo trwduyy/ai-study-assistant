@@ -25,6 +25,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { EmptyState } from "../components/common/EmptyState";
+import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
 
@@ -509,16 +510,7 @@ export const NotificationsPage: React.FC = () => {
 
                                                         <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
                                                             <Clock className="h-3 w-3" />
-                                                            {new Date(item.createdAt).toLocaleString(
-                                                                "vi-VN",
-                                                                {
-                                                                    day: "2-digit",
-                                                                    month: "2-digit",
-                                                                    year: "numeric",
-                                                                    hour: "2-digit",
-                                                                    minute: "2-digit"
-                                                                }
-                                                            )}
+                                                            {formatDateTime(item.createdAt)}
                                                         </span>
                                                     </div>
 

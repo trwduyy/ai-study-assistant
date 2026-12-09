@@ -16,6 +16,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useNotifications } from "../../contexts/NotificationContext";
 import { useWebSocket } from "../../contexts/WebSocketContext";
 import ReportFeedbackDialog from "../common/ReportFeedbackDialog";
+import { formatShortDate } from "../../utils/dateFormat";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -48,10 +49,7 @@ function formatRelativeTime(isoDate: string): string {
     if (diffHours < 24) {
         return `${diffHours} giờ trước`;
     }
-    return new Date(isoDate).toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit"
-    });
+    return formatShortDate(isoDate, "");
 }
 
 export const Header: React.FC<HeaderProps> = ({ title = "Bảng điều khiển" }) => {

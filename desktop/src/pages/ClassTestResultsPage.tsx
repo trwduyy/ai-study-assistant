@@ -20,6 +20,7 @@ import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { formatDateTime } from "../utils/dateFormat";
 
 export const ClassTestResultsPage: React.FC = () => {
     const { testId } = useParams<{ testId: string }>();
@@ -240,12 +241,7 @@ export const ClassTestResultsPage: React.FC = () => {
                                                 </Badge>
                                             </td>
                                             <td className="py-3.5 px-4 text-xs text-slate-500">
-                                                {new Date(st.lastSubmittedAt).toLocaleString("vi-VN", {
-                                                    day: "2-digit",
-                                                    month: "2-digit",
-                                                    hour: "2-digit",
-                                                    minute: "2-digit"
-                                                })}
+                                                {formatDateTime(st.lastSubmittedAt)}
                                             </td>
                                         </tr>
                                     ))}

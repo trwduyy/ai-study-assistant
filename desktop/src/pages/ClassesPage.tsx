@@ -34,6 +34,8 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { DateInput } from "../components/ui/date-input";
+import { formatDate } from "../utils/dateFormat";
 import { Pagination } from "../components/ui/pagination";
 
 export const ClassesPage: React.FC = () => {
@@ -412,7 +414,7 @@ export const ClassesPage: React.FC = () => {
                                     <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between">
                                         <span className="text-[11px] text-slate-400">
                                             {cls.startAt
-                                                ? `Bắt đầu: ${new Date(cls.startAt).toLocaleDateString("vi-VN")}`
+                                                ? `Bắt đầu: ${formatDate(cls.startAt)}`
                                                 : "Lớp học phần"}
                                         </span>
                                         <Button
@@ -534,10 +536,9 @@ export const ClassesPage: React.FC = () => {
                                     <label className="text-xs font-semibold text-slate-700">
                                         Ngày bắt đầu
                                     </label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         value={startAt}
-                                        onChange={(e) => setStartAt(e.target.value)}
+                                        onChange={setStartAt}
                                         disabled={isSubmitting}
                                         className="text-xs"
                                     />
@@ -546,10 +547,9 @@ export const ClassesPage: React.FC = () => {
                                     <label className="text-xs font-semibold text-slate-700">
                                         Ngày kết thúc
                                     </label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         value={endAt}
-                                        onChange={(e) => setEndAt(e.target.value)}
+                                        onChange={setEndAt}
                                         disabled={isSubmitting}
                                         className="text-xs"
                                     />
