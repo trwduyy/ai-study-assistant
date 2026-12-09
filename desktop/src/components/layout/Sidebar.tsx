@@ -53,6 +53,7 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
         { path: "/profile", label: "Hồ sơ", icon: UserCircle }
     ],
     ADMIN: [
+        { path: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
         { path: "/admin/users", label: "Người dùng", icon: Users },
         { path: "/admin/classes", label: "Lớp học", icon: BookOpen },
         { path: "/admin/reports", label: "Báo cáo & Nhật ký", icon: Flag },
@@ -77,6 +78,12 @@ export const Sidebar: React.FC = () => {
         }
         if (path === "/calendar") {
             return location.pathname.startsWith("/calendar") || location.pathname.startsWith("/schedule");
+        }
+        if (path === "/admin/reports") {
+            return (
+                location.pathname.startsWith("/admin/reports") ||
+                location.pathname.startsWith("/admin/audit-logs")
+            );
         }
         return location.pathname.startsWith(path);
     };

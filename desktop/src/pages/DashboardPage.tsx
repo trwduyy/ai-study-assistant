@@ -43,6 +43,7 @@ import {
 } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import TeacherDashboardPage from "./TeacherDashboardPage";
+import AdminDashboardPage from "./admin/AdminDashboardPage";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
@@ -53,8 +54,11 @@ export const DashboardPage: React.FC = () => {
     const navigate = useNavigate();
     const { user } = useAuth();
 
-    // If teacher or admin, render Teacher Dashboard directly
-    if (user?.role === "TEACHER" || user?.role === "ADMIN") {
+    if (user?.role === "ADMIN") {
+        return <AdminDashboardPage />;
+    }
+
+    if (user?.role === "TEACHER") {
         return <TeacherDashboardPage />;
     }
 
