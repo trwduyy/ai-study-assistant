@@ -17,7 +17,8 @@ import {
     CreateClassPostRequest,
     PinClassPostRequest,
     ClassMaterial,
-    PageMeta
+    PageMeta,
+    AiJobAcceptedResponse
 } from "../types";
 
 export const classroomService = {
@@ -236,6 +237,23 @@ export const classroomService = {
 
     async deleteMaterial(materialId: number): Promise<void> {
         await apiClient.delete<ApiResponse<null>>(`/class-materials/${materialId}`);
+    },
+
+    async generateQuizFromMaterials(
+        classId: number,
+        payload: {
+            classMaterialIds: number[];
+            title: string;
+            topic?: string;
+            questionCount?: number;
+            difficulty?: "EASY" | "MEDIUM" | "HARD";
+        }
+    ): Promise<AiJobAcceptedResponse> {
+        const response = await apiClient.post<ApiResponse<AiJobAcceptedResponse>>(
+            `/classes/${classId}/quizzes/from-materials`,
+            payload
+        );
+        return response.data.data;
     }
 };
 
