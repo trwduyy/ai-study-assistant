@@ -28,7 +28,8 @@ import {
     Submission,
     SubmissionSummary,
     SubmissionStatus,
-    GradeSubmissionRequest
+    GradeSubmissionRequest,
+    StartAssignmentQuizResponse
 } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
@@ -68,6 +69,12 @@ export const AssignmentDetailPage: React.FC = () => {
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     // Keep idempotency key unchanged on network retry
     const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
+
+    // Quiz Assignment Student State
+    const [quizAttempt, setQuizAttempt] = useState<StartAssignmentQuizResponse | null>(null);
+    const [isStartingQuiz, setIsStartingQuiz] = useState<boolean>(false);
+    const [quizAnswers, setQuizAnswers] = useState<Record<number, number[]>>({});
+    const quizStartTimeRef = useRef<number | null>(null);
 
     // Teacher View State (Submissions list)
     const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
@@ -246,6 +253,61 @@ export const AssignmentDetailPage: React.FC = () => {
         }
     };
 
+    const handleStartQuiz = async () => {
+        if (!numericAssignmentId) return;
+        try {
+            setIsStartingQuiz(true);
+            const data = await assignmentService.startQuizAttempt(numericAssignmentId);
+            setQuizAttempt(data);
+            setQuizAnswers({});
+            quizStartTimeRef.current = Date.now();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Không thể bắt đầu làm bài tập Quiz.");
+        } finally {
+            setIsStartingQuiz(false);
+        }
+    };
+
+    const handleSelectQuizOption = (questionId: number, optionId: number) => {
+        if (isSubmitting) return;
+        setQuizAnswers((prev) => ({
+            ...prev,
+            [questionId]: [optionId]
+        }));
+    };
+
+    const handleSubmitQuiz = async () => {
+        if (!quizAttempt || isSubmitting) return;
+        try {
+            setIsSubmitting(true);
+            const durationSeconds = quizStartTimeRef.current
+                ? Math.max(0, Math.floor((Date.now() - quizStartTimeRef.current) / 1000))
+                : undefined;
+            const formattedAnswers = Object.entries(quizAnswers).map(([qId, optIds]) => ({
+                questionId: Number(qId),
+                selectedOptionIds: optIds
+            }));
+            const result = await assignmentService.submitQuizAttempt(
+                numericAssignmentId,
+                quizAttempt.attemptId,
+                {
+                    answers: formattedAnswers,
+                    durationSeconds,
+                    version: quizAttempt.version
+                },
+                idempotencyKeyRef.current
+            );
+            idempotencyKeyRef.current = crypto.randomUUID();
+            setQuizAttempt(null);
+            toast.success(`Hoàn thành Quiz! Điểm: ${result.score}/${result.maxScore} (${result.correctCount}/${result.totalQuestions} câu đúng)`);
+            await fetchAssignmentData();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Nộp bài Quiz thất bại. Bạn có thể thử lại.");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     // Teacher: Grade Submission
     const handleGradeSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -349,6 +411,11 @@ export const AssignmentDetailPage: React.FC = () => {
                             <span className="text-xs font-semibold text-primary uppercase tracking-wider">
                                 Bài tập lớp học phần
                             </span>
+                            {assignment.assignmentType === "QUIZ" && (
+                                <Badge variant="secondary" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200">
+                                    Trắc nghiệm (Quiz)
+                                </Badge>
+                            )}
                             <Badge
                                 variant={isOverdue ? "danger" : "secondary"}
                                 className="text-xs"
@@ -588,6 +655,101 @@ export const AssignmentDetailPage: React.FC = () => {
                                     <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 text-center">
                                         Bài tập đã chính thức đóng nộp. Vui lòng liên hệ giảng viên nếu bạn cần mở lại quyền nộp bài.
                                     </div>
+                                ) : assignment.assignmentType === "QUIZ" ? (
+                                    !quizAttempt ? (
+                                        <div className="p-5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3 text-center">
+                                            <div className="space-y-1">
+                                                <p className="text-sm font-bold text-slate-900">
+                                                    Bài tập trắc nghiệm: {assignment.quizTitle || assignment.title}
+                                                </p>
+                                                <p className="text-xs text-slate-600">
+                                                    Hệ thống sẽ tự động chấm điểm ngay sau khi bạn nộp bài.
+                                                </p>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                onClick={() => void handleStartQuiz()}
+                                                disabled={isStartingQuiz}
+                                                className="bg-teal-700 hover:bg-teal-800 gap-2"
+                                            >
+                                                <Send className="w-4 h-4" />
+                                                {isStartingQuiz ? "Đang tải câu hỏi..." : "Bắt đầu làm Quiz"}
+                                            </Button>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-5">
+                                            <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                                                <span>
+                                                    Bộ câu hỏi: <strong>{quizAttempt.quizTitle}</strong>
+                                                </span>
+                                                <span>
+                                                    Đã chọn:{" "}
+                                                    <strong>
+                                                        {Object.keys(quizAnswers).length}/{quizAttempt.questions.length}
+                                                    </strong>{" "}
+                                                    câu
+                                                </span>
+                                            </div>
+
+                                            <div className="space-y-4">
+                                                {quizAttempt.questions.map((q, idx) => {
+                                                    const selected = quizAnswers[q.questionId] || [];
+                                                    return (
+                                                        <div
+                                                            key={q.questionId}
+                                                            className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
+                                                        >
+                                                            <p className="text-sm font-semibold text-slate-900">
+                                                                Câu {idx + 1}: {q.content}
+                                                            </p>
+                                                            <div className="space-y-2">
+                                                                {q.options.map((opt) => {
+                                                                    const isChecked = selected.includes(opt.id);
+                                                                    return (
+                                                                        <label
+                                                                            key={opt.id}
+                                                                            className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-sm cursor-pointer transition-colors ${
+                                                                                isChecked
+                                                                                    ? "border-teal-600 bg-teal-50/60 text-slate-900"
+                                                                                    : "border-slate-200 hover:bg-slate-50 text-slate-700"
+                                                                            }`}
+                                                                        >
+                                                                            <input
+                                                                                type="radio"
+                                                                                name={`quiz-q-${q.questionId}`}
+                                                                                checked={isChecked}
+                                                                                onChange={() =>
+                                                                                    handleSelectQuizOption(q.questionId, opt.id)
+                                                                                }
+                                                                                disabled={isSubmitting}
+                                                                                className="mt-0.5 text-teal-700 focus:ring-teal-700"
+                                                                            />
+                                                                            <span>
+                                                                                <strong className="mr-1.5">{opt.label}.</strong>
+                                                                                {opt.content}
+                                                                            </span>
+                                                                        </label>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+
+                                            <div className="pt-2 flex justify-end">
+                                                <Button
+                                                    type="button"
+                                                    onClick={() => void handleSubmitQuiz()}
+                                                    disabled={isSubmitting}
+                                                    className="bg-teal-700 hover:bg-teal-800 gap-2"
+                                                >
+                                                    <Send className="w-4 h-4" />
+                                                    {isSubmitting ? "Đang nộp bài..." : "Nộp bài Quiz"}
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )
                                 ) : (
                                     <form onSubmit={handleSubmitAssignment} className="space-y-4">
                                         <div className="space-y-1.5">

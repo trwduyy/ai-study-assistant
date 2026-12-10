@@ -1,5 +1,6 @@
 package com.aistudy.assistant.assignment.dto;
 
+import com.aistudy.assistant.assignment.entity.AssignmentType;
 import com.aistudy.assistant.assignment.entity.SubmissionStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -24,6 +25,9 @@ public class AssignmentResponse {
     private Long creatorId;
     private String title;
     private String instructions;
+    private AssignmentType assignmentType;
+    private Long quizId;
+    private String quizTitle;
     private BigDecimal maxScore;
     private Instant openAt;
     private Instant dueAt;

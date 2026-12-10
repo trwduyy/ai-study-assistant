@@ -5,17 +5,21 @@ import com.aistudy.assistant.assignment.dto.AssignmentSummaryResponse;
 import com.aistudy.assistant.assignment.dto.CreateAssignmentRequest;
 import com.aistudy.assistant.assignment.dto.GradeSubmissionRequest;
 import com.aistudy.assistant.assignment.dto.ReopenSubmissionRequest;
+import com.aistudy.assistant.assignment.dto.StartAssignmentQuizResponse;
 import com.aistudy.assistant.assignment.dto.SubmissionResponse;
 import com.aistudy.assistant.assignment.dto.SubmissionSummaryResponse;
+import com.aistudy.assistant.assignment.dto.SubmitAssignmentQuizResultResponse;
 import com.aistudy.assistant.assignment.dto.SubmitAssignmentRequest;
 import com.aistudy.assistant.assignment.dto.UpdateAssignmentRequest;
 import com.aistudy.assistant.assignment.entity.SubmissionStatus;
+import com.aistudy.assistant.assignment.service.AssignmentQuizService;
 import com.aistudy.assistant.assignment.service.AssignmentService;
 import com.aistudy.assistant.assignment.service.SubmissionService;
 import com.aistudy.assistant.common.dto.ApiResponse;
 import com.aistudy.assistant.common.dto.PageMeta;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.learning.dto.SubmitAttemptRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -59,6 +63,7 @@ import java.util.List;
 public class AssignmentController {
 
     private final AssignmentService assignmentService;
+    private final AssignmentQuizService assignmentQuizService;
     private final SubmissionService submissionService;
 
     @PostMapping(value = "/classes/{id}/assignments", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -133,6 +138,25 @@ public class AssignmentController {
     public ResponseEntity<ApiResponse<Void>> deleteAssignment(@PathVariable Long id) {
         assignmentService.deleteAssignment(id);
         return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PostMapping("/assignments/{id}/quiz/start")
+    @Operation(summary = "Sinh viên bắt đầu làm bài tập dạng Quiz")
+    public ResponseEntity<ApiResponse<StartAssignmentQuizResponse>> startQuizAttempt(@PathVariable Long id) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(assignmentQuizService.startQuizAttempt(id)));
+    }
+
+    @PostMapping("/assignments/{id}/quiz/attempts/{attemptId}/submit")
+    @Operation(summary = "Sinh viên nộp bài tập dạng Quiz (tự động chấm điểm)")
+    public ResponseEntity<ApiResponse<SubmitAssignmentQuizResultResponse>> submitQuizAttempt(
+            @PathVariable Long id,
+            @PathVariable Long attemptId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody(required = false) SubmitAttemptRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                assignmentQuizService.submitQuizAttempt(id, attemptId, idempotencyKey, request)
+        ));
     }
 
     @PostMapping(value = "/assignments/{id}/submissions", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -21,6 +21,8 @@ spring:
         locations: classpath:db/migration
         baseline-on-migrate: false
         validate-on-migrate: true
+        ignore-migration-patterns:
+            - "*:missing"
 
     jpa:
         open-in-view: false

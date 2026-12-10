@@ -37,7 +37,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
         Long getTotalStudents();
     }
 
-    @EntityGraph(attributePaths = {"classroom", "creator"})
+    @EntityGraph(attributePaths = {"classroom", "creator", "quiz"})
     Optional<Assignment> findWithDetailsById(Long id);
 
     @Query(
@@ -46,6 +46,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
                         a.id,
                         a.classroom.id,
                         a.title,
+                        a.assignmentType,
+                        q.id,
+                        q.title,
                         a.maxScore,
                         a.openAt,
                         a.dueAt,
@@ -58,6 +61,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
                         a.createdAt
                     )
                     FROM Assignment a
+                    LEFT JOIN a.quiz q
                     LEFT JOIN Submission s ON s.assignment.id = a.id AND s.student.id = :studentId
                     WHERE a.classroom.id = :classId
                     """,

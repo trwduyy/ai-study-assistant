@@ -10,6 +10,9 @@ import {
     SubmissionStatus,
     GradeSubmissionRequest,
     ReopenSubmissionRequest,
+    StartAssignmentQuizResponse,
+    SubmitAssignmentQuizResultResponse,
+    SubmitAttemptRequest,
     PageMeta
 } from "../types";
 
@@ -81,6 +84,32 @@ export const assignmentService = {
 
     async deleteAssignment(id: number): Promise<void> {
         await apiClient.delete<ApiResponse<null>>(`/assignments/${id}`);
+    },
+
+    async startQuizAttempt(assignmentId: number): Promise<StartAssignmentQuizResponse> {
+        const response = await apiClient.post<ApiResponse<StartAssignmentQuizResponse>>(
+            `/assignments/${assignmentId}/quiz/start`
+        );
+        return response.data.data;
+    },
+
+    async submitQuizAttempt(
+        assignmentId: number,
+        attemptId: number,
+        request: SubmitAttemptRequest,
+        idempotencyKey?: string
+    ): Promise<SubmitAssignmentQuizResultResponse> {
+        const key = idempotencyKey || crypto.randomUUID();
+        const response = await apiClient.post<ApiResponse<SubmitAssignmentQuizResultResponse>>(
+            `/assignments/${assignmentId}/quiz/attempts/${attemptId}/submit`,
+            request,
+            {
+                headers: {
+                    "Idempotency-Key": key
+                }
+            }
+        );
+        return response.data.data;
     },
 
     // -------------------------------------------------------------
