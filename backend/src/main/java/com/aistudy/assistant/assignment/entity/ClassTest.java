@@ -5,6 +5,8 @@ import com.aistudy.assistant.common.entity.BaseEntity;
 import com.aistudy.assistant.learning.entity.Quiz;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -17,6 +19,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
@@ -36,11 +39,27 @@ public class ClassTest extends BaseEntity {
     private Classroom classroom;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "quiz_id", nullable = false)
+    @JoinColumn(name = "quiz_id")
     private Quiz quiz;
+
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    @Column(name = "test_type", nullable = false, length = 20)
+    private ClassTestType testType = ClassTestType.QUIZ;
 
     @Column(name = "title", nullable = false, length = 255)
     private String title;
+
+    @Column(name = "instructions", columnDefinition = "TEXT")
+    private String instructions;
+
+    @Builder.Default
+    @Column(name = "max_score", nullable = false, precision = 6, scale = 2)
+    private BigDecimal maxScore = new BigDecimal("10.00");
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assignment_id")
+    private Assignment assignment;
 
     @Column(name = "start_at", nullable = false)
     private Instant startAt;
@@ -61,6 +80,12 @@ public class ClassTest extends BaseEntity {
 
     @PrePersist
     protected void ensureDefaults() {
+        if (this.testType == null) {
+            this.testType = ClassTestType.QUIZ;
+        }
+        if (this.maxScore == null) {
+            this.maxScore = new BigDecimal("10.00");
+        }
         if (this.maxAttempts == null) {
             this.maxAttempts = 1;
         }

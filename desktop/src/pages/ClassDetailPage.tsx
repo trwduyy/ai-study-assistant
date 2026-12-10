@@ -622,6 +622,7 @@ export const ClassDetailPage: React.FC = () => {
             setIsSavingTest(true);
             if (testMode === "QUIZ") {
                 await testService.createTest(numericClassId, {
+                    testType: "QUIZ",
                     quizId: Number(selectedQuizId),
                     title: testTitle.trim(),
                     startAt: new Date(testStartAt).toISOString(),
@@ -637,20 +638,22 @@ export const ClassDetailPage: React.FC = () => {
                 setTestEndAt("");
                 void fetchTests();
             } else {
-                await assignmentService.createAssignment(
+                await testService.createTest(
                     numericClassId,
                     {
+                        testType: "ESSAY",
                         title: testTitle.trim(),
                         instructions: essayTestInstructions.trim(),
                         maxScore: Number(essayTestMaxScore) || 10,
-                        openAt: new Date(testStartAt).toISOString(),
-                        dueAt: new Date(testEndAt).toISOString(),
-                        allowLate: false,
-                        maxSubmissions: 1
+                        startAt: new Date(testStartAt).toISOString(),
+                        endAt: new Date(testEndAt).toISOString(),
+                        durationMinutes: Number(testDuration) || 60,
+                        maxAttempts: 1,
+                        shuffleQuestions: false
                     },
                     essayTestFiles
                 );
-                toast.success("Tạo bài kiểm tra tự luận thành công! (Đã thêm vào mục Bài tập để chấm điểm)");
+                toast.success("Tạo bài kiểm tra tự luận thành công!");
                 setIsCreateTestOpen(false);
                 setTestTitle("");
                 setTestStartAt("");
@@ -658,8 +661,7 @@ export const ClassDetailPage: React.FC = () => {
                 setEssayTestInstructions("");
                 setEssayTestMaxScore(10);
                 setEssayTestFiles([]);
-                void fetchAssignments();
-                setActiveTab("assignments");
+                void fetchTests();
             }
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Tạo bài kiểm tra thất bại.");
@@ -1586,12 +1588,32 @@ export const ClassDetailPage: React.FC = () => {
                                         <CardContent className="p-5 space-y-4">
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="space-y-1">
-                                                    <h3 className="font-bold text-base text-slate-900">
-                                                        {test.title}
-                                                    </h3>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <h3 className="font-bold text-base text-slate-900">
+                                                            {test.title}
+                                                        </h3>
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className={`text-[10px] font-semibold ${
+                                                                test.testType === "ESSAY"
+                                                                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                    : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                            }`}
+                                                        >
+                                                            {test.testType === "ESSAY" ? "Tự luận" : "Trắc nghiệm"}
+                                                        </Badge>
+                                                    </div>
                                                     <p className="text-xs text-slate-500">
-                                                        Thời lượng: <strong>{test.durationMinutes} phút</strong> • Tối đa:{" "}
-                                                        <strong>{test.maxAttempts} lần làm</strong>
+                                                        {test.testType === "ESSAY" ? (
+                                                            <>
+                                                                Thang điểm: <strong>{test.maxScore ?? 10}</strong>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                Thời lượng: <strong>{test.durationMinutes} phút</strong> • Tối đa:{" "}
+                                                                <strong>{test.maxAttempts} lần làm</strong>
+                                                            </>
+                                                        )}
                                                     </p>
                                                 </div>
 
@@ -1628,11 +1650,19 @@ export const ClassDetailPage: React.FC = () => {
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => navigate(`/tests/${test.id}/results`)}
+                                                            onClick={() =>
+                                                                navigate(
+                                                                    test.testType === "ESSAY" && test.assignmentId
+                                                                        ? `/assignments/${test.assignmentId}`
+                                                                        : `/tests/${test.id}/results`
+                                                                )
+                                                            }
                                                             className="text-xs gap-1.5 h-8 text-primary border-primary/20"
                                                         >
                                                             <BarChart3 className="w-3.5 h-3.5" />
-                                                            Xem bảng điểm lớp
+                                                            {test.testType === "ESSAY"
+                                                                ? "Xem bài nộp & Chấm điểm"
+                                                                : "Xem bảng điểm lớp"}
                                                         </Button>
                                                     </div>
                                                 ) : (
@@ -1640,11 +1670,23 @@ export const ClassDetailPage: React.FC = () => {
                                                         size="sm"
                                                         variant="default"
                                                         disabled={!isOpening}
-                                                        onClick={() => navigate(`/tests/${test.id}/take`)}
+                                                        onClick={() =>
+                                                            navigate(
+                                                                test.testType === "ESSAY" && test.assignmentId
+                                                                    ? `/assignments/${test.assignmentId}`
+                                                                    : `/tests/${test.id}/take`
+                                                            )
+                                                        }
                                                         className="w-full text-xs gap-1.5 h-8"
                                                     >
                                                         <Play className="w-3.5 h-3.5" />
-                                                        {isOpening ? "Bắt đầu làm bài" : isUpcoming ? "Chưa đến giờ mở" : "Đã kết thúc"}
+                                                        {isOpening
+                                                            ? test.testType === "ESSAY"
+                                                                ? "Làm bài & Nộp bài"
+                                                                : "Bắt đầu làm bài"
+                                                            : isUpcoming
+                                                            ? "Chưa đến giờ mở"
+                                                            : "Đã kết thúc"}
                                                     </Button>
                                                 )}
                                             </div>

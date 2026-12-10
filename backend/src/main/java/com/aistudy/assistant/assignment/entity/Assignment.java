@@ -59,6 +59,10 @@ public class Assignment extends BaseVersionedEntity {
     private Quiz quiz;
 
     @Builder.Default
+    @Column(name = "is_class_test", nullable = false)
+    private Boolean isClassTest = Boolean.FALSE;
+
+    @Builder.Default
     @Column(name = "max_score", nullable = false, precision = 6, scale = 2)
     private BigDecimal maxScore = new BigDecimal("10.00");
 
@@ -80,6 +84,9 @@ public class Assignment extends BaseVersionedEntity {
     protected void ensureDefaults() {
         if (this.assignmentType == null) {
             this.assignmentType = AssignmentType.ESSAY;
+        }
+        if (this.isClassTest == null) {
+            this.isClassTest = Boolean.FALSE;
         }
         if (this.maxScore == null) {
             this.maxScore = new BigDecimal("10.00");

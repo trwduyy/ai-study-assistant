@@ -300,11 +300,17 @@ export interface SubmitAssignmentQuizResultResponse {
 // Class Tests (Timed Quiz)
 // =============================================================================
 
+export type ClassTestType = "QUIZ" | "ESSAY";
+
 export interface ClassTest {
     id: number;
     classId: number;
-    quizId: number;
+    quizId: number | null;
+    testType?: ClassTestType;
     title: string;
+    instructions?: string | null;
+    maxScore?: number;
+    assignmentId?: number | null;
     startAt: string;
     endAt: string;
     durationMinutes: number;
@@ -315,8 +321,11 @@ export interface ClassTest {
 }
 
 export interface CreateClassTestRequest {
-    quizId: number;
+    testType?: ClassTestType;
+    quizId?: number;
     title: string;
+    instructions?: string;
+    maxScore?: number;
     startAt: string;
     endAt: string;
     durationMinutes: number;

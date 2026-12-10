@@ -37,7 +37,7 @@ public interface ClassTestRepository extends JpaRepository<ClassTest, Long> {
         Double getAverageScore();
     }
 
-    @EntityGraph(attributePaths = {"classroom", "quiz", "quiz.owner"})
+    @EntityGraph(attributePaths = {"classroom", "quiz", "quiz.owner", "assignment"})
     Optional<ClassTest> findWithDetailsById(Long id);
 
     @Query(
@@ -45,8 +45,12 @@ public interface ClassTestRepository extends JpaRepository<ClassTest, Long> {
                     SELECT new com.aistudy.assistant.assignment.dto.ClassTestResponse(
                         t.id,
                         t.classroom.id,
-                        t.quiz.id,
+                        q.id,
+                        t.testType,
                         t.title,
+                        t.instructions,
+                        t.maxScore,
+                        a.id,
                         t.startAt,
                         t.endAt,
                         t.durationMinutes,
@@ -57,6 +61,8 @@ public interface ClassTestRepository extends JpaRepository<ClassTest, Long> {
                         t.updatedAt
                     )
                     FROM ClassTest t
+                    LEFT JOIN t.quiz q
+                    LEFT JOIN t.assignment a
                     WHERE t.classroom.id = :classId
                     """,
             countQuery = """
