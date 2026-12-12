@@ -118,13 +118,7 @@ export const AdminDashboardPage: React.FC = () => {
                                 Người dùng
                             </p>
                         </div>
-                        <div className="space-y-1">
-                            <p className="text-2xl font-bold text-slate-900">{overview.totalUsers}</p>
-                            <p className="text-xs text-primary font-medium flex items-center gap-1 whitespace-nowrap">
-                                <span>Xem danh sách</span>
-                                <ArrowRight className="w-3 h-3 shrink-0" />
-                            </p>
-                        </div>
+                        <p className="text-2xl font-bold text-slate-900">{overview.totalUsers}</p>
                     </CardContent>
                 </Card>
 
@@ -141,13 +135,7 @@ export const AdminDashboardPage: React.FC = () => {
                                 Lớp học
                             </p>
                         </div>
-                        <div className="space-y-1">
-                            <p className="text-2xl font-bold text-slate-900">{overview.totalClasses}</p>
-                            <p className="text-xs text-primary font-medium flex items-center gap-1 whitespace-nowrap">
-                                <span>Quản lý lớp học</span>
-                                <ArrowRight className="w-3 h-3 shrink-0" />
-                            </p>
-                        </div>
+                        <p className="text-2xl font-bold text-slate-900">{overview.totalClasses}</p>
                     </CardContent>
                 </Card>
 
@@ -164,13 +152,7 @@ export const AdminDashboardPage: React.FC = () => {
                                 Báo cáo chờ xử lý
                             </p>
                         </div>
-                        <div className="space-y-1">
-                            <p className="text-2xl font-bold text-slate-900">{overview.openReportsCount}</p>
-                            <p className="text-xs text-primary font-medium flex items-center gap-1 whitespace-nowrap">
-                                <span>Xử lý báo cáo</span>
-                                <ArrowRight className="w-3 h-3 shrink-0" />
-                            </p>
-                        </div>
+                        <p className="text-2xl font-bold text-slate-900">{overview.openReportsCount}</p>
                     </CardContent>
                 </Card>
             </div>
