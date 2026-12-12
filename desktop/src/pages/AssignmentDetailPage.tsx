@@ -402,24 +402,24 @@ export const AssignmentDetailPage: React.FC = () => {
                     onClick={() => navigate(`/classes/${assignment.classId}`)}
                     className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     Quay lại lớp học
                 </Button>
 
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-semibold text-primary uppercase tracking-wider">
                                 Bài tập lớp học phần
                             </span>
                             {assignment.assignmentType === "QUIZ" && (
-                                <Badge variant="secondary" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200">
+                                <Badge variant="secondary" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200 whitespace-nowrap shrink-0">
                                     Trắc nghiệm (Quiz)
                                 </Badge>
                             )}
                             <Badge
                                 variant={isOverdue ? "danger" : "secondary"}
-                                className="text-xs"
+                                className="text-xs whitespace-nowrap shrink-0"
                             >
                                 {isOverdue ? "Đã hết hạn" : "Đang mở nộp"}
                             </Badge>
@@ -443,12 +443,12 @@ export const AssignmentDetailPage: React.FC = () => {
                 <CardContent className="p-6 space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600 pb-3 border-b border-slate-100">
                         <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-slate-400" />
-                            <span>Hạn nộp: <strong>{formatDateTime(dueDate)}</strong></span>
+                            <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="min-w-0 flex-1">Hạn nộp: <strong>{formatDateTime(dueDate)}</strong></span>
                         </div>
                         <div className="flex items-center gap-2">
-                            <Calendar className="w-4 h-4 text-slate-400" />
-                            <span>Quy tắc nộp muộn: <strong>{assignment.allowLate ? "Cho phép nộp muộn" : "Khóa khi hết hạn"}</strong></span>
+                            <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="min-w-0 flex-1">Quy tắc nộp muộn: <strong>{assignment.allowLate ? "Cho phép nộp muộn" : "Khóa khi hết hạn"}</strong></span>
                         </div>
                     </div>
 
@@ -463,16 +463,16 @@ export const AssignmentDetailPage: React.FC = () => {
                             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 group-hover:text-slate-700 transition-colors">
                                 Yêu cầu & Hướng dẫn làm bài
                             </h3>
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors whitespace-nowrap shrink-0">
                                 {isInstructionsCollapsed ? (
                                     <>
                                         Mở rộng
-                                        <ChevronDown className="w-4 h-4" />
+                                        <ChevronDown className="w-4 h-4 shrink-0" />
                                     </>
                                 ) : (
                                     <>
                                         Thu gọn
-                                        <ChevronUp className="w-4 h-4" />
+                                        <ChevronUp className="w-4 h-4 shrink-0" />
                                     </>
                                 )}
                             </span>
@@ -497,16 +497,16 @@ export const AssignmentDetailPage: React.FC = () => {
                                         type="button"
                                         onClick={() => void handleDownloadAttachment(att.id, att.fileName)}
                                         disabled={downloadingAttachmentId === att.id}
-                                        className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-800 transition-colors disabled:opacity-50"
+                                        className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors disabled:opacity-50"
                                     >
-                                        <Paperclip className="w-3.5 h-3.5 text-slate-500" />
-                                        <span>{att.fileName}</span>
+                                        <Paperclip className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                        <span className="truncate max-w-[220px]">{att.fileName}</span>
                                         {typeof att.sizeBytes === "number" && (
-                                            <span className="text-[11px] text-slate-400">
+                                            <span className="text-[11px] text-slate-400 shrink-0">
                                                 ({(att.sizeBytes / 1024).toFixed(1)} KB)
                                             </span>
                                         )}
-                                        <Download className="w-3.5 h-3.5 text-primary ml-1" />
+                                        <Download className="w-3.5 h-3.5 text-primary ml-1 shrink-0" />
                                     </button>
                                 ))}
                             </div>
@@ -522,12 +522,12 @@ export const AssignmentDetailPage: React.FC = () => {
                     {isReopenedSubmission && mySubmission && (
                         <Card className="border-amber-200 bg-amber-50/50 shadow-sm">
                             <CardContent className="p-6 space-y-3">
-                                <div className="flex items-center justify-between gap-2">
-                                    <h3 className="text-base font-bold text-amber-950 flex items-center gap-2">
-                                        <RotateCcw className="w-5 h-5 text-amber-600" />
-                                        Giảng viên đã mở lại bài nộp — Yêu cầu nộp lại
+                                <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
+                                    <h3 className="text-base font-bold text-amber-950 flex items-center gap-2 min-w-0 flex-1">
+                                        <RotateCcw className="w-5 h-5 text-amber-600 shrink-0" />
+                                        <span>Giảng viên đã mở lại bài nộp — Yêu cầu nộp lại</span>
                                     </h3>
-                                    <Badge variant="warning" className="text-xs font-semibold">
+                                    <Badge variant="warning" className="text-xs font-semibold whitespace-nowrap shrink-0">
                                         Được mở lại nộp
                                     </Badge>
                                 </div>
@@ -547,12 +547,12 @@ export const AssignmentDetailPage: React.FC = () => {
                     {isGradedOrReturnedSubmission && mySubmission && (
                         <Card className="border-emerald-200 bg-emerald-50/40 shadow-sm">
                             <CardContent className="p-6 space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <h3 className="text-base font-bold text-emerald-950 flex items-center gap-2">
-                                        <Award className="w-5 h-5 text-emerald-600" />
-                                        Kết quả chấm bài của Giảng viên
+                                <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
+                                    <h3 className="text-base font-bold text-emerald-950 flex items-center gap-2 min-w-0 flex-1">
+                                        <Award className="w-5 h-5 text-emerald-600 shrink-0" />
+                                        <span>Kết quả chấm bài của Giảng viên</span>
                                     </h3>
-                                    <Badge variant="success" className="text-sm font-bold px-3 py-1">
+                                    <Badge variant="success" className="text-sm font-bold px-3 py-1 whitespace-nowrap shrink-0">
                                         {typeof mySubmission.score === "number"
                                             ? `Điểm: ${mySubmission.score} / ${assignment.maxScore}`
                                             : "Chưa chấm"}
@@ -571,11 +571,11 @@ export const AssignmentDetailPage: React.FC = () => {
                     {/* Submitted details card */}
                     {mySubmission && !isReopenedSubmission ? (
                         <Card className="border-slate-200 shadow-sm">
-                            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                                <div>
+                            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-3">
+                                <div className="min-w-0 flex-1">
                                     <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                        <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                                        Bài làm của bạn đã được ghi nhận
+                                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                                        <span>Bài làm của bạn đã được ghi nhận</span>
                                     </CardTitle>
                                     <p className="text-xs text-slate-500 mt-0.5">
                                         Nộp lúc: <strong>{formatDateTime(mySubmission.submittedAt)}</strong>
@@ -586,7 +586,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                 </div>
                                 <Badge
                                     variant={mySubmission.late ? "warning" : "success"}
-                                    className="text-xs font-semibold"
+                                    className="text-xs font-semibold whitespace-nowrap shrink-0"
                                 >
                                     {mySubmission.late ? "Nộp muộn" : "Đúng hạn"}
                                 </Badge>
@@ -612,12 +612,12 @@ export const AssignmentDetailPage: React.FC = () => {
                                             {mySubmission.files.map((f) => (
                                                 <div
                                                     key={f.id}
-                                                    className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-white"
+                                                    className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-white"
                                                 >
-                                                    <div className="flex items-center gap-2 text-sm text-slate-800 truncate">
+                                                    <div className="flex items-center gap-2 text-sm text-slate-800 min-w-0 flex-1">
                                                         <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
-                                                        <span className="truncate">{f.fileName}</span>
-                                                        <span className="text-xs text-slate-400">
+                                                        <span className="truncate min-w-0">{f.fileName}</span>
+                                                        <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap">
                                                             ({(f.sizeBytes / 1024).toFixed(1)} KB)
                                                         </span>
                                                     </div>
@@ -625,10 +625,10 @@ export const AssignmentDetailPage: React.FC = () => {
                                                         type="button"
                                                         onClick={() => void handleDownloadSubmissionFile(mySubmission.id, f.id, f.fileName)}
                                                         disabled={downloadingSubmissionFileId === f.id}
-                                                        className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 disabled:opacity-50"
+                                                        className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
                                                     >
-                                                        <Download className="w-3.5 h-3.5" />
-                                                        {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}
+                                                        <Download className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>{downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}</span>
                                                     </button>
                                                 </div>
                                             ))}
@@ -642,8 +642,8 @@ export const AssignmentDetailPage: React.FC = () => {
                         <Card className="border-slate-200 shadow-sm">
                             <CardHeader className="pb-3 border-b border-slate-100">
                                 <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                    <Send className="w-5 h-5 text-teal-700" />
-                                    Nộp bài tập
+                                    <Send className="w-5 h-5 text-teal-700 shrink-0" />
+                                    <span>Nộp bài tập</span>
                                 </CardTitle>
                                 {isOverdue && (
                                     <p className="text-xs text-rose-600 font-semibold mt-1">
@@ -675,7 +675,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                 disabled={isStartingQuiz}
                                                 className="bg-teal-700 hover:bg-teal-800 gap-2"
                                             >
-                                                <Send className="w-4 h-4" />
+                                                <Send className="w-4 h-4 shrink-0" />
                                                 {isStartingQuiz ? "Đang tải câu hỏi..." : "Bắt đầu làm Quiz"}
                                             </Button>
                                         </div>
@@ -725,9 +725,9 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                                     handleSelectQuizOption(q.questionId, opt.id)
                                                                                 }
                                                                                 disabled={isSubmitting}
-                                                                                className="mt-0.5 text-teal-700 focus:ring-teal-700"
+                                                                                className="mt-0.5 text-teal-700 focus:ring-teal-700 shrink-0"
                                                                             />
-                                                                            <span>
+                                                                            <span className="min-w-0 flex-1">
                                                                                 <strong className="mr-1.5">{opt.label}.</strong>
                                                                                 {opt.content}
                                                                             </span>
@@ -747,7 +747,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     disabled={isSubmitting}
                                                     className="bg-teal-700 hover:bg-teal-800 gap-2"
                                                 >
-                                                    <Send className="w-4 h-4" />
+                                                    <Send className="w-4 h-4 shrink-0" />
                                                     {isSubmitting ? "Đang nộp bài..." : "Nộp bài Quiz"}
                                                 </Button>
                                             </div>
@@ -818,12 +818,12 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     {selectedFiles.map((file, idx) => (
                                                         <div
                                                             key={idx}
-                                                            className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                                                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
                                                         >
-                                                            <div className="flex items-center gap-2 truncate">
-                                                                <Paperclip className="w-3.5 h-3.5 text-slate-400" />
-                                                                <span className="font-medium text-slate-800 truncate">{file.name}</span>
-                                                                <span className="text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
+                                                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                                <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                                <span className="font-medium text-slate-800 truncate min-w-0">{file.name}</span>
+                                                                <span className="text-slate-400 shrink-0 whitespace-nowrap">({(file.size / 1024).toFixed(1)} KB)</span>
                                                             </div>
                                                             <div className="flex items-center gap-1 shrink-0">
                                                                 <button
@@ -833,7 +833,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                         window.open(url, "_blank", "noopener,noreferrer");
                                                                         setTimeout(() => window.URL.revokeObjectURL(url), 60000);
                                                                     }}
-                                                                    className="text-primary hover:underline px-2 py-1 text-xs font-medium"
+                                                                    className="text-primary hover:underline px-2 py-1 text-xs font-medium whitespace-nowrap"
                                                                     disabled={isSubmitting}
                                                                 >
                                                                     Xem
@@ -861,12 +861,12 @@ export const AssignmentDetailPage: React.FC = () => {
                                                         {mySubmission.files.map((f) => (
                                                             <div
                                                                 key={f.id}
-                                                                className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                                                                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
                                                             >
-                                                                <div className="flex items-center gap-2 truncate">
+                                                                <div className="flex items-center gap-2 min-w-0 flex-1">
                                                                     <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                                    <span className="font-medium text-slate-800 truncate">{f.fileName}</span>
-                                                                    <span className="text-slate-400 shrink-0">
+                                                                    <span className="font-medium text-slate-800 truncate min-w-0">{f.fileName}</span>
+                                                                    <span className="text-slate-400 shrink-0 whitespace-nowrap">
                                                                         ({(f.sizeBytes / 1024).toFixed(1)} KB)
                                                                     </span>
                                                                 </div>
@@ -880,10 +880,10 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                         )
                                                                     }
                                                                     disabled={downloadingSubmissionFileId === f.id}
-                                                                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 disabled:opacity-50"
+                                                                    className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
                                                                 >
-                                                                    <Download className="w-3.5 h-3.5" />
-                                                                    {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}
+                                                                    <Download className="w-3.5 h-3.5 shrink-0" />
+                                                                    <span>{downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}</span>
                                                                 </button>
                                                             </div>
                                                         ))}
@@ -899,7 +899,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                 disabled={isSubmitting || (!textAnswer.trim() && selectedFiles.length === 0)}
                                                 className="bg-teal-700 hover:bg-teal-800 gap-2"
                                             >
-                                                <Send className="w-4 h-4" />
+                                                <Send className="w-4 h-4 shrink-0" />
                                                 {isSubmitting ? "Đang gửi bài..." : "Xác nhận nộp bài"}
                                             </Button>
                                         </div>
@@ -916,19 +916,19 @@ export const AssignmentDetailPage: React.FC = () => {
                 <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Users className="w-5 h-5 text-primary" />
-                            Danh sách bài nộp của lớp ({submissions.length})
+                            <Users className="w-5 h-5 text-primary shrink-0" />
+                            <span>Danh sách bài nộp của lớp ({submissions.length})</span>
                         </h2>
 
                         {/* Filter Bar */}
                         <div className="flex items-center gap-2 text-xs">
-                            <span className="text-slate-500 font-medium">Lọc:</span>
+                            <span className="text-slate-500 font-medium whitespace-nowrap">Lọc:</span>
                             <div className="flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
                                 {(["ALL", "SUBMITTED", "GRADED"] as const).map((st) => (
                                     <button
                                         key={st}
                                         onClick={() => setStatusFilter(st)}
-                                        className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                                        className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                                             statusFilter === st
                                                 ? "bg-white text-slate-900 shadow-sm"
                                                 : "text-slate-500 hover:text-slate-900"
@@ -988,7 +988,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                 ? "success"
                                                                 : "secondary"
                                                         }
-                                                        className="text-[11px]"
+                                                        className="text-[11px] whitespace-nowrap"
                                                     >
                                                         {sub.status === "REOPENED" ||
                                                         (sub.status === "RETURNED" && typeof sub.score !== "number")
@@ -1015,7 +1015,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             onClick={() => void handleOpenSubmissionDetail(sub.id)}
                                                             className="text-xs h-8 gap-1"
                                                         >
-                                                            <Eye className="w-3.5 h-3.5" />
+                                                            <Eye className="w-3.5 h-3.5 shrink-0" />
                                                             Xem bài
                                                         </Button>
 
@@ -1025,9 +1025,9 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             onClick={() => {
                                                                 setSelectedSubForReopen(sub);
                                                             }}
-                                                            className="text-xs h-8 text-amber-600 border-amber-200 hover:bg-amber-50"
+                                                            className="text-xs h-8 gap-1 text-amber-600 border-amber-200 hover:bg-amber-50"
                                                         >
-                                                            <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                                                             Mở lại
                                                         </Button>
 
@@ -1037,7 +1037,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             onClick={() => void handleOpenGradeModal(sub)}
                                                             className="text-xs h-8 gap-1"
                                                         >
-                                                            <Edit3 className="w-3.5 h-3.5" />
+                                                            <Edit3 className="w-3.5 h-3.5 shrink-0" />
                                                             {typeof sub.score === "number" ? "Sửa điểm" : "Chấm điểm"}
                                                         </Button>
                                                     </div>
@@ -1063,8 +1063,8 @@ export const AssignmentDetailPage: React.FC = () => {
                 <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <FileText className="w-5 h-5 text-primary" />
-                            Bài nộp của {selectedSubmissionDetail?.studentName || "sinh viên"}
+                            <FileText className="w-5 h-5 text-primary shrink-0" />
+                            <span className="min-w-0 flex-1">Bài nộp của {selectedSubmissionDetail?.studentName || "sinh viên"}</span>
                         </DialogTitle>
                     </DialogHeader>
 
@@ -1104,12 +1104,12 @@ export const AssignmentDetailPage: React.FC = () => {
                                         {selectedSubmissionDetail.files.map((f) => (
                                             <div
                                                 key={f.id}
-                                                className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-white"
+                                                className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-white"
                                             >
-                                                <div className="flex items-center gap-2 text-sm text-slate-800 truncate">
+                                                <div className="flex items-center gap-2 text-sm text-slate-800 min-w-0 flex-1">
                                                     <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
-                                                    <span className="truncate">{f.fileName}</span>
-                                                    <span className="text-xs text-slate-400 shrink-0">
+                                                    <span className="truncate min-w-0">{f.fileName}</span>
+                                                    <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap">
                                                         ({(f.sizeBytes / 1024).toFixed(1)} KB)
                                                     </span>
                                                 </div>
@@ -1127,7 +1127,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     disabled={downloadingSubmissionFileId === f.id}
                                                     className="text-xs h-8 gap-1.5 shrink-0"
                                                 >
-                                                    <Download className="w-3.5 h-3.5" />
+                                                    <Download className="w-3.5 h-3.5 shrink-0" />
                                                     {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}
                                                 </Button>
                                             </div>
@@ -1157,8 +1157,8 @@ export const AssignmentDetailPage: React.FC = () => {
                 <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Award className="w-5 h-5 text-primary" />
-                            Chấm điểm bài nộp - {selectedSubForGrade?.studentName || "sinh viên"}
+                            <Award className="w-5 h-5 text-primary shrink-0" />
+                            <span className="min-w-0 flex-1">Chấm điểm bài nộp - {selectedSubForGrade?.studentName || "sinh viên"}</span>
                         </DialogTitle>
                     </DialogHeader>
 
@@ -1192,11 +1192,11 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     )
                                                 }
                                                 disabled={downloadingSubmissionFileId === f.id}
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-800 transition-colors disabled:opacity-50"
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors disabled:opacity-50"
                                             >
-                                                <Paperclip className="w-3.5 h-3.5 text-slate-400" />
-                                                <span>{f.fileName}</span>
-                                                <Download className="w-3.5 h-3.5 text-primary" />
+                                                <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                <span className="truncate max-w-[200px]">{f.fileName}</span>
+                                                <Download className="w-3.5 h-3.5 text-primary shrink-0" />
                                             </button>
                                         ))}
                                     </div>
@@ -1263,8 +1263,8 @@ export const AssignmentDetailPage: React.FC = () => {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2 text-amber-700">
-                            <RotateCcw className="w-5 h-5 text-amber-600" />
-                            Mở lại quyền nộp bài cho sinh viên
+                            <RotateCcw className="w-5 h-5 text-amber-600 shrink-0" />
+                            <span>Mở lại quyền nộp bài cho sinh viên</span>
                         </DialogTitle>
                     </DialogHeader>
 

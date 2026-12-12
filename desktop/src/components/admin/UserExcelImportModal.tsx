@@ -143,8 +143,8 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
             <DialogContent className="max-w-4xl max-h-[88vh] flex flex-col">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <FileSpreadsheet className="h-5 w-5 text-primary" />
-                        <span>
+                        <FileSpreadsheet className="h-5 w-5 text-primary shrink-0" />
+                        <span className="min-w-0">
                             {isStudents
                                 ? "Nhập Excel tài khoản Sinh viên"
                                 : "Nhập Excel tài khoản Giảng viên"}
@@ -168,7 +168,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                             disabled={isDownloading || isPreviewing || isConfirming}
                             className="gap-1.5 text-xs"
                         >
-                            <Download className="h-3.5 w-3.5" />
+                            <Download className="h-3.5 w-3.5 shrink-0" />
                             <span>{isDownloading ? "Đang tải..." : "Tải tệp Excel mẫu"}</span>
                         </Button>
 
@@ -187,7 +187,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                             disabled={isPreviewing || isConfirming}
                             className="gap-1.5 text-xs"
                         >
-                            <Upload className="h-3.5 w-3.5" />
+                            <Upload className="h-3.5 w-3.5 shrink-0" />
                             <span>
                                 {isPreviewing
                                     ? "Đang kiểm tra tệp..."
@@ -198,7 +198,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                         </Button>
 
                         {activePreview && (
-                            <span className="text-xs text-muted-foreground ml-auto truncate max-w-xs">
+                            <span className="text-xs text-muted-foreground ml-auto truncate max-w-xs min-w-0">
                                 Tệp: <strong>{activePreview.fileName}</strong>
                             </span>
                         )}
@@ -209,21 +209,21 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                     {activePreview && (
                         <>
                             {/* Summary Stats */}
-                            <div className="grid grid-cols-3 gap-3">
-                                <div className="rounded-lg border border-border bg-white p-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="rounded-lg border border-border bg-white p-3 flex flex-col justify-between space-y-1">
                                     <p className="text-[11px] text-muted-foreground">Tổng số dòng</p>
                                     <p className="text-lg font-bold text-slate-900">
                                         {activePreview.totalRows}
                                     </p>
                                 </div>
-                                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+                                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 flex flex-col justify-between space-y-1">
                                     <p className="text-[11px] text-emerald-700">Dòng hợp lệ</p>
                                     <p className="text-lg font-bold text-emerald-700">
                                         {activePreview.validCount}
                                     </p>
                                 </div>
                                 <div
-                                    className={`rounded-lg border p-3 ${
+                                    className={`rounded-lg border p-3 flex flex-col justify-between space-y-1 ${
                                         activePreview.errorCount > 0
                                             ? "border-rose-200 bg-rose-50/70"
                                             : "border-border bg-white"
@@ -251,9 +251,9 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                             </div>
 
                             {activePreview.errorCount > 0 && (
-                                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 flex items-start gap-2">
+                                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 flex items-start gap-2.5">
                                     <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
-                                    <span>
+                                    <span className="min-w-0 flex-1">
                                         Phát hiện <strong>{activePreview.errorCount}</strong> dòng bị
                                         lỗi. Vui lòng chỉnh sửa tệp Excel và tải lên lại trước khi
                                         xác nhận nhập.
@@ -267,16 +267,16 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                     <table className="w-full text-xs text-left">
                                         <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-border sticky top-0">
                                             <tr>
-                                                <th className="py-2.5 px-3 w-16">Dòng</th>
-                                                <th className="py-2.5 px-3">
+                                                <th className="py-2.5 px-3 w-16 whitespace-nowrap">Dòng</th>
+                                                <th className="py-2.5 px-3 whitespace-nowrap">
                                                     {isStudents ? "Mã SV" : "Mã GV"}
                                                 </th>
                                                 <th className="py-2.5 px-3">Họ và tên</th>
                                                 <th className="py-2.5 px-3">Email</th>
                                                 {isStudents && (
-                                                    <th className="py-2.5 px-3">Lớp hành chính</th>
+                                                    <th className="py-2.5 px-3 whitespace-nowrap">Lớp hành chính</th>
                                                 )}
-                                                <th className="py-2.5 px-3">Trạng thái</th>
+                                                <th className="py-2.5 px-3 whitespace-nowrap">Trạng thái</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-border bg-white">
@@ -288,10 +288,10 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                                             row.valid ? "" : "bg-rose-50/50"
                                                         }
                                                     >
-                                                        <td className="py-2 px-3 font-mono text-muted-foreground">
+                                                        <td className="py-2 px-3 font-mono text-muted-foreground whitespace-nowrap">
                                                             {row.rowNumber}
                                                         </td>
-                                                        <td className="py-2 px-3 font-mono font-semibold">
+                                                        <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap">
                                                             {row.studentCode || "—"}
                                                         </td>
                                                         <td className="py-2 px-3 font-medium">
@@ -300,7 +300,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                                         <td className="py-2 px-3">
                                                             {row.email || "—"}
                                                         </td>
-                                                        <td className="py-2 px-3">
+                                                        <td className="py-2 px-3 whitespace-nowrap">
                                                             {row.administrativeClass || "—"}
                                                         </td>
                                                         <td className="py-2 px-3">
@@ -310,6 +310,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                                                     icon={
                                                                         <CheckCircle2 className="h-3 w-3" />
                                                                     }
+                                                                    className="whitespace-nowrap"
                                                                 >
                                                                     Hợp lệ
                                                                 </Badge>
@@ -332,10 +333,10 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                                             row.valid ? "" : "bg-rose-50/50"
                                                         }
                                                     >
-                                                        <td className="py-2 px-3 font-mono text-muted-foreground">
+                                                        <td className="py-2 px-3 font-mono text-muted-foreground whitespace-nowrap">
                                                             {row.rowNumber}
                                                         </td>
-                                                        <td className="py-2 px-3 font-mono font-semibold">
+                                                        <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap">
                                                             {row.teacherCode || "—"}
                                                         </td>
                                                         <td className="py-2 px-3 font-medium">
@@ -351,6 +352,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                                                     icon={
                                                                         <CheckCircle2 className="h-3 w-3" />
                                                                     }
+                                                                    className="whitespace-nowrap"
                                                                 >
                                                                     Hợp lệ
                                                                 </Badge>

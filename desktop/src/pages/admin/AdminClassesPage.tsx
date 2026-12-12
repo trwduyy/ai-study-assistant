@@ -35,20 +35,20 @@ function getClassStatusBadge(status: ClassroomStatus): React.ReactNode {
     switch (status) {
         case "OPEN":
             return (
-                <Badge variant="success" icon={<DoorOpen className="h-3 w-3" />}>
+                <Badge variant="success" icon={<DoorOpen className="h-3 w-3" />} className="whitespace-nowrap">
                     Đang mở
                 </Badge>
             );
         case "CLOSED":
             return (
-                <Badge variant="warning" icon={<Lock className="h-3 w-3" />}>
+                <Badge variant="warning" icon={<Lock className="h-3 w-3" />} className="whitespace-nowrap">
                     Đã đóng
                 </Badge>
             );
         case "ARCHIVED":
         default:
             return (
-                <Badge variant="outline" icon={<Archive className="h-3 w-3" />}>
+                <Badge variant="outline" icon={<Archive className="h-3 w-3" />} className="whitespace-nowrap">
                     Lưu trữ
                 </Badge>
             );
@@ -132,10 +132,10 @@ export const AdminClassesPage: React.FC = () => {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
+                <div className="min-w-0">
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <BookOpen className="h-6 w-6 text-primary" />
-                        <span>Quản lý Lớp học toàn hệ thống</span>
+                        <BookOpen className="h-6 w-6 text-primary shrink-0" />
+                        <span className="min-w-0">Quản lý Lớp học toàn hệ thống</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
                         Giám sát toàn bộ lớp học phần, nhập thời khóa biểu và khóa/mở/lưu trữ lớp ({totalElements} lớp).
@@ -148,7 +148,7 @@ export const AdminClassesPage: React.FC = () => {
                     onClick={() => setTimetableModalOpen(true)}
                     className="h-9 text-xs gap-1.5 shrink-0"
                 >
-                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
                     <span>Nhập thời khóa biểu (Excel)</span>
                 </Button>
             </div>
@@ -156,8 +156,8 @@ export const AdminClassesPage: React.FC = () => {
             {/* Filters */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 w-full sm:w-96">
-                    <div className="relative flex-1">
-                        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <div className="relative flex-1 min-w-0">
+                        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                         <Input
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
@@ -171,7 +171,7 @@ export const AdminClassesPage: React.FC = () => {
                 </form>
 
                 <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground font-medium">Trạng thái:</span>
+                    <span className="text-muted-foreground font-medium whitespace-nowrap">Trạng thái:</span>
                     <select
                         value={statusFilter}
                         onChange={(e) => {
@@ -210,27 +210,27 @@ export const AdminClassesPage: React.FC = () => {
                             <table className="w-full text-sm text-left">
                                 <thead className="bg-slate-50 text-slate-700 text-xs uppercase font-semibold border-b border-border">
                                     <tr>
-                                        <th className="py-3.5 px-4">Tên lớp & Môn học</th>
-                                        <th className="py-3.5 px-4">Mã lớp</th>
+                                        <th className="py-3.5 px-4">Tên lớp &amp; Môn học</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Mã lớp</th>
                                         <th className="py-3.5 px-4">Giảng viên chủ nhiệm</th>
-                                        <th className="py-3.5 px-4 text-center">Thành viên</th>
-                                        <th className="py-3.5 px-4">Trạng thái</th>
-                                        <th className="py-3.5 px-4 text-right">Thao tác</th>
+                                        <th className="py-3.5 px-4 text-center whitespace-nowrap">Thành viên</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Trạng thái</th>
+                                        <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border">
                                     {classes.map((cls) => (
                                         <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
-                                            <td className="py-3.5 px-4">
+                                            <td className="py-3.5 px-4 min-w-0">
                                                 <p className="font-semibold text-slate-900">{cls.name}</p>
                                                 <p className="text-xs text-muted-foreground">{cls.subject}</p>
                                             </td>
-                                            <td className="py-3.5 px-4">
-                                                <span className="font-mono text-xs font-bold bg-slate-100 px-2 py-1 rounded text-slate-800">
+                                            <td className="py-3.5 px-4 whitespace-nowrap">
+                                                <span className="font-mono text-xs font-bold bg-slate-100 px-2 py-1 rounded text-slate-800 whitespace-nowrap">
                                                     {cls.code}
                                                 </span>
                                             </td>
-                                            <td className="py-3.5 px-4">
+                                            <td className="py-3.5 px-4 min-w-0">
                                                 <p className="text-xs font-semibold text-slate-800">
                                                     {cls.ownerName}
                                                 </p>
@@ -238,21 +238,21 @@ export const AdminClassesPage: React.FC = () => {
                                                     {cls.ownerEmail}
                                                 </p>
                                             </td>
-                                            <td className="py-3.5 px-4 text-center">
-                                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
-                                                    <Users className="h-3.5 w-3.5 text-slate-400" />
-                                                    {cls.memberCount}
+                                            <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                                    <Users className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                                    <span>{cls.memberCount}</span>
                                                 </span>
                                             </td>
                                             <td className="py-3.5 px-4">{getClassStatusBadge(cls.status)}</td>
-                                            <td className="py-3.5 px-4 text-right">
+                                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
                                                     onClick={() => openStatusModal(cls)}
                                                     className="h-8 text-xs gap-1.5"
                                                 >
-                                                    <Settings2 className="h-3.5 w-3.5" />
+                                                    <Settings2 className="h-3.5 w-3.5 shrink-0" />
                                                     <span>Đổi trạng thái</span>
                                                 </Button>
                                             </td>

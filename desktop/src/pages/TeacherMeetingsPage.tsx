@@ -163,7 +163,7 @@ export const TeacherMeetingsPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Presentation className="h-6 w-6 text-teal-700" />
+                        <Presentation className="h-6 w-6 text-teal-700 shrink-0" />
                         <span>Cuộc họp & Giảng dạy trực tuyến</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
@@ -176,7 +176,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                     disabled={taughtClasses.length === 0}
                     className="gap-2 text-xs"
                 >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-4 w-4 shrink-0" />
                     <span>Tạo cuộc họp Google Meet mới</span>
                 </Button>
             </div>
@@ -197,7 +197,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                     action={
                         taughtClasses.length > 0 ? (
                             <Button onClick={openCreateModal} className="gap-2 text-xs">
-                                <Plus className="h-4 w-4" />
+                                <Plus className="h-4 w-4 shrink-0" />
                                 <span>Tạo cuộc họp đầu tiên</span>
                             </Button>
                         ) : undefined
@@ -209,9 +209,9 @@ export const TeacherMeetingsPage: React.FC = () => {
                         <Card key={ev.id} className="border-border shadow-sm">
                             <CardContent className="p-5 space-y-4">
                                 <div className="flex items-start justify-between gap-3">
-                                    <div className="space-y-1">
+                                    <div className="space-y-1 min-w-0 flex-1">
                                         {ev.className && (
-                                            <Badge variant="outline" className="text-xs">
+                                            <Badge variant="outline" className="text-xs whitespace-nowrap max-w-full">
                                                 {ev.className}
                                             </Badge>
                                         )}
@@ -229,6 +229,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                                                 ? "outline"
                                                 : "info"
                                         }
+                                        className="shrink-0 whitespace-nowrap"
                                     >
                                         {ev.status === "ONGOING"
                                             ? "Đang diễn ra"
@@ -246,12 +247,12 @@ export const TeacherMeetingsPage: React.FC = () => {
 
                                 <div className="p-3 rounded-lg bg-slate-50 border border-border text-xs text-slate-700 space-y-1">
                                     <p className="flex items-center gap-1.5">
-                                        <Calendar className="h-3.5 w-3.5 text-primary" />
-                                        <span>{formatWeekdayDate(ev.startAt)}</span>
+                                        <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
+                                        <span className="min-w-0 flex-1">{formatWeekdayDate(ev.startAt)}</span>
                                     </p>
                                     <p className="flex items-center gap-1.5">
-                                        <Clock className="h-3.5 w-3.5 text-slate-400" />
-                                        <span>
+                                        <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                        <span className="min-w-0 flex-1">
                                             {formatTime(ev.startAt)} - {formatTime(ev.endAt)}
                                         </span>
                                     </p>
@@ -264,9 +265,9 @@ export const TeacherMeetingsPage: React.FC = () => {
                                                 size="sm"
                                                 variant="ghost"
                                                 onClick={() => void handleCancelMeeting(ev)}
-                                                className="h-8 text-xs text-rose-600 hover:bg-rose-50"
+                                                className="h-8 text-xs gap-1 text-rose-600 hover:bg-rose-50"
                                             >
-                                                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                                                 Hủy lịch
                                             </Button>
                                         )}
@@ -287,9 +288,9 @@ export const TeacherMeetingsPage: React.FC = () => {
                                             size="sm"
                                             variant="secondary"
                                             onClick={() => openExternalBrowserUrl(ev.meetingUrl!)}
-                                            className="h-8 text-xs gap-1.5"
+                                            className="h-8 text-xs gap-1.5 shrink-0"
                                         >
-                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                             <span>Mở Google Meet</span>
                                         </Button>
                                     )}

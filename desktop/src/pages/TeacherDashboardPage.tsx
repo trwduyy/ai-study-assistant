@@ -65,16 +65,16 @@ export const TeacherDashboardPage: React.FC = () => {
         <div className="space-y-8 p-6 max-w-7xl mx-auto">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <GraduationCap className="w-7 h-7 text-primary" />
-                        Tổng quan giảng dạy
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
+                        <GraduationCap className="w-7 h-7 shrink-0 text-primary" />
+                        <span>Tổng quan giảng dạy</span>
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
                         Tổng quan hoạt động giảng dạy, theo dõi tiến độ nộp bài và kết quả kiểm tra.
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <Button
                         variant="outline"
                         onClick={() => navigate("/classes")}
@@ -87,8 +87,8 @@ export const TeacherDashboardPage: React.FC = () => {
                         onClick={() => navigate("/classes")}
                         className="gap-2"
                     >
-                        <Users className="w-4 h-4" />
-                        Tạo lớp mới
+                        <Users className="w-4 h-4 shrink-0" />
+                        <span>Tạo lớp mới</span>
                     </Button>
                 </div>
             </div>
@@ -97,60 +97,60 @@ export const TeacherDashboardPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {/* Total classes */}
                 <Card className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-                    <CardContent className="p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Lớp đang phụ trách
-                                </p>
-                                <h3 className="text-3xl font-extrabold text-slate-900 mt-2">
-                                    {data.totalClasses}
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-1">Lớp học phần đang mở</p>
+                    <CardContent className="p-6 space-y-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 shrink-0 rounded-xl bg-blue-50 text-primary flex items-center justify-center">
+                                <Users className="w-5 h-5 shrink-0" />
                             </div>
-                            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-primary flex items-center justify-center">
-                                <Users className="w-6 h-6" />
-                            </div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                Lớp đang phụ trách
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-3xl font-extrabold text-slate-900">
+                                {data.totalClasses}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-1">Lớp học phần đang mở</p>
                         </div>
                     </CardContent>
                 </Card>
 
                 {/* Pending Join Requests */}
                 <Card className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-                    <CardContent className="p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Yêu cầu chờ duyệt
-                                </p>
-                                <h3 className="text-3xl font-extrabold text-amber-600 mt-2">
-                                    {data.pendingJoinRequests}
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-1">Sinh viên xin tham gia lớp</p>
+                    <CardContent className="p-6 space-y-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 shrink-0 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                                <Clock className="w-5 h-5 shrink-0" />
                             </div>
-                            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                                <Clock className="w-6 h-6" />
-                            </div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                Yêu cầu chờ duyệt
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-3xl font-extrabold text-amber-600">
+                                {data.pendingJoinRequests}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-1">Sinh viên xin tham gia lớp</p>
                         </div>
                     </CardContent>
                 </Card>
 
                 {/* Upcoming Assignments */}
                 <Card className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-                    <CardContent className="p-6">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                    Bài tập sắp đến hạn
-                                </p>
-                                <h3 className="text-3xl font-extrabold text-teal-700 mt-2">
-                                    {data.upcomingAssignments.length}
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-1">Cần theo dõi thu bài</p>
+                    <CardContent className="p-6 space-y-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 shrink-0 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+                                <ClipboardList className="w-5 h-5 shrink-0" />
                             </div>
-                            <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center">
-                                <ClipboardList className="w-6 h-6" />
-                            </div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                Bài tập sắp đến hạn
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-3xl font-extrabold text-teal-700">
+                                {data.upcomingAssignments.length}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-1">Cần theo dõi thu bài</p>
                         </div>
                     </CardContent>
                 </Card>
@@ -161,8 +161,8 @@ export const TeacherDashboardPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                     <div>
                         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <ClipboardList className="w-5 h-5 text-teal-700" />
-                            Tiến độ thu bài tập sắp đến hạn
+                            <ClipboardList className="w-5 h-5 shrink-0 text-teal-700" />
+                            <span>Tiến độ thu bài tập sắp đến hạn</span>
                         </h2>
                         <p className="text-xs text-slate-500">
                             Tỷ lệ sinh viên đã nộp bài tập trên tổng số sinh viên trong từng lớp
@@ -191,8 +191,8 @@ export const TeacherDashboardPage: React.FC = () => {
                                 >
                                     <CardContent className="p-5 space-y-4">
                                         <div className="flex items-start justify-between gap-3">
-                                            <div className="space-y-1">
-                                                <Badge variant="outline" className="text-xs font-medium text-slate-600 bg-slate-50">
+                                            <div className="min-w-0 flex-1 space-y-1">
+                                                <Badge variant="outline" className="text-xs font-medium text-slate-600 bg-slate-50 max-w-full truncate">
                                                     {assignment.className}
                                                 </Badge>
                                                 <h3 className="font-semibold text-sm text-slate-900 line-clamp-1">
@@ -229,10 +229,10 @@ export const TeacherDashboardPage: React.FC = () => {
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={() => navigate(`/assignments/${assignment.assignmentId}`)}
-                                                className="text-xs gap-1.5 h-8"
+                                                className="text-xs gap-1.5 h-8 shrink-0"
                                             >
-                                                Xem danh sách bài nộp
-                                                <ArrowRight className="w-3.5 h-3.5" />
+                                                <span>Xem danh sách bài nộp</span>
+                                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                                             </Button>
                                         </div>
                                     </CardContent>
@@ -248,8 +248,8 @@ export const TeacherDashboardPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                     <div>
                         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <FileText className="w-5 h-5 text-primary" />
-                            Kết quả các bài kiểm tra gần đây
+                            <FileText className="w-5 h-5 shrink-0 text-primary" />
+                            <span>Kết quả các bài kiểm tra gần đây</span>
                         </h2>
                         <p className="text-xs text-slate-500">
                             Thống kê điểm số và số lượng sinh viên tham gia làm bài kiểm tra định thời
@@ -269,12 +269,12 @@ export const TeacherDashboardPage: React.FC = () => {
                             <table className="w-full text-sm text-left">
                                 <thead className="bg-slate-50 text-slate-700 text-xs uppercase font-semibold border-b border-slate-200">
                                     <tr>
-                                        <th className="py-3 px-4">Bài kiểm tra</th>
-                                        <th className="py-3 px-4">Lớp học</th>
-                                        <th className="py-3 px-4">Thời gian</th>
-                                        <th className="py-3 px-4 text-center">Đã nộp</th>
-                                        <th className="py-3 px-4 text-center">Điểm trung bình</th>
-                                        <th className="py-3 px-4 text-right">Thao tác</th>
+                                        <th className="py-3 px-4 whitespace-nowrap">Bài kiểm tra</th>
+                                        <th className="py-3 px-4 whitespace-nowrap">Lớp học</th>
+                                        <th className="py-3 px-4 whitespace-nowrap">Thời gian</th>
+                                        <th className="py-3 px-4 text-center whitespace-nowrap">Đã nộp</th>
+                                        <th className="py-3 px-4 text-center whitespace-nowrap">Điểm trung bình</th>
+                                        <th className="py-3 px-4 text-right whitespace-nowrap">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
@@ -288,10 +288,10 @@ export const TeacherDashboardPage: React.FC = () => {
                                                     {test.className}
                                                 </Badge>
                                             </td>
-                                            <td className="py-3.5 px-4 text-xs text-slate-500">
+                                            <td className="py-3.5 px-4 text-xs text-slate-500 whitespace-nowrap">
                                                 {formatDate(test.startAt)} - {formatDate(test.endAt)}
                                             </td>
-                                            <td className="py-3.5 px-4 text-center">
+                                            <td className="py-3.5 px-4 text-center whitespace-nowrap">
                                                 <span className="font-semibold text-slate-800">
                                                     {test.submittedStudents}
                                                 </span>
@@ -316,7 +316,7 @@ export const TeacherDashboardPage: React.FC = () => {
                                                 </Badge>
                                             </td>
                                             <td className="py-3.5 px-4 text-right">
-                                                <div className="flex items-center justify-end gap-2">
+                                                <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                                                     <Button
                                                         size="sm"
                                                         variant="ghost"
@@ -331,8 +331,8 @@ export const TeacherDashboardPage: React.FC = () => {
                                                         onClick={() => navigate(`/tests/${test.testId}/results`)}
                                                         className="text-xs h-8 gap-1 text-primary border-primary/20 hover:bg-primary/5"
                                                     >
-                                                        <BarChart3 className="w-3.5 h-3.5" />
-                                                        Xem bảng điểm
+                                                        <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Xem bảng điểm</span>
                                                     </Button>
                                                 </div>
                                             </td>

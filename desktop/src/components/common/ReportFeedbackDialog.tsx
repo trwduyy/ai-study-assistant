@@ -71,7 +71,7 @@ export const ReportFeedbackDialog: React.FC<ReportFeedbackDialogProps> = ({
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <Flag className="h-5 w-5 text-primary" />
+                        <Flag className="h-5 w-5 shrink-0 text-primary" />
                         <span>Gửi báo cáo / Góp ý</span>
                     </DialogTitle>
                     <DialogDescription>
@@ -124,7 +124,7 @@ export const ReportFeedbackDialog: React.FC<ReportFeedbackDialogProps> = ({
                             disabled={isSubmitting || !detail.trim()}
                             className="gap-1.5"
                         >
-                            <Send className="h-3.5 w-3.5" />
+                            <Send className="h-3.5 w-3.5 shrink-0" />
                             <span>{isSubmitting ? "Đang gửi..." : "Gửi báo cáo"}</span>
                         </Button>
                     </DialogFooter>

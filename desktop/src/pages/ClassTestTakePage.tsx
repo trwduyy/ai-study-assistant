@@ -151,7 +151,7 @@ export const ClassTestTakePage: React.FC = () => {
                     onClick={() => navigate(-1)}
                     className="gap-2"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     Quay lại
                 </Button>
             </div>
@@ -217,7 +217,7 @@ export const ClassTestTakePage: React.FC = () => {
                                 onClick={() => navigate(-1)}
                                 className="gap-2"
                             >
-                                <ArrowLeft className="w-4 h-4" />
+                                <ArrowLeft className="w-4 h-4 shrink-0" />
                                 Quay lại lớp học
                             </Button>
                         </div>
@@ -236,11 +236,11 @@ export const ClassTestTakePage: React.FC = () => {
             {/* Sticky Header with Timer & Progress */}
             <div className="sticky top-2 z-20 bg-white/95 backdrop-blur-md p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="text-xs text-slate-600">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <Badge variant="outline" className="text-xs text-slate-600 whitespace-nowrap shrink-0">
                             Bài kiểm tra định thời
                         </Badge>
-                        <span className="text-xs text-slate-500 font-medium">
+                        <span className="text-xs text-slate-500 font-medium whitespace-nowrap">
                             Đã trả lời: <strong>{answeredCount}</strong> / {totalCount} câu
                         </span>
                     </div>
@@ -255,7 +255,7 @@ export const ClassTestTakePage: React.FC = () => {
                 <div className="flex items-center gap-4">
                     {/* Countdown Timer with warning */}
                     <div
-                        className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg border font-mono font-bold text-base transition-colors ${
+                        className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg border font-mono font-bold text-base whitespace-nowrap shrink-0 transition-colors ${
                             isWarningTime
                                 ? "bg-rose-50 border-rose-300 text-rose-600 animate-pulse"
                                 : remainingSeconds <= 300
@@ -263,10 +263,10 @@ export const ClassTestTakePage: React.FC = () => {
                                 : "bg-slate-50 border-slate-200 text-slate-800"
                         }`}
                     >
-                        <Clock className={`w-4 h-4 ${isWarningTime ? "text-rose-600 animate-spin" : ""}`} />
+                        <Clock className={`w-4 h-4 shrink-0 ${isWarningTime ? "text-rose-600 animate-spin" : ""}`} />
                         <span>{formatCountdown(remainingSeconds)}</span>
                         {isWarningTime && (
-                            <span className="text-[10px] font-sans font-semibold text-rose-600">
+                            <span className="text-[10px] font-sans font-semibold text-rose-600 whitespace-nowrap">
                                 (Sắp hết giờ!)
                             </span>
                         )}
@@ -280,9 +280,9 @@ export const ClassTestTakePage: React.FC = () => {
                                 void doSubmit(false);
                             }
                         }}
-                        className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-xs h-9"
+                        className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-xs h-9 shrink-0"
                     >
-                        <Send className="w-3.5 h-3.5" />
+                        <Send className="w-3.5 h-3.5 shrink-0" />
                         {isSubmitting ? "Đang nộp..." : "Nộp bài kiểm tra"}
                     </Button>
                 </div>
@@ -290,9 +290,9 @@ export const ClassTestTakePage: React.FC = () => {
 
             {/* Warning callout when < 2 mins */}
             {isWarningTime && (
-                <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 flex items-center gap-3 text-xs text-rose-900 font-semibold animate-bounce">
-                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
-                    <span>Thời gian làm bài còn dưới 2 phút! Vui lòng kiểm tra lại đáp án và chuẩn bị nộp bài. Hệ thống sẽ tự động nộp khi đồng hồ về 00:00.</span>
+                <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 flex items-start gap-3 text-xs text-rose-900 font-semibold animate-bounce">
+                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                    <span className="min-w-0 flex-1">Thời gian làm bài còn dưới 2 phút! Vui lòng kiểm tra lại đáp án và chuẩn bị nộp bài. Hệ thống sẽ tự động nộp khi đồng hồ về 00:00.</span>
                 </div>
             )}
 
@@ -313,7 +313,7 @@ export const ClassTestTakePage: React.FC = () => {
                                     <span className="w-7 h-7 rounded-lg bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
                                         {idx + 1}
                                     </span>
-                                    <h3 className="font-semibold text-base text-slate-900 leading-snug">
+                                    <h3 className="font-semibold text-base text-slate-900 leading-snug min-w-0 flex-1">
                                         {q.content}
                                     </h3>
                                 </div>
@@ -342,7 +342,7 @@ export const ClassTestTakePage: React.FC = () => {
                                                 >
                                                     {opt.label}
                                                 </div>
-                                                <span className="leading-relaxed">{opt.content}</span>
+                                                <span className="leading-relaxed min-w-0 flex-1">{opt.content}</span>
                                             </div>
                                         );
                                     })}
@@ -366,7 +366,7 @@ export const ClassTestTakePage: React.FC = () => {
                     }}
                     className="gap-2 bg-emerald-600 hover:bg-emerald-700"
                 >
-                    <Send className="w-4 h-4" />
+                    <Send className="w-4 h-4 shrink-0" />
                     {isSubmitting ? "Đang gửi bài..." : "Hoàn thành & Nộp bài"}
                 </Button>
             </div>

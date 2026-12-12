@@ -160,7 +160,7 @@ export const DashboardPage: React.FC = () => {
         <div className="space-y-8 pb-12">
             {/* Top Welcome Banner */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+                <div className="min-w-0">
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
                         Tổng quan học tập
                     </h1>
@@ -168,17 +168,17 @@ export const DashboardPage: React.FC = () => {
                         Theo dõi tiến độ học tập, bài thi trắc nghiệm và các chủ đề AI gợi ý ôn tập
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <Button
                         variant="outline"
                         onClick={() => navigate("/flashcards")}
                         className="gap-2"
                     >
-                        <Layers className="w-4 h-4 text-emerald-600" />
+                        <Layers className="w-4 h-4 shrink-0 text-emerald-600" />
                         <span>Ôn Flashcards</span>
                     </Button>
                     <Button onClick={() => navigate("/courses")} className="gap-2">
-                        <BookOpen className="w-4 h-4" />
+                        <BookOpen className="w-4 h-4 shrink-0" />
                         <span>Khóa học của tôi</span>
                     </Button>
                 </div>
@@ -187,82 +187,82 @@ export const DashboardPage: React.FC = () => {
             {/* KPI Cards */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-4 space-y-2">
-                        <div className="w-8 h-8 rounded-lg bg-blue-50 text-primary flex items-center justify-center">
-                            <BookOpen className="w-4 h-4" />
+                    <CardContent className="p-4 space-y-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 shrink-0 rounded-lg bg-blue-50 text-primary flex items-center justify-center">
+                                <BookOpen className="w-4 h-4 shrink-0" />
+                            </div>
+                            <p className="text-xs text-slate-500 font-medium leading-tight">Khóa học</p>
                         </div>
-                        <div>
-                            <p className="text-xs text-slate-500 font-medium">Khóa học</p>
-                            <p className="text-xl font-bold text-slate-900 mt-0.5">
-                                {overview?.totalCourses || 0}
-                            </p>
-                        </div>
+                        <p className="text-xl font-bold text-slate-900">
+                            {overview?.totalCourses || 0}
+                        </p>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-4 space-y-2">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                            <FileText className="w-4 h-4" />
+                    <CardContent className="p-4 space-y-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 shrink-0 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                                <FileText className="w-4 h-4 shrink-0" />
+                            </div>
+                            <p className="text-xs text-slate-500 font-medium leading-tight">Tài liệu đã học</p>
                         </div>
-                        <div>
-                            <p className="text-xs text-slate-500 font-medium">Tài liệu đã học</p>
-                            <p className="text-xl font-bold text-slate-900 mt-0.5">
-                                {overview?.totalMaterials || 0}
-                            </p>
-                        </div>
+                        <p className="text-xl font-bold text-slate-900">
+                            {overview?.totalMaterials || 0}
+                        </p>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-4 space-y-2">
-                        <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                            <Award className="w-4 h-4" />
+                    <CardContent className="p-4 space-y-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 shrink-0 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                                <Award className="w-4 h-4 shrink-0" />
+                            </div>
+                            <p className="text-xs text-slate-500 font-medium leading-tight">Lượt làm Quiz</p>
                         </div>
-                        <div>
-                            <p className="text-xs text-slate-500 font-medium">Lượt làm Quiz</p>
-                            <p className="text-xl font-bold text-slate-900 mt-0.5">
-                                {overview?.totalAttempts || 0}
-                            </p>
-                        </div>
+                        <p className="text-xl font-bold text-slate-900">
+                            {overview?.totalAttempts || 0}
+                        </p>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-4 space-y-2">
-                        <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                            <TrendingUp className="w-4 h-4" />
+                    <CardContent className="p-4 space-y-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 shrink-0 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                                <TrendingUp className="w-4 h-4 shrink-0" />
+                            </div>
+                            <p className="text-xs text-slate-500 font-medium leading-tight">Điểm trung bình</p>
                         </div>
-                        <div>
-                            <p className="text-xs text-slate-500 font-medium">Điểm trung bình</p>
-                            <p className="text-xl font-bold text-slate-900 mt-0.5">
-                                {overview?.averageScore || 0}/{overview?.maxScoreScale || 10}
-                            </p>
-                        </div>
+                        <p className="text-xl font-bold text-slate-900">
+                            {overview?.averageScore || 0}/{overview?.maxScoreScale || 10}
+                        </p>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200 shadow-sm col-span-2 md:col-span-1">
-                    <CardContent className="p-4 space-y-2">
-                        <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
-                            <Zap className="w-4 h-4" />
+                    <CardContent className="p-4 space-y-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 shrink-0 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                                <Zap className="w-4 h-4 shrink-0" />
+                            </div>
+                            <p className="text-xs text-slate-500 font-medium leading-tight">Độ chính xác</p>
                         </div>
-                        <div>
-                            <p className="text-xs text-slate-500 font-medium">Độ chính xác</p>
-                            <p className="text-xl font-bold text-slate-900 mt-0.5">
-                                {overview?.accuracyRate || 0}%
-                            </p>
-                        </div>
+                        <p className="text-xl font-bold text-slate-900">
+                            {overview?.accuracyRate || 0}%
+                        </p>
                     </CardContent>
                 </Card>
             </div>
 
             {/* Upcoming / Due Assignments */}
             <Card className="border-slate-200 shadow-sm">
-                <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                    <div>
+                <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-3">
+                    <div className="min-w-0">
                         <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <ClipboardList className="w-5 h-5 text-teal-700" />
+                            <ClipboardList className="w-5 h-5 shrink-0 text-teal-700" />
                             <span>Bài tập sắp đến hạn (chưa nộp)</span>
                         </CardTitle>
                         <p className="text-xs text-slate-500 mt-0.5">
@@ -270,7 +270,7 @@ export const DashboardPage: React.FC = () => {
                         </p>
                     </div>
                     {dashboard?.dueAssignments && dashboard.dueAssignments.length > 0 && (
-                        <Badge variant="secondary" className="text-xs font-semibold">
+                        <Badge variant="secondary" className="text-xs font-semibold shrink-0">
                             {dashboard.dueAssignments.length} bài cần làm
                         </Badge>
                     )}
@@ -295,12 +295,12 @@ export const DashboardPage: React.FC = () => {
                                         className="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-all flex flex-col justify-between space-y-3"
                                     >
                                         <div className="space-y-1">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <Badge variant="outline" className="text-[11px] font-medium text-slate-600 bg-slate-50">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <Badge variant="outline" className="text-[11px] font-medium text-slate-600 bg-slate-50 max-w-full truncate">
                                                     {assignment.className || assignment.courseName || "Lớp học phần"}
                                                 </Badge>
                                                 {deadlineStr && (
-                                                    <Badge variant={isOverdue ? "danger" : "warning"} className="text-[10px]">
+                                                    <Badge variant={isOverdue ? "danger" : "warning"} className="text-[10px] shrink-0">
                                                         {isOverdue ? "Đã quá hạn" : `Hạn nộp: ${formatDateTime(deadlineStr)}`}
                                                     </Badge>
                                                 )}
@@ -322,7 +322,7 @@ export const DashboardPage: React.FC = () => {
                                             onClick={() => navigate(`/assignments/${assignId}`)}
                                         >
                                             <span>Nộp bài ngay</span>
-                                            <ArrowRight className="w-3.5 h-3.5" />
+                                            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                                         </Button>
                                     </div>
                                 );
@@ -336,17 +336,17 @@ export const DashboardPage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                 {/* Left: Upcoming Events (Next 7 days) */}
                 <Card className="border-slate-200 shadow-sm">
-                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <Calendar className="w-4 h-4 text-primary" />
+                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-3">
+                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
+                            <Calendar className="w-4 h-4 shrink-0 text-primary" />
                             <span>Lịch sắp tới 7 ngày</span>
                         </CardTitle>
                         <Link
                             to="/calendar"
-                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                            className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
                         >
                             <span>Xem lịch đầy đủ</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <ArrowRight className="w-3 h-3 shrink-0" />
                         </Link>
                     </CardHeader>
                     <CardContent className="p-5 space-y-3">
@@ -373,7 +373,7 @@ export const DashboardPage: React.FC = () => {
                                         key={evId}
                                         className="p-3.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-3 hover:border-slate-300 transition-colors"
                                     >
-                                        <div className="min-w-0 space-y-1">
+                                        <div className="min-w-0 flex-1 space-y-1">
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <Badge variant="outline" className="text-[10px]">
                                                     {eventTypeLabel}
@@ -388,9 +388,9 @@ export const DashboardPage: React.FC = () => {
                                                 {ev.title}
                                             </p>
                                             {startStr && (
-                                                <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                                                <p className="text-[11px] text-slate-500 flex items-center gap-1 min-w-0">
                                                     <Clock className="w-3 h-3 shrink-0" />
-                                                    <span>
+                                                    <span className="truncate">
                                                         {formatWeekdayDate(startStr)} {formatTime(startStr)}
                                                         {endStr ? ` - ${formatTime(endStr)}` : ""}
                                                     </span>
@@ -405,7 +405,7 @@ export const DashboardPage: React.FC = () => {
                                                 onClick={() => openExternalBrowserUrl(ev.meetingUrl!)}
                                                 className="text-xs h-8 gap-1 text-teal-700 border-teal-200 hover:bg-teal-50 shrink-0"
                                             >
-                                                <Video className="w-3.5 h-3.5" />
+                                                <Video className="w-3.5 h-3.5 shrink-0" />
                                                 <span>Mở Google Meet</span>
                                             </Button>
                                         )}
@@ -418,17 +418,17 @@ export const DashboardPage: React.FC = () => {
 
                 {/* Right: Today's Tasks */}
                 <Card className="border-slate-200 shadow-sm">
-                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <ClipboardCheck className="w-4 h-4 text-teal-700" />
+                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-3">
+                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
+                            <ClipboardCheck className="w-4 h-4 shrink-0 text-teal-700" />
                             <span>Nhiệm vụ hôm nay</span>
                         </CardTitle>
                         <Link
                             to="/study-plan"
-                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                            className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
                         >
                             <span>Kế hoạch học tập</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <ArrowRight className="w-3 h-3 shrink-0" />
                         </Link>
                     </CardHeader>
                     <CardContent className="p-5 space-y-2.5">
@@ -450,7 +450,7 @@ export const DashboardPage: React.FC = () => {
                                                 : "border-slate-200 bg-white hover:bg-slate-50"
                                         }`}
                                     >
-                                        <div className="flex items-center gap-3 min-w-0">
+                                        <div className="flex items-center gap-3 min-w-0 flex-1">
                                             <input
                                                 type="checkbox"
                                                 checked={isDone}
@@ -460,7 +460,7 @@ export const DashboardPage: React.FC = () => {
                                                         void handleToggleTodayTask(taskId, isDone);
                                                     }
                                                 }}
-                                                className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                                                className="h-4 w-4 shrink-0 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
                                             />
                                             <span
                                                 className={`text-xs font-semibold truncate ${
@@ -511,7 +511,7 @@ export const DashboardPage: React.FC = () => {
             <Card className="border-slate-200 shadow-sm">
                 <CardHeader className="pb-2">
                     <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-primary" />
+                        <TrendingUp className="w-4 h-4 shrink-0 text-primary" />
                         <span>Xu hướng điểm số theo thời gian</span>
                     </CardTitle>
                 </CardHeader>
@@ -581,7 +581,7 @@ export const DashboardPage: React.FC = () => {
                 <Card className="border-slate-200 shadow-sm">
                     <CardHeader className="pb-3 border-b border-slate-100">
                         <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-amber-500" />
+                            <Sparkles className="w-4 h-4 shrink-0 text-amber-500" />
                             <span>Chủ đề nên ôn tập (AI gợi ý)</span>
                         </CardTitle>
                     </CardHeader>
@@ -597,7 +597,7 @@ export const DashboardPage: React.FC = () => {
                                     className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-primary/40 transition space-y-2"
                                 >
                                     <div className="flex items-start justify-between gap-2">
-                                        <div>
+                                        <div className="min-w-0 flex-1">
                                             <h4 className="font-semibold text-slate-900 text-xs">
                                                 {item.topicTitle}
                                             </h4>
@@ -640,7 +640,7 @@ export const DashboardPage: React.FC = () => {
                 <Card className="border-slate-200 shadow-sm">
                     <CardHeader className="pb-3 border-b border-slate-100">
                         <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <AlertTriangle className="w-4 h-4 text-rose-500" />
+                            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
                             <span>Câu hỏi hay làm sai</span>
                         </CardTitle>
                     </CardHeader>
@@ -656,14 +656,14 @@ export const DashboardPage: React.FC = () => {
                                     className="p-3.5 rounded-xl border border-rose-100 bg-rose-50/40 space-y-2"
                                 >
                                     <div className="flex items-start justify-between gap-2">
-                                        <p className="text-xs font-semibold text-slate-900 line-clamp-2">
+                                        <p className="min-w-0 flex-1 text-xs font-semibold text-slate-900 line-clamp-2">
                                             {mistake.questionContent}
                                         </p>
-                                        <span className="text-[11px] font-bold text-rose-600 shrink-0 px-2 py-0.5 rounded bg-rose-100/60">
+                                        <span className="text-[11px] font-bold text-rose-600 shrink-0 whitespace-nowrap px-2 py-0.5 rounded bg-rose-100/60">
                                             Sai {mistake.wrongCount}/{mistake.totalAttempts} lần
                                         </span>
                                     </div>
-                                    <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
                                         <span>Môn: {mistake.courseName}</span>
                                         <span>•</span>
                                         <span>Độ chính xác: {mistake.accuracyRate}%</span>

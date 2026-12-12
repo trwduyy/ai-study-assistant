@@ -155,17 +155,17 @@ export const CoursesPage: React.FC = () => {
                         Quản lý khóa học, cấu trúc chương mục và không gian học tập tích hợp AI
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                     <Button
                         variant="outline"
                         onClick={() => navigate("/flashcards")}
                         className="gap-2"
                     >
-                        <Layers className="w-4 h-4 text-emerald-600" />
+                        <Layers className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span>Bộ thẻ Flashcards</span>
                     </Button>
                     <Button onClick={handleOpenCreateModal} className="gap-2">
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-4 h-4 shrink-0" />
                         <span>Tạo khóa học mới</span>
                     </Button>
                 </div>
@@ -209,7 +209,7 @@ export const CoursesPage: React.FC = () => {
                     action={
                         !searchTerm ? (
                             <Button onClick={handleOpenCreateModal} className="gap-2">
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 <span>Tạo khóa học ngay</span>
                             </Button>
                         ) : undefined
@@ -228,7 +228,7 @@ export const CoursesPage: React.FC = () => {
                                         <div className="w-10 h-10 rounded-lg bg-blue-50 text-primary flex items-center justify-center shrink-0 border border-blue-100">
                                             <BookOpen className="w-5 h-5" />
                                         </div>
-                                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
@@ -250,7 +250,7 @@ export const CoursesPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    <Link to={`/courses/${course.id}`} className="block">
+                                    <Link to={`/courses/${course.id}`} className="block min-w-0">
                                         <h3 className="font-semibold text-slate-900 group-hover:text-primary transition-colors text-base line-clamp-1">
                                             {course.name}
                                         </h3>
@@ -259,23 +259,23 @@ export const CoursesPage: React.FC = () => {
                                         </p>
                                     </Link>
 
-                                    <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                        <div className="flex items-center gap-3">
-                                            <span className="flex items-center gap-1 font-medium text-slate-700">
-                                                <Layers className="w-3.5 h-3.5 text-slate-400" />
+                                    <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500">
+                                        <div className="flex items-center gap-3 min-w-0 flex-wrap">
+                                            <span className="inline-flex items-center gap-1 font-medium text-slate-700 whitespace-nowrap">
+                                                <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                                 <span>{course.chapterCount ?? 0} chương</span>
                                             </span>
-                                            <span className="flex items-center gap-1 font-medium text-slate-700">
-                                                <FileText className="w-3.5 h-3.5 text-slate-400" />
+                                            <span className="inline-flex items-center gap-1 font-medium text-slate-700 whitespace-nowrap">
+                                                <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                                 <span>{course.materialCount ?? 0} tài liệu</span>
                                             </span>
                                         </div>
                                         <Link
                                             to={`/courses/${course.id}`}
-                                            className="inline-flex items-center gap-1 font-semibold text-primary hover:text-primary-hover transition"
+                                            className="inline-flex items-center gap-1 font-semibold text-primary hover:text-primary-hover transition whitespace-nowrap shrink-0"
                                         >
                                             <span>Chi tiết</span>
-                                            <ChevronRight className="w-3.5 h-3.5" />
+                                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                                         </Link>
                                     </div>
                                 </CardContent>
@@ -299,15 +299,15 @@ export const CoursesPage: React.FC = () => {
             {isModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-md bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
-                        <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-                            <h2 className="text-lg font-bold text-slate-900">
+                        <div className="p-6 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <h2 className="text-lg font-bold text-slate-900 min-w-0 flex-1">
                                 {editingCourse ? "Cập nhật khóa học" : "Tạo khóa học mới"}
                             </h2>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setIsModalOpen(false)}
-                                className="h-8 w-8 p-0"
+                                className="h-8 w-8 p-0 shrink-0"
                             >
                                 <X className="w-4 h-4" />
                             </Button>

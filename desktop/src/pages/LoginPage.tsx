@@ -147,7 +147,7 @@ const LoginPage: React.FC = () => {
                                             type="button"
                                             disabled={busy}
                                             onClick={() => void handleSelectAccount(account)}
-                                            className="flex flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-60"
+                                            className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-60"
                                         >
                                             <Avatar className="h-10 w-10 shrink-0">
                                                 <AvatarImage src={account.user.avatarUrl ?? undefined} alt="" />
@@ -169,15 +169,15 @@ const LoginPage: React.FC = () => {
                                             onClick={() => void handleRemoveAccount(account)}
                                             title="Xóa khỏi danh sách"
                                             aria-label="Xóa khỏi danh sách"
-                                            className="rounded-md p-2 text-muted-foreground transition-colors hover:text-red-600 disabled:opacity-60"
+                                            className="shrink-0 rounded-md p-2 text-muted-foreground transition-colors hover:text-red-600 disabled:opacity-60"
                                         >
-                                            <Trash2 className="h-4 w-4" />
+                                            <Trash2 className="h-4 w-4 shrink-0" />
                                         </button>
                                     </li>
                                 );
                             })}
                         </ul>
-                        <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />hoặc đăng nhập bằng mật khẩu<span className="h-px flex-1 bg-border" /></div>
+                        <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" /><span className="shrink-0">hoặc đăng nhập bằng mật khẩu</span><span className="h-px flex-1 bg-border" /></div>
                     </div>
                 )}
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -189,6 +189,7 @@ const LoginPage: React.FC = () => {
                             checked={rememberAccount && vaultAvailable}
                             disabled={!vaultAvailable}
                             onChange={(event) => setRememberAccount(event.target.checked)}
+                            className="h-4 w-4 shrink-0 rounded border-slate-300"
                         />
                         Lưu tài khoản để đăng nhập nhanh
                     </label>

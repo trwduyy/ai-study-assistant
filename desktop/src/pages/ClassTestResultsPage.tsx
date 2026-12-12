@@ -69,7 +69,7 @@ export const ClassTestResultsPage: React.FC = () => {
                     onClick={() => navigate(-1)}
                     className="gap-2"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     Quay lại
                 </Button>
             </div>
@@ -94,7 +94,7 @@ export const ClassTestResultsPage: React.FC = () => {
                     onClick={() => navigate(-1)}
                     className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     Quay lại lớp học
                 </Button>
 
@@ -104,7 +104,7 @@ export const ClassTestResultsPage: React.FC = () => {
                             <span className="text-xs font-semibold text-primary uppercase tracking-wider">
                                 Bảng điểm tổng hợp
                             </span>
-                            <Badge variant="outline" className="text-xs">
+                            <Badge variant="outline" className="text-xs whitespace-nowrap">
                                 Bài kiểm tra định thời
                             </Badge>
                         </div>
@@ -118,69 +118,77 @@ export const ClassTestResultsPage: React.FC = () => {
             {/* KPI Metrics */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-5">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase">Tỷ lệ đã nộp</p>
-                                <h3 className="text-2xl font-extrabold text-slate-900 mt-1">
-                                    {results.submittedCount} <span className="text-sm font-normal text-slate-400">/ {results.totalStudents}</span>
-                                </h3>
-                                <p className="text-xs text-teal-700 font-bold mt-0.5">{submissionPercent}% sinh viên</p>
+                    <CardContent className="p-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                                <Users className="w-5 h-5 shrink-0" />
                             </div>
-                            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
-                                <Users className="w-5 h-5" />
-                            </div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase min-w-0 flex-1">
+                                Tỷ lệ đã nộp
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-2xl font-extrabold text-slate-900">
+                                {results.submittedCount} <span className="text-sm font-normal text-slate-400">/ {results.totalStudents}</span>
+                            </h3>
+                            <p className="text-xs text-teal-700 font-bold mt-0.5">{submissionPercent}% sinh viên</p>
                         </div>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-5">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase">Điểm trung bình</p>
-                                <h3 className="text-2xl font-extrabold text-primary mt-1">
-                                    {formatScore(results.averageScore)}
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-0.5">Toàn bộ lớp</p>
+                    <CardContent className="p-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-blue-50 text-primary flex items-center justify-center shrink-0">
+                                <BarChart3 className="w-5 h-5 shrink-0" />
                             </div>
-                            <div className="w-10 h-10 rounded-xl bg-blue-50 text-primary flex items-center justify-center">
-                                <BarChart3 className="w-5 h-5" />
-                            </div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase min-w-0 flex-1">
+                                Điểm trung bình
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-2xl font-extrabold text-primary">
+                                {formatScore(results.averageScore)}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">Toàn bộ lớp</p>
                         </div>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-5">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase">Điểm cao nhất</p>
-                                <h3 className="text-2xl font-extrabold text-emerald-600 mt-1">
-                                    {formatScore(results.highestScore)}
-                                </h3>
-                                <p className="text-xs text-emerald-600 font-medium mt-0.5">Thành tích cao</p>
+                    <CardContent className="p-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                                <TrendingUp className="w-5 h-5 shrink-0" />
                             </div>
-                            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                                <TrendingUp className="w-5 h-5" />
-                            </div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase min-w-0 flex-1">
+                                Điểm cao nhất
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-2xl font-extrabold text-emerald-600">
+                                {formatScore(results.highestScore)}
+                            </h3>
+                            <p className="text-xs text-emerald-600 font-medium mt-0.5">Thành tích cao</p>
                         </div>
                     </CardContent>
                 </Card>
 
                 <Card className="border-slate-200 shadow-sm">
-                    <CardContent className="p-5">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 uppercase">Điểm thấp nhất</p>
-                                <h3 className="text-2xl font-extrabold text-rose-600 mt-1">
-                                    {formatScore(results.lowestScore)}
-                                </h3>
-                                <p className="text-xs text-rose-600 font-medium mt-0.5">Cần hỗ trợ ôn tập</p>
+                    <CardContent className="p-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                                <TrendingDown className="w-5 h-5 shrink-0" />
                             </div>
-                            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-                                <TrendingDown className="w-5 h-5" />
-                            </div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase min-w-0 flex-1">
+                                Điểm thấp nhất
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-2xl font-extrabold text-rose-600">
+                                {formatScore(results.lowestScore)}
+                            </h3>
+                            <p className="text-xs text-rose-600 font-medium mt-0.5">Cần hỗ trợ ôn tập</p>
                         </div>
                     </CardContent>
                 </Card>
@@ -190,8 +198,8 @@ export const ClassTestResultsPage: React.FC = () => {
             <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                        <Users className="w-5 h-5 text-primary" />
-                        Danh sách điểm sinh viên ({filteredStudents.length})
+                        <Users className="w-5 h-5 text-primary shrink-0" />
+                        <span>Danh sách điểm sinh viên ({filteredStudents.length})</span>
                     </h2>
 
                     <div className="relative w-full sm:w-72">
@@ -230,7 +238,7 @@ export const ClassTestResultsPage: React.FC = () => {
                                                 {st.studentName}
                                             </td>
                                             <td className="py-3.5 px-4 text-center text-xs text-slate-600">
-                                                <Badge variant="outline" className="font-semibold">
+                                                <Badge variant="outline" className="font-semibold whitespace-nowrap">
                                                     {st.attemptsUsed} lần
                                                 </Badge>
                                             </td>
@@ -245,7 +253,7 @@ export const ClassTestResultsPage: React.FC = () => {
                                                             ? "warning"
                                                             : "danger"
                                                     }
-                                                    className="text-xs font-bold px-2.5 py-0.5"
+                                                    className="text-xs font-bold px-2.5 py-0.5 whitespace-nowrap"
                                                 >
                                                     {formatScore(st.bestScore)}
                                                 </Badge>

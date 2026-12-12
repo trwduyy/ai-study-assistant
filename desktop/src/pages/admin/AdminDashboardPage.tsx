@@ -82,109 +82,94 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="space-y-8 pb-12">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
+                <div className="min-w-0">
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <ShieldCheck className="w-7 h-7 text-primary" />
-                        <span>Tổng quan quản trị hệ thống</span>
+                        <ShieldCheck className="w-7 h-7 text-primary shrink-0" />
+                        <span className="min-w-0">Tổng quan quản trị hệ thống</span>
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
                         Theo dõi nhanh người dùng, lớp học, báo cáo vi phạm và truy cập cấu hình hệ thống.
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <Button variant="outline" onClick={() => navigate("/admin/settings")} className="gap-2">
-                        <Settings className="w-4 h-4" />
+                        <Settings className="w-4 h-4 shrink-0" />
                         <span>Cấu hình hệ thống</span>
                     </Button>
                     <Button onClick={() => navigate("/admin/users")} className="gap-2">
-                        <Users className="w-4 h-4" />
+                        <Users className="w-4 h-4 shrink-0" />
                         <span>Quản lý người dùng</span>
                     </Button>
                 </div>
             </div>
 
             {/* Summary KPI Cards & Quick Shortcuts */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <Card
-                    className="border-slate-200 shadow-sm hover:border-primary/40 transition-colors cursor-pointer"
+                    className="h-full border-slate-200 shadow-sm hover:border-primary/40 transition-colors cursor-pointer"
                     onClick={() => navigate("/admin/users")}
                 >
-                    <CardContent className="p-5 flex items-center justify-between">
-                        <div className="space-y-1">
-                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <CardContent className="p-5 h-full flex flex-col justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl bg-blue-50 text-primary flex items-center justify-center shrink-0">
+                                <Users className="w-5 h-5" />
+                            </div>
+                            <p className="min-w-0 flex-1 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                                 Người dùng
                             </p>
-                            <p className="text-2xl font-bold text-slate-900">{overview.totalUsers}</p>
-                            <p className="text-xs text-primary font-medium flex items-center gap-1 pt-1">
-                                <span>Xem danh sách</span>
-                                <ArrowRight className="w-3 h-3" />
-                            </p>
                         </div>
-                        <div className="w-11 h-11 rounded-xl bg-blue-50 text-primary flex items-center justify-center">
-                            <Users className="w-5 h-5" />
+                        <div className="space-y-1">
+                            <p className="text-2xl font-bold text-slate-900">{overview.totalUsers}</p>
+                            <p className="text-xs text-primary font-medium flex items-center gap-1 whitespace-nowrap">
+                                <span>Xem danh sách</span>
+                                <ArrowRight className="w-3 h-3 shrink-0" />
+                            </p>
                         </div>
                     </CardContent>
                 </Card>
 
                 <Card
-                    className="border-slate-200 shadow-sm hover:border-primary/40 transition-colors cursor-pointer"
+                    className="h-full border-slate-200 shadow-sm hover:border-primary/40 transition-colors cursor-pointer"
                     onClick={() => navigate("/admin/classes")}
                 >
-                    <CardContent className="p-5 flex items-center justify-between">
-                        <div className="space-y-1">
-                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <CardContent className="p-5 h-full flex flex-col justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                                <BookOpen className="w-5 h-5" />
+                            </div>
+                            <p className="min-w-0 flex-1 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                                 Lớp học
                             </p>
-                            <p className="text-2xl font-bold text-slate-900">{overview.totalClasses}</p>
-                            <p className="text-xs text-primary font-medium flex items-center gap-1 pt-1">
-                                <span>Quản lý lớp học</span>
-                                <ArrowRight className="w-3 h-3" />
-                            </p>
                         </div>
-                        <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                            <BookOpen className="w-5 h-5" />
+                        <div className="space-y-1">
+                            <p className="text-2xl font-bold text-slate-900">{overview.totalClasses}</p>
+                            <p className="text-xs text-primary font-medium flex items-center gap-1 whitespace-nowrap">
+                                <span>Quản lý lớp học</span>
+                                <ArrowRight className="w-3 h-3 shrink-0" />
+                            </p>
                         </div>
                     </CardContent>
                 </Card>
 
                 <Card
-                    className="border-slate-200 shadow-sm hover:border-primary/40 transition-colors cursor-pointer"
+                    className="h-full border-slate-200 shadow-sm hover:border-primary/40 transition-colors cursor-pointer"
                     onClick={() => navigate("/admin/reports")}
                 >
-                    <CardContent className="p-5 flex items-center justify-between">
-                        <div className="space-y-1">
-                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <CardContent className="p-5 h-full flex flex-col justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                                <Flag className="w-5 h-5" />
+                            </div>
+                            <p className="min-w-0 flex-1 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                                 Báo cáo chờ xử lý
                             </p>
-                            <p className="text-2xl font-bold text-slate-900">{overview.openReportsCount}</p>
-                            <p className="text-xs text-primary font-medium flex items-center gap-1 pt-1">
-                                <span>Xử lý báo cáo</span>
-                                <ArrowRight className="w-3 h-3" />
-                            </p>
                         </div>
-                        <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                            <Flag className="w-5 h-5" />
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card
-                    className="border-slate-200 shadow-sm hover:border-primary/40 transition-colors cursor-pointer"
-                    onClick={() => navigate("/admin/settings")}
-                >
-                    <CardContent className="p-5 flex items-center justify-between">
                         <div className="space-y-1">
-                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                Cấu hình & Nhật ký
+                            <p className="text-2xl font-bold text-slate-900">{overview.openReportsCount}</p>
+                            <p className="text-xs text-primary font-medium flex items-center gap-1 whitespace-nowrap">
+                                <span>Xử lý báo cáo</span>
+                                <ArrowRight className="w-3 h-3 shrink-0" />
                             </p>
-                            <p className="text-base font-bold text-slate-900 pt-1">Hệ thống</p>
-                            <p className="text-xs text-primary font-medium flex items-center gap-1 pt-1">
-                                <span>Mở cài đặt</span>
-                                <ArrowRight className="w-3 h-3" />
-                            </p>
-                        </div>
-                        <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
-                            <Settings className="w-5 h-5" />
                         </div>
                     </CardContent>
                 </Card>
@@ -194,17 +179,17 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                 {/* Recent Users */}
                 <Card className="border-slate-200 shadow-sm">
-                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <Users className="w-4 h-4 text-primary" />
-                            <span>Người dùng gần đây</span>
+                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-2">
+                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
+                            <Users className="w-4 h-4 text-primary shrink-0" />
+                            <span className="truncate">Người dùng gần đây</span>
                         </CardTitle>
                         <Link
                             to="/admin/users"
-                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
                             <span>Tất cả</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <ArrowRight className="w-3 h-3 shrink-0" />
                         </Link>
                     </CardHeader>
                     <CardContent className="p-4 space-y-2.5">
@@ -216,13 +201,13 @@ export const AdminDashboardPage: React.FC = () => {
                                     key={u.id}
                                     className="p-3 rounded-lg border border-slate-200 bg-white flex items-center justify-between gap-2"
                                 >
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 flex-1">
                                         <p className="text-xs font-semibold text-slate-900 truncate">
                                             {u.fullName || u.email}
                                         </p>
                                         <p className="text-[11px] text-slate-500 truncate">{u.email}</p>
                                     </div>
-                                    <Badge variant="outline" className="text-[10px] shrink-0">
+                                    <Badge variant="outline" className="text-[10px] shrink-0 whitespace-nowrap">
                                         {getRoleLabel(u.role)}
                                     </Badge>
                                 </div>
@@ -233,17 +218,17 @@ export const AdminDashboardPage: React.FC = () => {
 
                 {/* Recent Classes */}
                 <Card className="border-slate-200 shadow-sm">
-                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <BookOpen className="w-4 h-4 text-emerald-600" />
-                            <span>Lớp học gần đây</span>
+                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-2">
+                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
+                            <BookOpen className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span className="truncate">Lớp học gần đây</span>
                         </CardTitle>
                         <Link
                             to="/admin/classes"
-                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
                             <span>Tất cả</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <ArrowRight className="w-3 h-3 shrink-0" />
                         </Link>
                     </CardHeader>
                     <CardContent className="p-4 space-y-2.5">
@@ -255,7 +240,7 @@ export const AdminDashboardPage: React.FC = () => {
                                     key={cls.id}
                                     className="p-3 rounded-lg border border-slate-200 bg-white flex items-center justify-between gap-2"
                                 >
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 flex-1">
                                         <p className="text-xs font-semibold text-slate-900 truncate">
                                             {cls.name}
                                         </p>
@@ -265,7 +250,7 @@ export const AdminDashboardPage: React.FC = () => {
                                     </div>
                                     <Badge
                                         variant={cls.status === "OPEN" ? "success" : "secondary"}
-                                        className="text-[10px] shrink-0"
+                                        className="text-[10px] shrink-0 whitespace-nowrap"
                                     >
                                         {cls.status === "OPEN"
                                             ? "Đang mở"
@@ -281,17 +266,17 @@ export const AdminDashboardPage: React.FC = () => {
 
                 {/* Open Reports */}
                 <Card className="border-slate-200 shadow-sm">
-                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <Flag className="w-4 h-4 text-amber-600" />
-                            <span>Báo cáo đang mở</span>
+                    <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-2">
+                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
+                            <Flag className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span className="truncate">Báo cáo đang mở</span>
                         </CardTitle>
                         <Link
                             to="/admin/reports"
-                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
                             <span>Xử lý</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <ArrowRight className="w-3 h-3 shrink-0" />
                         </Link>
                     </CardHeader>
                     <CardContent className="p-4 space-y-2.5">
@@ -303,14 +288,14 @@ export const AdminDashboardPage: React.FC = () => {
                             overview.openReports.map((rep) => (
                                 <div
                                     key={rep.id}
-                                    className="p-3 rounded-lg border border-slate-200 bg-white space-y-1"
+                                    className="p-3 rounded-lg border border-slate-200 bg-white space-y-1.5 min-w-0"
                                 >
                                     <div className="flex items-center justify-between gap-2">
-                                        <Badge variant="warning" className="text-[10px]">
+                                        <Badge variant="warning" className="text-[10px] whitespace-nowrap">
                                             {getReportTypeLabel(rep.type)}
                                         </Badge>
                                     </div>
-                                    <p className="text-xs text-slate-700 line-clamp-2">{rep.detail}</p>
+                                    <p className="text-xs text-slate-700 line-clamp-2 min-w-0">{rep.detail}</p>
                                 </div>
                             ))
                         )}

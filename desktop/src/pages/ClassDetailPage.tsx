@@ -803,19 +803,19 @@ export const ClassDetailPage: React.FC = () => {
                     onClick={() => navigate("/classes")}
                     className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     Quay lại danh sách lớp
                 </Button>
 
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                    <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-bold uppercase tracking-wider text-primary">
                                 {classroom.subject}
                             </span>
                             <Badge
                                 variant={classroom.status === "OPEN" ? "success" : classroom.status === "CLOSED" ? "warning" : "outline"}
-                                className="text-xs"
+                                className="text-xs whitespace-nowrap shrink-0"
                             >
                                 {classroom.status === "OPEN" ? "Đang mở" : classroom.status === "CLOSED" ? "Đã đóng" : "Lưu trữ"}
                             </Badge>
@@ -832,13 +832,13 @@ export const ClassDetailPage: React.FC = () => {
                     </div>
 
                     {/* Teacher Class Actions / Student Leave */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                         {isOwner && (
                             <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 p-1 rounded-lg text-xs">
-                                <span className="text-slate-500 px-1">Trạng thái:</span>
+                                <span className="text-slate-500 px-1 whitespace-nowrap">Trạng thái:</span>
                                 <button
                                     onClick={() => handleChangeStatus("OPEN")}
-                                    className={`px-2 py-1 rounded font-medium transition-colors ${
+                                    className={`px-2 py-1 rounded font-medium whitespace-nowrap transition-colors ${
                                         classroom.status === "OPEN" ? "bg-emerald-600 text-white" : "text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
@@ -846,7 +846,7 @@ export const ClassDetailPage: React.FC = () => {
                                 </button>
                                 <button
                                     onClick={() => handleChangeStatus("CLOSED")}
-                                    className={`px-2 py-1 rounded font-medium transition-colors ${
+                                    className={`px-2 py-1 rounded font-medium whitespace-nowrap transition-colors ${
                                         classroom.status === "CLOSED" ? "bg-amber-600 text-white" : "text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
@@ -854,7 +854,7 @@ export const ClassDetailPage: React.FC = () => {
                                 </button>
                                 <button
                                     onClick={() => handleChangeStatus("ARCHIVED")}
-                                    className={`px-2 py-1 rounded font-medium transition-colors ${
+                                    className={`px-2 py-1 rounded font-medium whitespace-nowrap transition-colors ${
                                         classroom.status === "ARCHIVED" ? "bg-slate-700 text-white" : "text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
@@ -870,7 +870,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={handleLeaveClass}
                                 className="text-xs text-rose-600 hover:bg-rose-50 border-rose-200 gap-1.5 h-9"
                             >
-                                <LogOut className="w-3.5 h-3.5" />
+                                <LogOut className="w-3.5 h-3.5 shrink-0" />
                                 Rời lớp
                             </Button>
                         )}
@@ -882,73 +882,73 @@ export const ClassDetailPage: React.FC = () => {
             <div className="flex border-b border-slate-200 space-x-1 sm:space-x-4 overflow-x-auto text-sm font-semibold">
                 <button
                     onClick={() => setActiveTab("feed")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "feed"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <MessageSquare className="w-4 h-4" />
+                    <MessageSquare className="w-4 h-4 shrink-0" />
                     <span>Bảng tin</span>
                 </button>
                 <button
                     onClick={() => setActiveTab("materials")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "materials"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <FileText className="w-4 h-4" />
+                    <FileText className="w-4 h-4 shrink-0" />
                     <span>Tài liệu lớp</span>
                 </button>
                 {isTeacher && (
                     <button
                         onClick={() => setActiveTab("ai-quiz")}
-                        className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                        className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                             activeTab === "ai-quiz"
                                 ? "border-primary text-primary"
                                 : "border-transparent text-slate-500 hover:text-slate-800"
                         }`}
                     >
-                        <BrainCircuit className="w-4 h-4" />
+                        <BrainCircuit className="w-4 h-4 shrink-0" />
                         <span>Tài liệu AI & Quiz</span>
                     </button>
                 )}
                 <button
                     onClick={() => setActiveTab("assignments")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "assignments"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <ClipboardList className="w-4 h-4" />
+                    <ClipboardList className="w-4 h-4 shrink-0" />
                     <span>Bài tập</span>
                 </button>
                 <button
                     onClick={() => setActiveTab("tests")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "tests"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <Clock className="w-4 h-4" />
+                    <Clock className="w-4 h-4 shrink-0" />
                     <span>Bài kiểm tra</span>
                 </button>
                 <button
                     onClick={() => setActiveTab("members")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "members"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <Users className="w-4 h-4" />
+                    <Users className="w-4 h-4 shrink-0" />
                     <span>Thành viên</span>
                     {joinRequests.length > 0 && isTeacher && (
-                        <span className="w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
+                        <span className="w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold shrink-0">
                             {joinRequests.length}
                         </span>
                     )}
@@ -966,7 +966,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={() => setIsCreatePostOpen(true)}
                                 className="gap-2 text-xs"
                             >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Đăng thông báo mới
                             </Button>
                         </div>
@@ -991,8 +991,8 @@ export const ClassDetailPage: React.FC = () => {
                                 >
                                     <CardContent className="p-5 space-y-3">
                                         <div className="flex items-start justify-between gap-3">
-                                            <div className="space-y-1">
-                                                <div className="flex items-center gap-2">
+                                            <div className="space-y-1 min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 flex-wrap">
                                                     {post.pinned && (
                                                         <Badge
                                                             variant="warning"
@@ -1020,7 +1020,7 @@ export const ClassDetailPage: React.FC = () => {
                                                         onClick={() => handleTogglePin(post)}
                                                         className="text-xs text-slate-500 hover:text-amber-600 gap-1 h-8"
                                                     >
-                                                        <Pin className={`w-3.5 h-3.5 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
+                                                        <Pin className={`w-3.5 h-3.5 shrink-0 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
                                                         <span>{post.pinned ? "Bỏ ghim" : "Ghim"}</span>
                                                     </Button>
                                                     <Button
@@ -1029,7 +1029,7 @@ export const ClassDetailPage: React.FC = () => {
                                                         onClick={() => void handleDeletePost(post)}
                                                         className="text-xs text-slate-500 hover:text-rose-600 gap-1 h-8"
                                                     >
-                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                         <span>Xóa</span>
                                                     </Button>
                                                 </div>
@@ -1058,7 +1058,7 @@ export const ClassDetailPage: React.FC = () => {
                                     onClick={() => setActiveTab("ai-quiz")}
                                     className="gap-2 text-xs text-primary border-primary/30 hover:bg-primary/5"
                                 >
-                                    <Sparkles className="w-4 h-4" />
+                                    <Sparkles className="w-4 h-4 shrink-0" />
                                     Tạo Quiz AI từ tài liệu
                                 </Button>
                             )}
@@ -1066,7 +1066,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={() => setIsUploadOpen(true)}
                                 className="gap-2 text-xs"
                             >
-                                <UploadCloud className="w-4 h-4" />
+                                <UploadCloud className="w-4 h-4 shrink-0" />
                                 Tải tài liệu lên lớp
                             </Button>
                         </div>
@@ -1097,9 +1097,11 @@ export const ClassDetailPage: React.FC = () => {
                                     <tbody className="divide-y divide-slate-100">
                                         {materials.map((mat) => (
                                             <tr key={mat.id} className="hover:bg-slate-50/80 transition-colors">
-                                                <td className="py-3 px-4 font-semibold text-slate-900 flex items-center gap-2">
-                                                    <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
-                                                    <span className="truncate max-w-sm">{mat.fileName}</span>
+                                                <td className="py-3 px-4 font-semibold text-slate-900">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
+                                                        <span className="truncate max-w-sm min-w-0">{mat.fileName}</span>
+                                                    </div>
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-500">
                                                     {formatMimeTypeLabel(mat.mimeType)}
@@ -1119,9 +1121,9 @@ export const ClassDetailPage: React.FC = () => {
                                                             type="button"
                                                             onClick={() => void handleDownloadMaterial(mat)}
                                                             disabled={downloadingMaterialId === mat.id}
-                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 whitespace-nowrap transition-colors disabled:opacity-50"
                                                         >
-                                                            <Download className="w-3.5 h-3.5" />
+                                                            <Download className="w-3.5 h-3.5 shrink-0" />
                                                             {downloadingMaterialId === mat.id ? "Đang tải..." : "Tải tệp"}
                                                         </button>
                                                         {isTeacher && (
@@ -1129,9 +1131,9 @@ export const ClassDetailPage: React.FC = () => {
                                                                 type="button"
                                                                 onClick={() => void handleDeleteMaterial(mat)}
                                                                 disabled={deletingMaterialId === mat.id}
-                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 whitespace-nowrap transition-colors disabled:opacity-50"
                                                             >
-                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                                 {deletingMaterialId === mat.id ? "Đang xóa..." : "Xóa"}
                                                             </button>
                                                         )}
@@ -1154,18 +1156,18 @@ export const ClassDetailPage: React.FC = () => {
                     <Card className="lg:col-span-5 border-slate-200 shadow-sm h-fit">
                         <CardHeader className="pb-3 border-b border-slate-100">
                             <div className="flex items-center justify-between gap-2">
-                                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                    <Sparkles className="w-4 h-4 text-primary" />
-                                    Tạo Quiz AI từ Tài liệu lớp
+                                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
+                                    <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                                    <span>Tạo Quiz AI từ Tài liệu lớp</span>
                                 </CardTitle>
                                 <Button
                                     type="button"
                                     size="sm"
                                     variant="outline"
                                     onClick={() => setIsUploadOpen(true)}
-                                    className="h-7 text-xs gap-1"
+                                    className="h-7 text-xs gap-1 shrink-0"
                                 >
-                                    <UploadCloud className="w-3.5 h-3.5" />
+                                    <UploadCloud className="w-3.5 h-3.5 shrink-0" />
                                     Tải tài liệu
                                 </Button>
                             </div>
@@ -1214,7 +1216,7 @@ export const ClassDetailPage: React.FC = () => {
                                             onClick={() => setIsUploadOpen(true)}
                                             className="text-xs gap-1.5"
                                         >
-                                            <UploadCloud className="w-3.5 h-3.5" />
+                                            <UploadCloud className="w-3.5 h-3.5 shrink-0" />
                                             Tải tài liệu lên lớp
                                         </Button>
                                     </div>
@@ -1250,8 +1252,8 @@ export const ClassDetailPage: React.FC = () => {
                                                         className="rounded text-primary focus:ring-primary h-3.5 w-3.5 shrink-0"
                                                     />
                                                     <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                    <span className="truncate flex-1">{mat.fileName}</span>
-                                                    <span className="text-[10px] text-slate-400 shrink-0">
+                                                    <span className="truncate min-w-0 flex-1">{mat.fileName}</span>
+                                                    <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
                                                         {(mat.sizeBytes / (1024 * 1024)).toFixed(1)} MB
                                                     </span>
                                                 </label>
@@ -1323,7 +1325,7 @@ export const ClassDetailPage: React.FC = () => {
                                 disabled={isGeneratingQuickQuiz || quickQuizMaterialIds.length === 0}
                                 className="w-full gap-2 text-xs"
                             >
-                                <Sparkles className="w-4 h-4" />
+                                <Sparkles className="w-4 h-4 shrink-0" />
                                 {isGeneratingQuickQuiz
                                     ? "AI đang trích xuất & tạo Quiz..."
                                     : "Tạo bộ câu hỏi Quiz bằng AI"}
@@ -1335,10 +1337,10 @@ export const ClassDetailPage: React.FC = () => {
                     <Card className="lg:col-span-7 border-slate-200 shadow-sm">
                         <CardHeader className="pb-3 border-b border-slate-100">
                             <div className="flex items-center justify-between gap-2">
-                                <div>
+                                <div className="min-w-0 flex-1">
                                     <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                        <BrainCircuit className="w-4 h-4 text-primary" />
-                                        Ngân hàng bộ câu hỏi Quiz
+                                        <BrainCircuit className="w-4 h-4 text-primary shrink-0" />
+                                        <span>Ngân hàng bộ câu hỏi Quiz</span>
                                     </CardTitle>
                                     <p className="text-xs text-slate-500 mt-1">
                                         Chọn bộ câu hỏi Quiz để tạo bài kiểm tra định thời cho sinh viên trong lớp.
@@ -1350,7 +1352,7 @@ export const ClassDetailPage: React.FC = () => {
                                     variant="outline"
                                     onClick={() => void fetchAvailableQuizzes()}
                                     disabled={isLoadingQuizzes}
-                                    className="h-8 text-xs"
+                                    className="h-8 text-xs shrink-0"
                                 >
                                     Làm mới
                                 </Button>
@@ -1372,12 +1374,12 @@ export const ClassDetailPage: React.FC = () => {
                                             key={quiz.id}
                                             className="p-4 rounded-xl border border-slate-200 hover:border-primary/40 bg-white transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                                         >
-                                            <div className="space-y-1 min-w-0">
+                                            <div className="space-y-1 min-w-0 flex-1">
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    <h4 className="font-bold text-sm text-slate-900 truncate">
+                                                    <h4 className="font-bold text-sm text-slate-900 truncate min-w-0">
                                                         {quiz.title}
                                                     </h4>
-                                                    <Badge variant="outline" className="text-[11px] font-semibold">
+                                                    <Badge variant="outline" className="text-[11px] font-semibold whitespace-nowrap shrink-0">
                                                         {quiz.questionCount} câu
                                                     </Badge>
                                                     <Badge
@@ -1388,7 +1390,7 @@ export const ClassDetailPage: React.FC = () => {
                                                                 ? "warning"
                                                                 : "success"
                                                         }
-                                                        className="text-[11px] font-semibold"
+                                                        className="text-[11px] font-semibold whitespace-nowrap shrink-0"
                                                     >
                                                         {quiz.difficulty === "EASY"
                                                             ? "Dễ"
@@ -1408,9 +1410,9 @@ export const ClassDetailPage: React.FC = () => {
                                                     variant="ghost"
                                                     onClick={() => void handleDeleteQuiz(quiz)}
                                                     disabled={deletingQuizId === quiz.id}
-                                                    className="h-8 text-xs text-rose-600 hover:bg-rose-50"
+                                                    className="h-8 text-xs gap-1 text-rose-600 hover:bg-rose-50"
                                                 >
-                                                    <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                     {deletingQuizId === quiz.id ? "Đang xóa..." : "Xóa"}
                                                 </Button>
                                                 <Button
@@ -1419,7 +1421,7 @@ export const ClassDetailPage: React.FC = () => {
                                                     onClick={() => void handleOpenCreateTestWithQuiz(quiz)}
                                                     className="h-8 text-xs gap-1.5"
                                                 >
-                                                    <Clock className="w-3.5 h-3.5" />
+                                                    <Clock className="w-3.5 h-3.5 shrink-0" />
                                                     Tạo bài kiểm tra
                                                 </Button>
                                             </div>
@@ -1441,7 +1443,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={() => void handleOpenCreateAssignment()}
                                 className="gap-2 text-xs"
                             >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Giao bài tập mới
                             </Button>
                         </div>
@@ -1468,13 +1470,13 @@ export const ClassDetailPage: React.FC = () => {
                                         <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
                                             <div className="space-y-4">
                                             <div className="flex items-start justify-between gap-3">
-                                                <div className="space-y-1">
+                                                <div className="space-y-1 min-w-0 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
                                                         <h3 className="font-bold text-base text-slate-900 line-clamp-1">
                                                             {assign.title}
                                                         </h3>
                                                         {assign.assignmentType === "QUIZ" && (
-                                                            <Badge variant="secondary" className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 border-indigo-200">
+                                                            <Badge variant="secondary" className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 border-indigo-200 whitespace-nowrap shrink-0">
                                                                 Quiz
                                                             </Badge>
                                                         )}
@@ -1495,7 +1497,7 @@ export const ClassDetailPage: React.FC = () => {
                                                                 ? "success"
                                                                 : "secondary"
                                                         }
-                                                        className="shrink-0 text-xs"
+                                                        className="shrink-0 text-xs whitespace-nowrap"
                                                     >
                                                         {assign.mySubmissionStatus === "RETURNED" ||
                                                         assign.mySubmissionStatus === "GRADED"
@@ -1509,18 +1511,20 @@ export const ClassDetailPage: React.FC = () => {
 
                                             <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                                                 <p className="flex items-center gap-1.5">
-                                                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                                    <span>Hạn nộp: <strong>{formatDateTime(assign.dueAt)}</strong></span>
-                                                    {isOverdue && (
-                                                        <span className="text-rose-600 font-bold ml-1">(Đã quá hạn)</span>
-                                                    )}
+                                                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                    <span className="min-w-0 flex-1">
+                                                        Hạn nộp: <strong>{formatDateTime(assign.dueAt)}</strong>
+                                                        {isOverdue && (
+                                                            <span className="text-rose-600 font-bold ml-1">(Đã quá hạn)</span>
+                                                        )}
+                                                    </span>
                                                 </p>
                                                 <p className="text-[11px] text-slate-500">
                                                     {assign.allowLate ? "Cho phép nộp muộn sau hạn" : "Khóa nộp bài khi hết hạn"}
                                                 </p>
                                                 {assign.attachmentCount !== undefined && assign.attachmentCount > 0 && (
                                                     <p className="flex items-center gap-1.5 text-[11px] text-primary font-medium pt-0.5">
-                                                        <Paperclip className="w-3 h-3" />
+                                                        <Paperclip className="w-3 h-3 shrink-0" />
                                                         <span>{assign.attachmentCount} tệp đính kèm đề bài</span>
                                                     </p>
                                                 )}
@@ -1533,9 +1537,9 @@ export const ClassDetailPage: React.FC = () => {
                                                         size="sm"
                                                         variant="ghost"
                                                         onClick={(e) => handleDeleteAssignment(assign, e)}
-                                                        className="text-xs text-rose-600 hover:bg-rose-50 h-8 px-2"
+                                                        className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-8 px-2"
                                                     >
-                                                        <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                         Xóa
                                                     </Button>
                                                 )}
@@ -1567,7 +1571,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={handleOpenCreateTest}
                                 className="gap-2 text-xs"
                             >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Tạo bài kiểm tra định thời
                             </Button>
                         </div>
@@ -1598,14 +1602,14 @@ export const ClassDetailPage: React.FC = () => {
                                     >
                                         <CardContent className="p-5 space-y-4">
                                             <div className="flex items-start justify-between gap-3">
-                                                <div className="space-y-1">
+                                                <div className="space-y-1 min-w-0 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
                                                         <h3 className="font-bold text-base text-slate-900">
                                                             {test.title}
                                                         </h3>
                                                         <Badge
                                                             variant="secondary"
-                                                            className={`text-[10px] font-semibold ${
+                                                            className={`text-[10px] font-semibold whitespace-nowrap shrink-0 ${
                                                                 test.testType === "ESSAY"
                                                                     ? "bg-amber-50 text-amber-700 border-amber-200"
                                                                     : "bg-indigo-50 text-indigo-700 border-indigo-200"
@@ -1630,7 +1634,7 @@ export const ClassDetailPage: React.FC = () => {
 
                                                 <Badge
                                                     variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
-                                                    className="text-xs font-semibold shrink-0"
+                                                    className="text-xs font-semibold shrink-0 whitespace-nowrap"
                                                 >
                                                     {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
                                                 </Badge>
@@ -1652,9 +1656,9 @@ export const ClassDetailPage: React.FC = () => {
                                                             size="sm"
                                                             variant="ghost"
                                                             onClick={(e) => handleDeleteTest(test.id, test.title, e)}
-                                                            className="text-xs text-rose-600 hover:bg-rose-50 h-8"
+                                                            className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-8"
                                                         >
-                                                            <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                             Xóa
                                                         </Button>
 
@@ -1670,7 +1674,7 @@ export const ClassDetailPage: React.FC = () => {
                                                             }
                                                             className="text-xs gap-1.5 h-8 text-primary border-primary/20"
                                                         >
-                                                            <BarChart3 className="w-3.5 h-3.5" />
+                                                            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                                                             {test.testType === "ESSAY"
                                                                 ? "Xem bài nộp & Chấm điểm"
                                                                 : "Xem bảng điểm lớp"}
@@ -1690,7 +1694,7 @@ export const ClassDetailPage: React.FC = () => {
                                                         }
                                                         className="w-full text-xs gap-1.5 h-8"
                                                     >
-                                                        <Play className="w-3.5 h-3.5" />
+                                                        <Play className="w-3.5 h-3.5 shrink-0" />
                                                         {isOpening
                                                             ? test.testType === "ESSAY"
                                                                 ? "Làm bài & Nộp bài"
@@ -1718,8 +1722,8 @@ export const ClassDetailPage: React.FC = () => {
                         <div className="space-y-3 p-4 rounded-xl border border-amber-200 bg-amber-50/50">
                             <div className="flex items-center justify-between">
                                 <h3 className="font-bold text-sm text-amber-900 flex items-center gap-2">
-                                    <Clock className="w-4 h-4 text-amber-600" />
-                                    Yêu cầu tham gia chờ duyệt ({joinRequests.length})
+                                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                    <span>Yêu cầu tham gia chờ duyệt ({joinRequests.length})</span>
                                 </h3>
                             </div>
 
@@ -1729,18 +1733,18 @@ export const ClassDetailPage: React.FC = () => {
                                         key={req.id}
                                         className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
                                     >
-                                        <div>
-                                            <p className="font-semibold text-slate-900">{req.studentName}</p>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-semibold text-slate-900 truncate">{req.studentName}</p>
                                             <p className="text-xs text-slate-500">{req.studentEmail} • Gửi lúc: {formatDateTime(req.createdAt)}</p>
                                         </div>
-                                        <div className="flex items-center gap-2 self-end sm:self-auto">
+                                        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
                                             <Button
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={() => handleDecideRequest(req.id, "REJECTED")}
                                                 className="text-xs text-rose-600 hover:bg-rose-50 h-8 gap-1"
                                             >
-                                                <X className="w-3.5 h-3.5" />
+                                                <X className="w-3.5 h-3.5 shrink-0" />
                                                 Từ chối
                                             </Button>
                                             <Button
@@ -1749,7 +1753,7 @@ export const ClassDetailPage: React.FC = () => {
                                                 onClick={() => handleDecideRequest(req.id, "APPROVED")}
                                                 className="text-xs bg-emerald-600 hover:bg-emerald-700 h-8 gap-1"
                                             >
-                                                <Check className="w-3.5 h-3.5" />
+                                                <Check className="w-3.5 h-3.5 shrink-0" />
                                                 Duyệt vào lớp
                                             </Button>
                                         </div>
@@ -1763,8 +1767,8 @@ export const ClassDetailPage: React.FC = () => {
                     <div className="space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
-                                <Users className="w-5 h-5 text-primary" />
-                                Danh sách thành viên ({members.length})
+                                <Users className="w-5 h-5 text-primary shrink-0" />
+                                <span>Danh sách thành viên ({members.length})</span>
                             </h3>
 
                             {isOwner && (
@@ -1772,9 +1776,9 @@ export const ClassDetailPage: React.FC = () => {
                                     size="sm"
                                     variant="outline"
                                     onClick={() => setIsAddCoTeacherOpen(true)}
-                                    className="text-xs gap-1.5 h-8 text-teal-700 border-teal-300 hover:bg-teal-50"
+                                    className="text-xs gap-1.5 h-8 text-teal-700 border-teal-300 hover:bg-teal-50 shrink-0"
                                 >
-                                    <UserPlus className="w-3.5 h-3.5" />
+                                    <UserPlus className="w-3.5 h-3.5 shrink-0" />
                                     Thêm đồng giảng dạy
                                 </Button>
                             )}
@@ -1817,7 +1821,7 @@ export const ClassDetailPage: React.FC = () => {
                                                         <td className="py-3 px-4 text-xs">
                                                             <Badge
                                                                 variant={isMemOwner ? "default" : isMemCo ? "secondary" : "outline"}
-                                                                className="text-[11px]"
+                                                                className="text-[11px] whitespace-nowrap"
                                                             >
                                                                 {isMemOwner
                                                                     ? "Giảng viên phụ trách"
@@ -1837,9 +1841,9 @@ export const ClassDetailPage: React.FC = () => {
                                                                         size="sm"
                                                                         variant="ghost"
                                                                         onClick={() => handleRemoveMember(mem)}
-                                                                        className="text-xs text-rose-600 hover:bg-rose-50 h-7 px-2"
+                                                                        className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-7 px-2"
                                                                     >
-                                                                        <UserMinus className="w-3.5 h-3.5 mr-1" />
+                                                                        <UserMinus className="w-3.5 h-3.5 shrink-0" />
                                                                         Gỡ
                                                                     </Button>
                                                                 )}
@@ -2041,9 +2045,9 @@ export const ClassDetailPage: React.FC = () => {
                                         type="button"
                                         onClick={() => setIsQuickQuizOpen((prev) => !prev)}
                                         disabled={isSavingAssignment || isGeneratingQuickQuiz}
-                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline disabled:opacity-50"
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline whitespace-nowrap disabled:opacity-50"
                                     >
-                                        <Sparkles className="w-3 h-3" />
+                                        <Sparkles className="w-3 h-3 shrink-0" />
                                         {isQuickQuizOpen ? "Đóng tạo Quiz" : "+ Tạo Quiz từ Tài liệu lớp"}
                                     </button>
                                 </div>
@@ -2078,13 +2082,13 @@ export const ClassDetailPage: React.FC = () => {
                                 </select>
                                 {!isLoadingQuizzes && availableQuizzes.length === 0 && !isQuickQuizOpen && (
                                     <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
-                                        <span>
+                                        <span className="min-w-0 flex-1">
                                             Chưa có bộ câu hỏi Quiz nào. Bạn có thể tạo ngay từ <strong>Tài liệu lớp</strong>.
                                         </span>
                                         <button
                                             type="button"
                                             onClick={() => setIsQuickQuizOpen(true)}
-                                            className="shrink-0 font-semibold text-primary hover:underline"
+                                            className="shrink-0 whitespace-nowrap font-semibold text-primary hover:underline"
                                         >
                                             Tạo Quiz ngay →
                                         </button>
@@ -2094,8 +2098,8 @@ export const ClassDetailPage: React.FC = () => {
                                 {isQuickQuizOpen && (
                                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                                         <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                            <Sparkles className="w-3.5 h-3.5 text-primary" />
-                                            Tạo bộ câu hỏi Quiz từ Tài liệu lớp
+                                            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+                                            <span>Tạo bộ câu hỏi Quiz từ Tài liệu lớp</span>
                                         </p>
                                         {materials.length === 0 ? (
                                             <p className="text-[11px] text-slate-500">
@@ -2262,10 +2266,10 @@ export const ClassDetailPage: React.FC = () => {
                                     {assignFiles.map((file, idx) => (
                                         <li
                                             key={`${file.name}-${idx}`}
-                                            className="flex items-center gap-1.5 text-[11px] text-slate-600"
+                                            className="flex items-center gap-1.5 text-[11px] text-slate-600 min-w-0"
                                         >
                                             <Paperclip className="w-3 h-3 text-slate-400 shrink-0" />
-                                            <span className="truncate">{file.name}</span>
+                                            <span className="truncate min-w-0 flex-1">{file.name}</span>
                                         </li>
                                     ))}
                                 </ul>
@@ -2447,9 +2451,9 @@ export const ClassDetailPage: React.FC = () => {
                                                                     }
                                                                 }}
                                                                 disabled={isGeneratingQuickQuiz}
-                                                                className="rounded text-primary focus:ring-primary h-3.5 w-3.5"
+                                                                className="rounded text-primary focus:ring-primary h-3.5 w-3.5 shrink-0"
                                                             />
-                                                            <span className="truncate">{mat.fileName}</span>
+                                                            <span className="truncate min-w-0 flex-1">{mat.fileName}</span>
                                                         </label>
                                                     );
                                                 })}
@@ -2494,7 +2498,7 @@ export const ClassDetailPage: React.FC = () => {
                                                 disabled={isGeneratingQuickQuiz || quickQuizMaterialIds.length === 0}
                                                 className="w-full h-8 text-xs gap-1.5"
                                             >
-                                                <Sparkles className="w-3.5 h-3.5" />
+                                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                                 {isGeneratingQuickQuiz
                                                     ? "AI đang trích xuất & tạo Quiz..."
                                                     : "Tạo Quiz bằng AI ngay"}

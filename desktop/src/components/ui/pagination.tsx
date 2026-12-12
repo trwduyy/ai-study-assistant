@@ -18,11 +18,11 @@ export const Pagination: React.FC<PaginationProps> = ({
     const activePage = page !== undefined ? page : (currentPage !== undefined ? currentPage : 0);
 
     return (
-        <nav className="flex items-center justify-between gap-3" aria-label="Phân trang">
-            <p className="text-sm text-muted-foreground">
+        <nav className="flex flex-wrap items-center justify-between gap-3" aria-label="Phân trang">
+            <p className="text-sm text-muted-foreground whitespace-nowrap">
                 Trang {totalPages === 0 ? 0 : activePage + 1} trên {totalPages}
             </p>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2 shrink-0">
                 <Button
                     variant="outline"
                     size="sm"
@@ -30,7 +30,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                     disabled={activePage <= 0}
                     aria-label="Trang trước"
                 >
-                    <ChevronLeft className="h-4 w-4" />
+                    <ChevronLeft className="h-4 w-4 shrink-0" />
                     <span>Trước</span>
                 </Button>
                 <Button
@@ -41,7 +41,7 @@ export const Pagination: React.FC<PaginationProps> = ({
                     aria-label="Trang sau"
                 >
                     <span>Sau</span>
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-4 w-4 shrink-0" />
                 </Button>
             </div>
         </nav>

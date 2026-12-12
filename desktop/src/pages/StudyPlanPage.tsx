@@ -83,12 +83,12 @@ function toDateTimeLocalValue(iso?: string | null): string {
 function getPriorityBadge(priority: GoalPriority): React.ReactNode {
     switch (priority) {
         case "HIGH":
-            return <Badge variant="danger">Cao</Badge>;
+            return <Badge variant="danger" className="whitespace-nowrap">Cao</Badge>;
         case "MEDIUM":
-            return <Badge variant="warning">Trung bình</Badge>;
+            return <Badge variant="warning" className="whitespace-nowrap">Trung bình</Badge>;
         case "LOW":
         default:
-            return <Badge variant="outline">Thấp</Badge>;
+            return <Badge variant="outline" className="whitespace-nowrap">Thấp</Badge>;
     }
 }
 
@@ -96,20 +96,20 @@ function getTaskStatusBadge(status: TaskStatus): React.ReactNode {
     switch (status) {
         case "DONE":
             return (
-                <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />}>
+                <Badge variant="success" className="whitespace-nowrap" icon={<CheckCircle2 className="h-3 w-3 shrink-0" />}>
                     Hoàn thành
                 </Badge>
             );
         case "MISSED":
             return (
-                <Badge variant="danger" icon={<XCircle className="h-3 w-3" />}>
+                <Badge variant="danger" className="whitespace-nowrap" icon={<XCircle className="h-3 w-3 shrink-0" />}>
                     Bỏ lỡ
                 </Badge>
             );
         case "TODO":
         default:
             return (
-                <Badge variant="info" icon={<Clock className="h-3 w-3" />}>
+                <Badge variant="info" className="whitespace-nowrap" icon={<Clock className="h-3 w-3 shrink-0" />}>
                     Cần làm
                 </Badge>
             );
@@ -119,12 +119,12 @@ function getTaskStatusBadge(status: TaskStatus): React.ReactNode {
 function getGoalStatusBadge(status: GoalStatus): React.ReactNode {
     switch (status) {
         case "COMPLETED":
-            return <Badge variant="success">Đã hoàn thành</Badge>;
+            return <Badge variant="success" className="whitespace-nowrap">Đã hoàn thành</Badge>;
         case "CANCELLED":
-            return <Badge variant="outline">Đã hủy</Badge>;
+            return <Badge variant="outline" className="whitespace-nowrap">Đã hủy</Badge>;
         case "ACTIVE":
         default:
-            return <Badge variant="default">Đang thực hiện</Badge>;
+            return <Badge variant="default" className="whitespace-nowrap">Đang thực hiện</Badge>;
     }
 }
 
@@ -614,9 +614,9 @@ export const StudyPlanPage: React.FC = () => {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
+                <div className="min-w-0 flex-1">
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <ClipboardCheck className="h-6 w-6 text-primary" />
+                        <ClipboardCheck className="h-6 w-6 text-primary shrink-0" />
                         <span>Kế hoạch học tập & Mục tiêu AI</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
@@ -624,14 +624,14 @@ export const StudyPlanPage: React.FC = () => {
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Button
                         variant="outline"
                         size="sm"
                         onClick={openCreateGoalModal}
                         className="gap-1.5 text-xs"
                     >
-                        <Target className="h-3.5 w-3.5 text-teal-700" />
+                        <Target className="h-3.5 w-3.5 text-teal-700 shrink-0" />
                         <span>Thêm mục tiêu</span>
                     </Button>
                     <Button
@@ -640,7 +640,7 @@ export const StudyPlanPage: React.FC = () => {
                         onClick={openCreateTaskModal}
                         className="gap-1.5 text-xs"
                     >
-                        <Plus className="h-3.5 w-3.5 text-primary" />
+                        <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
                         <span>Thêm nhiệm vụ</span>
                     </Button>
                     <Button
@@ -649,7 +649,7 @@ export const StudyPlanPage: React.FC = () => {
                         disabled={aiJob.isLoading}
                         className="gap-1.5 text-xs"
                     >
-                        <Sparkles className="h-3.5 w-3.5" />
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
                         <span>Nhờ AI đề xuất lộ trình</span>
                     </Button>
                 </div>
@@ -657,26 +657,26 @@ export const StudyPlanPage: React.FC = () => {
 
             {/* 3 Tabs */}
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-                <TabsList>
-                    <TabsTrigger value="tasks" className="gap-2">
-                        <ClipboardCheck className="h-4 w-4" />
+                <TabsList className="inline-flex flex-wrap sm:flex-nowrap h-auto max-w-full">
+                    <TabsTrigger value="tasks" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <ClipboardCheck className="h-4 w-4 shrink-0" />
                         <span>Nhiệm vụ theo ngày</span>
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 whitespace-nowrap shrink-0">
                             {tasks.length}
                         </Badge>
                     </TabsTrigger>
-                    <TabsTrigger value="goals" className="gap-2">
-                        <Target className="h-4 w-4" />
+                    <TabsTrigger value="goals" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <Target className="h-4 w-4 shrink-0" />
                         <span>Mục tiêu học tập</span>
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 whitespace-nowrap shrink-0">
                             {goals.length}
                         </Badge>
                     </TabsTrigger>
-                    <TabsTrigger value="ai-plan" className="gap-2">
-                        <Sparkles className="h-4 w-4" />
+                    <TabsTrigger value="ai-plan" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <Sparkles className="h-4 w-4 shrink-0" />
                         <span>Lộ trình AI đề xuất</span>
                         {pendingPlanItemsCount > 0 && (
-                            <Badge variant="warning" className="text-[10px] px-1.5 py-0">
+                            <Badge variant="warning" className="text-[10px] px-1.5 py-0 whitespace-nowrap shrink-0">
                                 {pendingPlanItemsCount} chờ duyệt
                             </Badge>
                         )}
@@ -699,7 +699,7 @@ export const StudyPlanPage: React.FC = () => {
                                         key={range.key}
                                         type="button"
                                         onClick={() => setTaskRangeFilter(range.key)}
-                                        className={`px-3 py-1 rounded-md transition-colors ${
+                                        className={`px-3 py-1 rounded-md whitespace-nowrap transition-colors ${
                                             taskRangeFilter === range.key
                                                 ? "bg-primary text-white shadow-sm"
                                                 : "text-slate-600 hover:text-slate-900"
@@ -723,7 +723,7 @@ export const StudyPlanPage: React.FC = () => {
                                         key={st.key}
                                         type="button"
                                         onClick={() => setTaskStatusFilter(st.key)}
-                                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                                        className={`px-2.5 py-1 rounded-md whitespace-nowrap transition-colors ${
                                             taskStatusFilter === st.key
                                                 ? "bg-slate-900 text-white shadow-sm"
                                                 : "text-slate-600 hover:text-slate-900"
@@ -735,8 +735,8 @@ export const StudyPlanPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <Button size="sm" onClick={openCreateTaskModal} className="gap-1.5 text-xs">
-                            <Plus className="h-3.5 w-3.5" />
+                        <Button size="sm" onClick={openCreateTaskModal} className="gap-1.5 text-xs shrink-0">
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
                             <span>Thêm nhiệm vụ</span>
                         </Button>
                     </div>
@@ -756,7 +756,7 @@ export const StudyPlanPage: React.FC = () => {
                             description="Thêm nhiệm vụ học tập thủ công hoặc chấp nhận các buổi học từ Lộ trình AI đề xuất."
                             action={
                                 <Button onClick={openCreateTaskModal} className="gap-1.5 text-xs">
-                                    <Plus className="h-4 w-4" />
+                                    <Plus className="h-4 w-4 shrink-0" />
                                     <span>Tạo nhiệm vụ đầu tiên</span>
                                 </Button>
                             }
@@ -780,9 +780,9 @@ export const StudyPlanPage: React.FC = () => {
                                                     disabled={togglingTaskId === task.id}
                                                     onChange={() => void handleToggleTask(task)}
                                                     aria-label={`Đánh dấu hoàn thành ${task.title}`}
-                                                    className="mt-1 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                                                    className="mt-1 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer shrink-0"
                                                 />
-                                                <div className="min-w-0 space-y-1">
+                                                <div className="min-w-0 flex-1 space-y-1">
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         <p
                                                             className={`text-sm font-semibold ${
@@ -798,20 +798,20 @@ export const StudyPlanPage: React.FC = () => {
                                                     </div>
 
                                                     <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                                                        <span className="inline-flex items-center gap-1">
-                                                            <Calendar className="h-3.5 w-3.5" />
-                                                            {formatDate(task.taskDate)}
+                                                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                                            <Calendar className="h-3.5 w-3.5 shrink-0" />
+                                                            <span>{formatDate(task.taskDate)}</span>
                                                         </span>
                                                         {task.goalTitle && (
-                                                            <span className="inline-flex items-center gap-1 text-primary font-medium">
-                                                                <Target className="h-3.5 w-3.5" />
-                                                                {task.goalTitle}
+                                                            <span className="inline-flex items-center gap-1 text-primary font-medium min-w-0">
+                                                                <Target className="h-3.5 w-3.5 shrink-0" />
+                                                                <span className="truncate">{task.goalTitle}</span>
                                                             </span>
                                                         )}
                                                         {task.remindAt && (
-                                                            <span className="inline-flex items-center gap-1">
-                                                                <Clock className="h-3.5 w-3.5" />
-                                                                Nhắc lúc: {formatTime(task.remindAt)}
+                                                            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                                                <Clock className="h-3.5 w-3.5 shrink-0" />
+                                                                <span>Nhắc lúc: {formatTime(task.remindAt)}</span>
                                                             </span>
                                                         )}
                                                     </div>
@@ -852,7 +852,7 @@ export const StudyPlanPage: React.FC = () => {
                 <TabsContent value="goals" className="space-y-4">
                     <div className="flex justify-end">
                         <Button size="sm" onClick={openCreateGoalModal} className="gap-1.5 text-xs">
-                            <Plus className="h-3.5 w-3.5" />
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
                             <span>Tạo mục tiêu mới</span>
                         </Button>
                     </div>
@@ -872,7 +872,7 @@ export const StudyPlanPage: React.FC = () => {
                             description="Hãy tạo mục tiêu môn học và thời gian rảnh mỗi ngày để AI đề xuất lộ trình học cá nhân hóa."
                             action={
                                 <Button onClick={openCreateGoalModal} className="gap-1.5 text-xs">
-                                    <Plus className="h-4 w-4" />
+                                    <Plus className="h-4 w-4 shrink-0" />
                                     <span>Tạo mục tiêu đầu tiên</span>
                                 </Button>
                             }
@@ -886,7 +886,7 @@ export const StudyPlanPage: React.FC = () => {
                                 >
                                     <CardContent className="p-5 space-y-4">
                                         <div className="flex items-start justify-between gap-3">
-                                            <div className="space-y-1">
+                                            <div className="space-y-1 min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     {getGoalStatusBadge(goal.status)}
                                                     {getPriorityBadge(goal.priority)}
@@ -965,7 +965,7 @@ export const StudyPlanPage: React.FC = () => {
                                                 disabled={aiJob.isLoading}
                                                 className="gap-1.5 text-xs text-primary border-primary/30 hover:bg-blue-50"
                                             >
-                                                <Sparkles className="h-3.5 w-3.5" />
+                                                <Sparkles className="h-3.5 w-3.5 shrink-0" />
                                                 <span>Đề xuất lộ trình AI cho mục tiêu này</span>
                                             </Button>
                                         </div>
@@ -982,9 +982,9 @@ export const StudyPlanPage: React.FC = () => {
                     {aiJob.isLoading && (
                         <Card className="border-primary/30 bg-blue-50/50 shadow-sm">
                             <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div className="flex items-center gap-3">
-                                    <Loader2 className="h-6 w-6 text-primary animate-spin shrink-0" />
-                                    <div>
+                                <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                                    <Loader2 className="h-6 w-6 text-primary animate-spin shrink-0 mt-0.5 sm:mt-0" />
+                                    <div className="min-w-0 flex-1">
                                         <p className="text-sm font-bold text-slate-900">
                                             AI đang xây dựng lộ trình học tập đề xuất
                                         </p>
@@ -1027,7 +1027,7 @@ export const StudyPlanPage: React.FC = () => {
                                     disabled={aiJob.isLoading}
                                     className="gap-2 text-xs"
                                 >
-                                    <Sparkles className="h-4 w-4" />
+                                    <Sparkles className="h-4 w-4 shrink-0" />
                                     <span>Nhờ AI đề xuất lộ trình ngay</span>
                                 </Button>
                             }
@@ -1036,10 +1036,10 @@ export const StudyPlanPage: React.FC = () => {
                         <div className="space-y-4">
                             <Card className="border-border shadow-sm">
                                 <CardHeader className="pb-3 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="space-y-1">
-                                        <div className="flex items-center gap-2">
+                                    <div className="space-y-1 min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
                                             <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                                <Sparkles className="h-4 w-4 text-primary" />
+                                                <Sparkles className="h-4 w-4 text-primary shrink-0" />
                                                 <span>Đề xuất lộ trình học tập</span>
                                             </CardTitle>
                                             <Badge
@@ -1050,6 +1050,7 @@ export const StudyPlanPage: React.FC = () => {
                                                         ? "warning"
                                                         : "info"
                                                 }
+                                                className="whitespace-nowrap"
                                             >
                                                 {currentPlan.status === "CLOSED"
                                                     ? "Đã duyệt xong"
@@ -1071,7 +1072,7 @@ export const StudyPlanPage: React.FC = () => {
                                         disabled={aiJob.isLoading}
                                         className="gap-1.5 text-xs shrink-0"
                                     >
-                                        <Sparkles className="h-3.5 w-3.5" />
+                                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
                                         <span>Đề xuất lộ trình mới</span>
                                     </Button>
                                 </CardHeader>
@@ -1106,38 +1107,39 @@ export const StudyPlanPage: React.FC = () => {
                                                     }`}
                                                 >
                                                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                                                        <div className="space-y-1">
+                                                        <div className="space-y-1 min-w-0 flex-1">
                                                             <div className="flex flex-wrap items-center gap-2">
                                                                 <h4 className="font-bold text-sm text-slate-900">
                                                                     {item.title}
                                                                 </h4>
                                                                 {item.decision === "PENDING" && (
-                                                                    <Badge variant="info">Chờ duyệt</Badge>
+                                                                    <Badge variant="info" className="whitespace-nowrap">Chờ duyệt</Badge>
                                                                 )}
                                                                 {item.decision === "ACCEPTED" && (
-                                                                    <Badge variant="success">
+                                                                    <Badge variant="success" className="whitespace-nowrap">
                                                                         Đã chấp nhận (đã thêm nhiệm vụ)
                                                                     </Badge>
                                                                 )}
                                                                 {item.decision === "EDITED" && (
-                                                                    <Badge variant="success">
+                                                                    <Badge variant="success" className="whitespace-nowrap">
                                                                         Đã sửa & chấp nhận (đã thêm nhiệm vụ)
                                                                     </Badge>
                                                                 )}
                                                                 {item.decision === "REJECTED" && (
-                                                                    <Badge variant="outline">Đã bỏ qua</Badge>
+                                                                    <Badge variant="outline" className="whitespace-nowrap">Đã bỏ qua</Badge>
                                                                 )}
                                                                 {item.hasConflict && (
                                                                     <Badge
                                                                         variant="warning"
-                                                                        icon={<AlertTriangle className="h-3 w-3" />}
+                                                                        className="whitespace-nowrap"
+                                                                        icon={<AlertTriangle className="h-3 w-3 shrink-0" />}
                                                                     >
                                                                         Trùng giờ lịch hiện có
                                                                     </Badge>
                                                                 )}
                                                             </div>
                                                             <p className="text-xs text-slate-600 flex items-center gap-1.5">
-                                                                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                                                                <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                                                 <span>
                                                                     {formatWeekdayDate(item.plannedStart)}{" "}
                                                                     {formatTime(item.plannedStart)} →{" "}
@@ -1157,7 +1159,7 @@ export const StudyPlanPage: React.FC = () => {
                                                                     }
                                                                     className="h-8 text-xs text-slate-600 hover:text-rose-600 gap-1"
                                                                 >
-                                                                    <X className="h-3.5 w-3.5" />
+                                                                    <X className="h-3.5 w-3.5 shrink-0" />
                                                                     <span>Bỏ qua</span>
                                                                 </Button>
                                                                 <Button
@@ -1167,7 +1169,7 @@ export const StudyPlanPage: React.FC = () => {
                                                                     onClick={() => openEditPlanItemModal(item)}
                                                                     className="h-8 text-xs gap-1"
                                                                 >
-                                                                    <Edit3 className="h-3.5 w-3.5" />
+                                                                    <Edit3 className="h-3.5 w-3.5 shrink-0" />
                                                                     <span>Chỉnh sửa & Chấp nhận</span>
                                                                 </Button>
                                                                 <Button
@@ -1179,7 +1181,7 @@ export const StudyPlanPage: React.FC = () => {
                                                                     }
                                                                     className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 gap-1"
                                                                 >
-                                                                    <Check className="h-3.5 w-3.5" />
+                                                                    <Check className="h-3.5 w-3.5 shrink-0" />
                                                                     <span>Chấp nhận</span>
                                                                 </Button>
                                                             </div>
@@ -1456,7 +1458,7 @@ export const StudyPlanPage: React.FC = () => {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <Sparkles className="h-5 w-5 text-primary" />
+                            <Sparkles className="h-5 w-5 text-primary shrink-0" />
                             <span>Nhờ AI đề xuất lộ trình học tập</span>
                         </DialogTitle>
                         <DialogDescription>

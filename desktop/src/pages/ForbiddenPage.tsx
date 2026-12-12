@@ -32,7 +32,7 @@ export const ForbiddenPage: React.FC = () => {
                         onClick={() => navigate(homePath, { replace: true })}
                         className="gap-2 w-full"
                     >
-                        <ArrowLeft className="h-4 w-4" />
+                        <ArrowLeft className="h-4 w-4 shrink-0" />
                         <span>Quay về trang chính</span>
                     </Button>
                 </CardContent>

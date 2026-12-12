@@ -138,8 +138,8 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
             <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <CalendarDays className="h-5 w-5 text-primary" />
-                        <span>Nhập thời khóa biểu & Tạo lớp môn học (Excel)</span>
+                        <CalendarDays className="h-5 w-5 text-primary shrink-0" />
+                        <span className="min-w-0">Nhập thời khóa biểu &amp; Tạo lớp môn học (Excel)</span>
                     </DialogTitle>
                     <DialogDescription>
                         Tự động gộp nhiều ca học/tuần có cùng tên lớp và email giảng viên thành 1
@@ -159,7 +159,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                             disabled={isDownloading || isPreviewing || isConfirming}
                             className="gap-1.5 text-xs"
                         >
-                            <Download className="h-3.5 w-3.5" />
+                            <Download className="h-3.5 w-3.5 shrink-0" />
                             <span>{isDownloading ? "Đang tải..." : "Tải tệp Excel mẫu"}</span>
                         </Button>
 
@@ -178,7 +178,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                             disabled={isPreviewing || isConfirming}
                             className="gap-1.5 text-xs"
                         >
-                            <Upload className="h-3.5 w-3.5" />
+                            <Upload className="h-3.5 w-3.5 shrink-0" />
                             <span>
                                 {isPreviewing
                                     ? "Đang phân tích & kiểm tra trùng lịch..."
@@ -189,9 +189,9 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                         </Button>
 
                         {preview && (
-                            <span className="text-xs text-muted-foreground ml-auto flex items-center gap-1.5">
-                                <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
-                                <strong>{preview.fileName}</strong>
+                            <span className="text-xs text-muted-foreground ml-auto flex items-center gap-1.5 min-w-0 max-w-xs">
+                                <FileSpreadsheet className="h-3.5 w-3.5 text-primary shrink-0" />
+                                <strong className="truncate">{preview.fileName}</strong>
                             </span>
                         )}
                     </div>
@@ -202,26 +202,26 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                         <>
                             {/* Summary stats */}
                             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                                <div className="rounded-lg border border-border bg-white p-3">
+                                <div className="rounded-lg border border-border bg-white p-3 flex flex-col justify-between space-y-1">
                                     <p className="text-[11px] text-muted-foreground">Số lớp sẽ tạo</p>
                                     <p className="text-lg font-bold text-primary">
                                         {preview.classroomCount}
                                     </p>
                                 </div>
-                                <div className="rounded-lg border border-border bg-white p-3">
+                                <div className="rounded-lg border border-border bg-white p-3 flex flex-col justify-between space-y-1">
                                     <p className="text-[11px] text-muted-foreground">Ca học / tuần</p>
                                     <p className="text-lg font-bold text-slate-900">
                                         {preview.validRowCount}/{preview.totalRows}
                                     </p>
                                 </div>
-                                <div className="rounded-lg border border-border bg-white p-3">
+                                <div className="rounded-lg border border-border bg-white p-3 flex flex-col justify-between space-y-1">
                                     <p className="text-[11px] text-muted-foreground">Tổng buổi học</p>
                                     <p className="text-lg font-bold text-slate-900">
                                         {preview.totalEventsToCreate}
                                     </p>
                                 </div>
                                 <div
-                                    className={`rounded-lg border p-3 ${
+                                    className={`rounded-lg border p-3 flex flex-col justify-between space-y-1 ${
                                         preview.errorCount > 0
                                             ? "border-rose-200 bg-rose-50/70"
                                             : "border-emerald-200 bg-emerald-50/50"
@@ -247,7 +247,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                     </p>
                                 </div>
                                 <div
-                                    className={`rounded-lg border p-3 ${
+                                    className={`rounded-lg border p-3 flex flex-col justify-between space-y-1 ${
                                         totalConflicts > 0
                                             ? "border-amber-200 bg-amber-50/70"
                                             : "border-border bg-white"
@@ -277,9 +277,9 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                             {/* Hard Errors */}
                             {preview.errors.length > 0 && (
                                 <div className="rounded-lg border border-rose-200 bg-rose-50 p-3.5 space-y-2">
-                                    <div className="flex items-center gap-2 text-xs font-semibold text-rose-800">
-                                        <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-                                        <span>
+                                    <div className="flex items-start gap-2.5 text-xs font-semibold text-rose-800">
+                                        <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                                        <span className="min-w-0 flex-1">
                                             Lỗi dữ liệu bắt buộc ({preview.errors.length}) — Không
                                             thể xác nhận nhập cho đến khi sửa tệp:
                                         </span>
@@ -299,9 +299,9 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                             {/* Schedule Conflicts */}
                             {preview.hasConflict && (
                                 <div className="rounded-lg border border-amber-300 bg-amber-50/80 p-3.5 space-y-3">
-                                    <div className="flex items-center gap-2 text-xs font-semibold text-amber-900">
-                                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                                        <span>
+                                    <div className="flex items-start gap-2.5 text-xs font-semibold text-amber-900">
+                                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                                        <span className="min-w-0 flex-1">
                                             Cảnh báo trùng lịch ({totalConflicts} lượt trùng:
                                             Giảng viên {preview.teacherConflicts.length}, Sinh viên{" "}
                                             {preview.studentConflicts.length})
@@ -372,15 +372,16 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                     )}
 
                                     {preview.canConfirm && (
-                                        <label className="flex items-center gap-2 pt-1 text-xs font-medium text-amber-950 cursor-pointer">
+                                        <label className="flex items-start gap-2 pt-1 text-xs font-medium text-amber-950 cursor-pointer">
                                             <input
                                                 type="checkbox"
                                                 checked={ignoreConflicts}
                                                 onChange={(e) =>
                                                     setIgnoreConflicts(e.target.checked)
                                                 }
+                                                className="mt-0.5 shrink-0"
                                             />
-                                            <span>
+                                            <span className="min-w-0 flex-1">
                                                 Tôi đã kiểm tra và xác nhận bỏ qua các cảnh báo
                                                 trùng lịch để tiếp tục tạo lớp &amp; lịch học.
                                             </span>
@@ -402,16 +403,16 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                     <tr>
                                                         <th className="py-2 px-3">Lớp &amp; Môn học</th>
                                                         <th className="py-2 px-3">Giảng viên</th>
-                                                        <th className="py-2 px-3 text-center">Sinh viên</th>
-                                                        <th className="py-2 px-3 text-center">Ca/tuần</th>
-                                                        <th className="py-2 px-3 text-center">Số buổi</th>
-                                                        <th className="py-2 px-3">Học kỳ</th>
+                                                        <th className="py-2 px-3 text-center whitespace-nowrap">Sinh viên</th>
+                                                        <th className="py-2 px-3 text-center whitespace-nowrap">Ca/tuần</th>
+                                                        <th className="py-2 px-3 text-center whitespace-nowrap">Số buổi</th>
+                                                        <th className="py-2 px-3 whitespace-nowrap">Học kỳ</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-border bg-white">
                                                     {preview.classGroups.map((group, idx) => (
                                                         <tr key={idx}>
-                                                            <td className="py-2 px-3">
+                                                            <td className="py-2 px-3 min-w-0">
                                                                 <p className="font-semibold text-slate-900">
                                                                     {group.className}
                                                                 </p>
@@ -419,7 +420,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                                     {group.subjectName}
                                                                 </p>
                                                             </td>
-                                                            <td className="py-2 px-3">
+                                                            <td className="py-2 px-3 min-w-0">
                                                                 <p className="font-medium text-slate-800">
                                                                     {group.teacherName}
                                                                 </p>
@@ -427,15 +428,15 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                                     {group.teacherEmail}
                                                                 </p>
                                                             </td>
-                                                            <td className="py-2 px-3 text-center font-semibold">
+                                                            <td className="py-2 px-3 text-center font-semibold whitespace-nowrap">
                                                                 {group.studentCount}
                                                             </td>
-                                                            <td className="py-2 px-3 text-center">
-                                                                <Badge variant="secondary">
+                                                            <td className="py-2 px-3 text-center whitespace-nowrap">
+                                                                <Badge variant="secondary" className="whitespace-nowrap">
                                                                     {group.weeklySlotCount} ca/tuần
                                                                 </Badge>
                                                             </td>
-                                                            <td className="py-2 px-3 text-center font-semibold text-primary">
+                                                            <td className="py-2 px-3 text-center font-semibold text-primary whitespace-nowrap">
                                                                 {group.totalEventCount}
                                                             </td>
                                                             <td className="py-2 px-3 text-muted-foreground whitespace-nowrap">
@@ -460,12 +461,12 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                         <table className="w-full text-xs text-left">
                                             <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-border sticky top-0">
                                                 <tr>
-                                                    <th className="py-2 px-2.5">Dòng</th>
+                                                    <th className="py-2 px-2.5 whitespace-nowrap">Dòng</th>
                                                     <th className="py-2 px-2.5">Lớp môn học</th>
-                                                    <th className="py-2 px-2.5">Thứ &amp; Giờ</th>
-                                                    <th className="py-2 px-2.5">Phòng</th>
-                                                    <th className="py-2 px-2.5">Khoảng ngày</th>
-                                                    <th className="py-2 px-2.5">Trạng thái</th>
+                                                    <th className="py-2 px-2.5 whitespace-nowrap">Thứ &amp; Giờ</th>
+                                                    <th className="py-2 px-2.5 whitespace-nowrap">Phòng</th>
+                                                    <th className="py-2 px-2.5 whitespace-nowrap">Khoảng ngày</th>
+                                                    <th className="py-2 px-2.5 whitespace-nowrap">Trạng thái</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-border bg-white">
@@ -476,10 +477,10 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                             slot.valid ? "" : "bg-rose-50/60"
                                                         }
                                                     >
-                                                        <td className="py-2 px-2.5 font-mono text-muted-foreground">
+                                                        <td className="py-2 px-2.5 font-mono text-muted-foreground whitespace-nowrap">
                                                             {slot.rowNumber}
                                                         </td>
-                                                        <td className="py-2 px-2.5">
+                                                        <td className="py-2 px-2.5 min-w-0">
                                                             <p className="font-medium text-slate-900">
                                                                 {slot.className || "—"}
                                                             </p>
@@ -500,7 +501,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                                   }`
                                                                 : "Chưa cập nhật"}
                                                         </td>
-                                                        <td className="py-2 px-2.5">
+                                                        <td className="py-2 px-2.5 whitespace-nowrap">
                                                             {slot.room || "—"}
                                                         </td>
                                                         <td className="py-2 px-2.5 whitespace-nowrap text-muted-foreground">
@@ -515,6 +516,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                                     icon={
                                                                         <CheckCircle2 className="h-3 w-3" />
                                                                     }
+                                                                    className="whitespace-nowrap"
                                                                 >
                                                                     {slot.generatedEventCount} buổi
                                                                 </Badge>

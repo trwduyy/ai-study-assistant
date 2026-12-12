@@ -88,12 +88,12 @@ export const Sidebar: React.FC = () => {
     return (
         <aside className="w-64 bg-slate-900 text-white flex flex-col shrink-0 h-screen sticky top-0">
                 <div className="h-16 flex items-center gap-3 px-6 border-b border-slate-800">
-                    <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-white shadow-lg shadow-primary/30">
-                        <GraduationCap className="w-6 h-6" />
+                    <div className="w-10 h-10 shrink-0 rounded-xl bg-primary flex items-center justify-center text-white shadow-lg shadow-primary/30">
+                        <GraduationCap className="w-6 h-6 shrink-0" />
                     </div>
-                    <div>
-                        <h1 className="font-bold text-base tracking-wide text-white">AI Study Assistant</h1>
-                        <p className="text-xs text-slate-400">Trợ lý học tập thông minh</p>
+                    <div className="min-w-0">
+                        <h1 className="font-bold text-base tracking-wide text-white truncate">AI Study Assistant</h1>
+                        <p className="text-xs text-slate-400 truncate">Trợ lý học tập thông minh</p>
                     </div>
                 </div>
 
@@ -119,8 +119,8 @@ export const Sidebar: React.FC = () => {
                                         : "text-slate-300 hover:bg-slate-800 hover:text-white"
                                 }`}
                             >
-                                <Icon className={`w-5 h-5 ${active ? "text-white" : "text-slate-400"}`} />
-                                <span>{item.label}</span>
+                                <Icon className={`w-5 h-5 shrink-0 ${active ? "text-white" : "text-slate-400"}`} />
+                                <span className="truncate">{item.label}</span>
                             </Link>
                         );
                     })}

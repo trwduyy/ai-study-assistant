@@ -79,22 +79,22 @@ export const QuizResultPage: React.FC = () => {
     return (
         <div className="max-w-4xl mx-auto space-y-6 pb-20">
             {/* Top Toolbar */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
                 <button
                     onClick={() => navigate("/history")}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition whitespace-nowrap shrink-0"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     <span>Lịch sử luyện tập</span>
                 </button>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                     <Button
                         variant="outline"
                         size="sm"
                         onClick={() => navigate(`/quizzes/${attempt.quizId}/take`)}
                         className="gap-1.5 text-xs"
                     >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                         <span>Làm lại bài này</span>
                     </Button>
                 </div>
@@ -104,7 +104,7 @@ export const QuizResultPage: React.FC = () => {
             <Card className="border-slate-200 shadow-sm overflow-hidden">
                 <CardContent className="p-6 md:p-8">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                        <div className="flex items-center gap-5">
+                        <div className="flex items-center gap-5 min-w-0 flex-1">
                             <div
                                 className={`w-20 h-20 rounded-2xl flex flex-col items-center justify-center font-bold border-2 shrink-0 ${
                                     isPassed
@@ -118,13 +118,13 @@ export const QuizResultPage: React.FC = () => {
                                 </span>
                             </div>
 
-                            <div className="space-y-1">
-                                <h1 className="text-xl font-bold text-slate-900">{attempt.quizTitle}</h1>
+                            <div className="space-y-1 min-w-0 flex-1">
+                                <h1 className="text-xl font-bold text-slate-900 break-words">{attempt.quizTitle}</h1>
                                 <p className="text-xs text-slate-500">
                                     Nộp bài lúc {formatDateTime(attempt.submittedAt)}
                                 </p>
                                 <div className="flex items-center gap-2 pt-1">
-                                    <Badge variant={isPassed ? "success" : "danger"} className="text-xs">
+                                    <Badge variant={isPassed ? "success" : "danger"} className="text-xs whitespace-nowrap">
                                         {isPassed ? "Đạt yêu cầu" : "Cần ôn tập thêm"}
                                     </Badge>
                                 </div>
@@ -132,16 +132,22 @@ export const QuizResultPage: React.FC = () => {
                         </div>
 
                         {/* Metrics Pills */}
-                        <div className="grid grid-cols-2 gap-3 sm:gap-4 border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6">
-                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
-                                <p className="text-[10px] font-semibold uppercase text-slate-400">Số câu đúng</p>
-                                <p className="text-base font-bold text-slate-900 mt-0.5">
+                        <div className="grid grid-cols-2 gap-3 sm:gap-4 border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6 shrink-0">
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-slate-500">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                    <span className="whitespace-nowrap">Số câu đúng</span>
+                                </div>
+                                <p className="text-base font-bold text-slate-900 mt-1">
                                     {attempt.correctCount} / {attempt.totalQuestions}
                                 </p>
                             </div>
-                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
-                                <p className="text-[10px] font-semibold uppercase text-slate-400">Thời gian làm</p>
-                                <p className="text-base font-bold text-slate-900 mt-0.5">
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-slate-500">
+                                    <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+                                    <span className="whitespace-nowrap">Thời gian làm</span>
+                                </div>
+                                <p className="text-base font-bold text-slate-900 mt-1">
                                     {formatDuration(attempt.durationSeconds)}
                                 </p>
                             </div>
@@ -153,7 +159,7 @@ export const QuizResultPage: React.FC = () => {
             {/* Questions Breakdown */}
             <div className="space-y-6">
                 <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Award className="w-5 h-5 text-primary" />
+                    <Award className="w-5 h-5 text-primary shrink-0" />
                     <span>Chi tiết đáp án & Lời giải thích</span>
                 </h2>
 
@@ -169,7 +175,7 @@ export const QuizResultPage: React.FC = () => {
                         >
                             <CardContent className="p-6 space-y-4">
                                 <div className="flex items-start justify-between gap-3">
-                                    <div className="flex items-start gap-3">
+                                    <div className="flex items-start gap-3 min-w-0 flex-1">
                                         <span
                                             className={`w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
                                                 isCorrect
@@ -179,22 +185,22 @@ export const QuizResultPage: React.FC = () => {
                                         >
                                             {qIdx + 1}
                                         </span>
-                                        <p className="text-sm font-semibold text-slate-900 leading-relaxed pt-0.5">
+                                        <p className="text-sm font-semibold text-slate-900 leading-relaxed pt-0.5 min-w-0 flex-1">
                                             {question.content}
                                         </p>
                                     </div>
                                     <Badge
                                         variant={isCorrect ? "success" : "danger"}
-                                        className="gap-1 shrink-0 text-xs"
+                                        className="gap-1 shrink-0 text-xs whitespace-nowrap"
                                     >
                                         {isCorrect ? (
                                             <>
-                                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                                 <span>Đúng</span>
                                             </>
                                         ) : (
                                             <>
-                                                <XCircle className="w-3.5 h-3.5" />
+                                                <XCircle className="w-3.5 h-3.5 shrink-0" />
                                                 <span>Sai</span>
                                             </>
                                         )}
@@ -219,14 +225,14 @@ export const QuizResultPage: React.FC = () => {
                                                 key={opt.id}
                                                 className={`p-3 rounded-xl border text-sm flex items-center justify-between gap-3 ${style}`}
                                             >
-                                                <div className="flex items-center gap-3">
+                                                <div className="flex items-center gap-3 min-w-0 flex-1">
                                                     <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border bg-white/80">
                                                         {opt.label}
                                                     </span>
-                                                    <span>{opt.content}</span>
+                                                    <span className="min-w-0 flex-1">{opt.content}</span>
                                                 </div>
 
-                                                <div className="text-xs shrink-0 font-medium">
+                                                <div className="text-xs shrink-0 font-medium whitespace-nowrap">
                                                     {isSelected && isRightOption && (
                                                         <span className="text-emerald-700">✓ Lựa chọn chính xác</span>
                                                     )}
@@ -245,8 +251,8 @@ export const QuizResultPage: React.FC = () => {
                                 {/* Explanation Box */}
                                 {question.explanation && (
                                     <div className="ml-10 p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/60 text-xs text-blue-900 space-y-1">
-                                        <div className="font-semibold flex items-center gap-1 text-primary">
-                                            <Sparkles className="w-3.5 h-3.5" />
+                                        <div className="font-semibold flex items-center gap-1.5 text-primary">
+                                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                             <span>Giải thích chi tiết:</span>
                                         </div>
                                         <p className="leading-relaxed text-slate-700">

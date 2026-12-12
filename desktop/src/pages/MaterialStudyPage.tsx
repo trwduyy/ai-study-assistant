@@ -392,16 +392,16 @@ export const MaterialStudyPage: React.FC = () => {
         <div className="space-y-6">
             {/* Top Toolbar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
                     <button
                         onClick={() => navigate(`/courses/${material.courseId}`)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition whitespace-nowrap shrink-0"
                     >
-                        <ArrowLeft className="w-4 h-4" />
+                        <ArrowLeft className="w-4 h-4 shrink-0" />
                         <span>Môn học</span>
                     </button>
-                    <span className="text-slate-300">/</span>
-                    <h1 className="text-lg font-bold text-slate-900 truncate max-w-md">
+                    <span className="text-slate-300 shrink-0">/</span>
+                    <h1 className="text-lg font-bold text-slate-900 truncate min-w-0 max-w-md">
                         {material.fileName}
                     </h1>
                     <Badge
@@ -412,7 +412,7 @@ export const MaterialStudyPage: React.FC = () => {
                                 ? "warning"
                                 : "danger"
                         }
-                        className="text-xs"
+                        className="text-xs whitespace-nowrap shrink-0"
                     >
                         {material.status === "EXTRACTED"
                             ? "Đã sẵn sàng học"
@@ -421,14 +421,14 @@ export const MaterialStudyPage: React.FC = () => {
                             : "Không đọc được tệp"}
                     </Badge>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                     <Button
                         variant="outline"
                         size="sm"
                         onClick={() => learningService.downloadMaterial(material.id, material.fileName)}
                         className="gap-1.5 text-xs"
                     >
-                        <Download className="w-3.5 h-3.5" />
+                        <Download className="w-3.5 h-3.5 shrink-0" />
                         <span>Tải tệp gốc</span>
                     </Button>
                 </div>
@@ -436,21 +436,21 @@ export const MaterialStudyPage: React.FC = () => {
 
             {/* Main Tabs */}
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as unknown as typeof activeTab)}>
-                <TabsList className="grid grid-cols-4 max-w-2xl bg-slate-100 p-1 rounded-xl">
-                    <TabsTrigger value="content" className="gap-2 text-xs font-medium">
-                        <FileText className="w-4 h-4" />
+                <TabsList className="inline-flex flex-wrap sm:flex-nowrap h-auto max-w-full bg-slate-100 p-1 rounded-xl">
+                    <TabsTrigger value="content" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <FileText className="w-4 h-4 shrink-0" />
                         <span>Nội dung tài liệu</span>
                     </TabsTrigger>
-                    <TabsTrigger value="summary" className="gap-2 text-xs font-medium">
-                        <Sparkles className="w-4 h-4 text-amber-500" />
+                    <TabsTrigger value="summary" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                         <span>AI Tóm tắt</span>
                     </TabsTrigger>
-                    <TabsTrigger value="chat" className="gap-2 text-xs font-medium">
-                        <MessageSquare className="w-4 h-4 text-primary" />
+                    <TabsTrigger value="chat" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <MessageSquare className="w-4 h-4 text-primary shrink-0" />
                         <span>Hỏi đáp theo tài liệu</span>
                     </TabsTrigger>
-                    <TabsTrigger value="explain" className="gap-2 text-xs font-medium">
-                        <HelpCircle className="w-4 h-4 text-emerald-600" />
+                    <TabsTrigger value="explain" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <HelpCircle className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span>Giải thích nhanh</span>
                     </TabsTrigger>
                 </TabsList>
@@ -472,7 +472,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     onClick={() => learningService.reextractMaterial(id)}
                                     className="gap-1.5"
                                 >
-                                    <RefreshCw className="w-3.5 h-3.5" />
+                                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                                     <span>Đọc lại tài liệu</span>
                                 </Button>
                             }
@@ -482,12 +482,12 @@ export const MaterialStudyPage: React.FC = () => {
                             {chunks.map((chunk) => (
                                 <Card key={chunk.chunkId} className="border-slate-200 shadow-sm">
                                     <CardContent className="p-5 space-y-3">
-                                        <div className="flex items-center justify-between text-xs text-slate-500 pb-2 border-b border-slate-100">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-semibold px-2 py-0.5 rounded bg-blue-50 text-primary">
+                                        <div className="flex items-center justify-between gap-2 text-xs text-slate-500 pb-2 border-b border-slate-100">
+                                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                <span className="font-semibold px-2 py-0.5 rounded bg-blue-50 text-primary whitespace-nowrap">
                                                     Đoạn #{chunk.chunkIndex + 1}
                                                 </span>
-                                                <span>
+                                                <span className="whitespace-nowrap">
                                                     Trang {chunk.pageFrom} - {chunk.pageTo}
                                                 </span>
                                             </div>
@@ -499,16 +499,16 @@ export const MaterialStudyPage: React.FC = () => {
                                                     setCopiedChunkId(chunk.chunkId);
                                                     setTimeout(() => setCopiedChunkId(null), 2000);
                                                 }}
-                                                className="h-7 px-2 text-xs text-slate-500 gap-1"
+                                                className="h-7 px-2 text-xs text-slate-500 gap-1 shrink-0"
                                             >
                                                 {copiedChunkId === chunk.chunkId ? (
                                                     <>
-                                                        <Check className="w-3 h-3 text-emerald-600" />
+                                                        <Check className="w-3 h-3 text-emerald-600 shrink-0" />
                                                         <span className="text-emerald-600">Đã chép</span>
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <Copy className="w-3 h-3" />
+                                                        <Copy className="w-3 h-3 shrink-0" />
                                                         <span>Sao chép</span>
                                                     </>
                                                 )}
@@ -540,8 +540,8 @@ export const MaterialStudyPage: React.FC = () => {
                 <TabsContent value="summary" className="pt-4 space-y-6">
                     {/* Action Bar */}
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <div className="flex items-center gap-3 flex-wrap">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 whitespace-nowrap">
                                 Mức độ tóm tắt:
                             </span>
                             <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
@@ -549,7 +549,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     <button
                                         key={len}
                                         onClick={() => setSummaryLength(len)}
-                                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
+                                        className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition ${
                                             summaryLength === len
                                                 ? "bg-white text-primary shadow-sm"
                                                 : "text-slate-600 hover:text-slate-900"
@@ -563,9 +563,9 @@ export const MaterialStudyPage: React.FC = () => {
                         <Button
                             onClick={handleGenerateSummary}
                             isLoading={isSummaryJobLoading}
-                            className="gap-2"
+                            className="gap-2 shrink-0"
                         >
-                            <Sparkles className="w-4 h-4 text-amber-300" />
+                            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
                             <span>Tạo tóm tắt bằng AI</span>
                         </Button>
                     </div>
@@ -573,9 +573,9 @@ export const MaterialStudyPage: React.FC = () => {
                     {/* In-Progress Alert */}
                     {isSummaryJobLoading && (
                         <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
-                                <Sparkles className="w-4 h-4 text-primary animate-spin" />
-                                <span className="text-xs font-medium text-slate-800">
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <Sparkles className="w-4 h-4 text-primary animate-spin shrink-0" />
+                                <span className="text-xs font-medium text-slate-800 min-w-0 flex-1">
                                     {summaryProgressText}
                                 </span>
                             </div>
@@ -583,7 +583,7 @@ export const MaterialStudyPage: React.FC = () => {
                                 variant="outline"
                                 size="sm"
                                 onClick={cancelSummaryJob}
-                                className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                                className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 shrink-0"
                             >
                                 Hủy
                             </Button>
@@ -597,20 +597,20 @@ export const MaterialStudyPage: React.FC = () => {
                             {activeSummary ? (
                                 <Card className="border-slate-200 shadow-sm">
                                     <CardContent className="p-6 md:p-8 space-y-4">
-                                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                                            <div className="flex items-center gap-2">
-                                                <Badge variant="default" className="text-xs">
+                                        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                <Badge variant="default" className="text-xs whitespace-nowrap">
                                                     {activeSummary.length === "SHORT"
                                                         ? "Tóm tắt ngắn"
                                                         : activeSummary.length === "MEDIUM"
                                                         ? "Tóm tắt vừa"
                                                         : "Tóm tắt chi tiết"}
                                                 </Badge>
-                                                <span className="text-xs text-slate-400">
+                                                <span className="text-xs text-slate-400 whitespace-nowrap">
                                                     {formatDateTime(activeSummary.createdAt)}
                                                 </span>
                                             </div>
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center gap-2 shrink-0">
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
@@ -623,12 +623,12 @@ export const MaterialStudyPage: React.FC = () => {
                                                 >
                                                     {copiedSummary ? (
                                                         <>
-                                                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                                             <span className="text-emerald-600">Đã chép</span>
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <Copy className="w-3.5 h-3.5" />
+                                                            <Copy className="w-3.5 h-3.5 shrink-0" />
                                                             <span>Sao chép</span>
                                                         </>
                                                     )}
@@ -659,7 +659,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     description="Chọn độ dài mong muốn và bấm 'Tạo tóm tắt bằng AI' để mô hình phân tích và tổng hợp ý chính của tài liệu."
                                     action={
                                         <Button onClick={handleGenerateSummary} className="gap-2">
-                                            <Sparkles className="w-4 h-4 text-amber-300" />
+                                            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
                                             <span>Tạo tóm tắt ngay</span>
                                         </Button>
                                     }
@@ -766,7 +766,7 @@ export const MaterialStudyPage: React.FC = () => {
                             {/* Knowledge Grounding Toggle */}
                             <Card>
                                 <CardContent className="p-3.5 space-y-2 text-xs">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex items-center justify-between gap-2">
                                         <span className="font-semibold text-slate-800">
                                             Mở rộng kiến thức ngoài
                                         </span>
@@ -774,7 +774,7 @@ export const MaterialStudyPage: React.FC = () => {
                                             type="checkbox"
                                             checked={allowExternalKnowledge}
                                             onChange={(e) => setAllowExternalKnowledge(e.target.checked)}
-                                            className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
+                                            className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4 shrink-0"
                                         />
                                     </div>
                                     <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -788,14 +788,14 @@ export const MaterialStudyPage: React.FC = () => {
                         <div className="lg:col-span-9">
                             <Card className="flex flex-col h-[600px] border-slate-200 shadow-sm overflow-hidden">
                                 {/* Chat Header */}
-                                <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-600">
-                                    <div className="flex items-center gap-2">
-                                        <Bot className="w-4 h-4 text-primary" />
-                                        <span className="font-semibold text-slate-800">
+                                <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3 text-xs text-slate-600">
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        <Bot className="w-4 h-4 text-primary shrink-0" />
+                                        <span className="font-semibold text-slate-800 truncate min-w-0">
                                             {chatSessions.find((s) => s.id === activeSessionId)?.title || "Phiên hỏi đáp AI"}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-slate-400">
+                                    <span className="text-[11px] text-slate-400 truncate max-w-[220px] shrink-0">
                                         Bám sát tài liệu: {material.fileName}
                                     </span>
                                 </div>
@@ -837,7 +837,7 @@ export const MaterialStudyPage: React.FC = () => {
                                                     {msg.role === "ASSISTANT" && !msg.grounded && (
                                                         <div className="mb-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-1.5">
                                                             <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                                            <span>
+                                                            <span className="min-w-0 flex-1">
                                                                 Tài liệu hiện tại chưa có thông tin rõ ràng về câu hỏi này.
                                                             </span>
                                                         </div>
@@ -853,8 +853,8 @@ export const MaterialStudyPage: React.FC = () => {
                                                     {/* AI Added Note */}
                                                     {msg.aiAddedNote && (
                                                         <div className="mt-3 p-2.5 rounded-lg bg-blue-50/80 border border-blue-200/60 text-xs text-blue-900">
-                                                            <div className="font-semibold flex items-center gap-1 mb-1">
-                                                                <Sparkles className="w-3 h-3 text-primary" />
+                                                            <div className="font-semibold flex items-center gap-1.5 mb-1">
+                                                                <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
                                                                 <span>Phần AI giải thích mở rộng:</span>
                                                             </div>
                                                             <p className="leading-relaxed">{msg.aiAddedNote}</p>
@@ -871,7 +871,7 @@ export const MaterialStudyPage: React.FC = () => {
                                                                 <Badge
                                                                     key={idx}
                                                                     variant="outline"
-                                                                    className="text-[10px] bg-white py-0.5 px-2"
+                                                                    className="text-[10px] bg-white py-0.5 px-2 whitespace-nowrap"
                                                                 >
                                                                     {src.fileName} (Trang {src.page})
                                                                 </Badge>
@@ -884,9 +884,9 @@ export const MaterialStudyPage: React.FC = () => {
                                                         <div className="mt-2.5 pt-2 border-t border-slate-200/40 flex justify-end">
                                                             <button
                                                                 onClick={() => setFeedbackMessageId(msg.id)}
-                                                                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-600 transition"
+                                                                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-600 transition whitespace-nowrap"
                                                             >
-                                                                <Flag className="w-3 h-3" />
+                                                                <Flag className="w-3 h-3 shrink-0" />
                                                                 <span>Báo câu trả lời sai</span>
                                                             </button>
                                                         </div>
@@ -904,7 +904,7 @@ export const MaterialStudyPage: React.FC = () => {
 
                                     {isSendingMessage && (
                                         <div className="flex items-center gap-2 text-xs text-slate-400 pl-11">
-                                            <Sparkles className="w-3.5 h-3.5 text-primary animate-spin" />
+                                            <Sparkles className="w-3.5 h-3.5 text-primary animate-spin shrink-0" />
                                             <span>AI đang tra cứu tài liệu và trả lời...</span>
                                         </div>
                                     )}
@@ -919,14 +919,14 @@ export const MaterialStudyPage: React.FC = () => {
                                         value={chatInput}
                                         onChange={(e) => setChatInput(e.target.value)}
                                         disabled={isSendingMessage || !activeSessionId}
-                                        className="flex-1"
+                                        className="min-w-0 flex-1"
                                     />
                                     <Button
                                         type="submit"
                                         disabled={!chatInput.trim() || isSendingMessage || !activeSessionId}
                                         className="gap-1.5 shrink-0"
                                     >
-                                        <Send className="w-4 h-4" />
+                                        <Send className="w-4 h-4 shrink-0" />
                                         <span>Gửi</span>
                                     </Button>
                                 </form>
@@ -943,8 +943,8 @@ export const MaterialStudyPage: React.FC = () => {
                         <CardContent className="p-6 space-y-4">
                             <div>
                                 <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                                    <HelpCircle className="w-5 h-5 text-emerald-600" />
-                                    <span>Giải thích nhanh khái niệm theo tài liệu</span>
+                                    <HelpCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                                    <span className="min-w-0 flex-1">Giải thích nhanh khái niệm theo tài liệu</span>
                                 </h3>
                                 <p className="text-xs text-slate-500 mt-0.5">
                                     Nhập thuật ngữ hoặc đoạn văn khó hiểu để AI giải thích ngắn gọn, dễ hiểu kèm trích dẫn
@@ -979,32 +979,32 @@ export const MaterialStudyPage: React.FC = () => {
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-2 text-xs">
+                                <div className="flex items-start gap-2 text-xs">
                                     <input
                                         type="checkbox"
                                         id="explainAllowExternal"
                                         checked={explainAllowExternal}
                                         onChange={(e) => setExplainAllowExternal(e.target.checked)}
                                         disabled={isExplainJobLoading}
-                                        className="rounded border-slate-300 text-primary focus:ring-primary"
+                                        className="mt-0.5 rounded border-slate-300 text-primary focus:ring-primary shrink-0"
                                     />
-                                    <label htmlFor="explainAllowExternal" className="text-slate-700 cursor-pointer">
+                                    <label htmlFor="explainAllowExternal" className="text-slate-700 cursor-pointer min-w-0 flex-1">
                                         Cho phép AI bổ sung kiến thức mở rộng ngoài tài liệu nếu tài liệu chưa đầy đủ
                                     </label>
                                 </div>
 
                                 {isExplainJobLoading && (
-                                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between text-xs text-slate-800">
-                                        <div className="flex items-center gap-2">
-                                            <Sparkles className="w-4 h-4 text-primary animate-spin" />
-                                            <span>{explainProgressText}</span>
+                                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3 text-xs text-slate-800">
+                                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                                            <Sparkles className="w-4 h-4 text-primary animate-spin shrink-0" />
+                                            <span className="min-w-0 flex-1">{explainProgressText}</span>
                                         </div>
                                         <Button
                                             type="button"
                                             variant="outline"
                                             size="sm"
                                             onClick={cancelExplainJob}
-                                            className="h-7 text-xs text-rose-600 border-rose-200"
+                                            className="h-7 text-xs text-rose-600 border-rose-200 shrink-0"
                                         >
                                             Hủy
                                         </Button>
@@ -1016,7 +1016,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     isLoading={isExplainJobLoading}
                                     className="w-full gap-2"
                                 >
-                                    <Sparkles className="w-4 h-4 text-emerald-300" />
+                                    <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
                                     <span>Giải thích khái niệm</span>
                                 </Button>
                             </form>
@@ -1027,14 +1027,14 @@ export const MaterialStudyPage: React.FC = () => {
                     {explanationResult && (
                         <Card className="border-slate-200 shadow-sm max-w-2xl mx-auto animate-in fade-in">
                             <CardContent className="p-6 md:p-8 space-y-4">
-                                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                                    <div className="flex items-center gap-2">
-                                        <h4 className="font-bold text-slate-900 text-base">
+                                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                                    <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+                                        <h4 className="font-bold text-slate-900 text-base min-w-0">
                                             {explanationResult.concept}
                                         </h4>
                                         <Badge
                                             variant={explanationResult.grounded ? "success" : "warning"}
-                                            className="text-xs"
+                                            className="text-xs whitespace-nowrap shrink-0"
                                         >
                                             {explanationResult.grounded ? "Bám sát tài liệu" : "Kiến thức mở rộng"}
                                         </Badge>
@@ -1060,7 +1060,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-xs">
                                         <span className="font-semibold text-slate-500">Trích từ:</span>
                                         {explanationResult.sources.map((src, i) => (
-                                            <Badge key={i} variant="outline" className="text-[10px]">
+                                            <Badge key={i} variant="outline" className="text-[10px] whitespace-nowrap">
                                                 {src.fileName} (Trang {src.page})
                                             </Badge>
                                         ))}
@@ -1120,16 +1120,16 @@ export const MaterialStudyPage: React.FC = () => {
             {feedbackMessageId !== null && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-md bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
-                        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                <Flag className="w-4 h-4 text-rose-500" />
-                                <span>Báo câu trả lời AI sai hoặc không bám tài liệu</span>
+                        <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
+                                <Flag className="w-4 h-4 text-rose-500 shrink-0" />
+                                <span className="min-w-0 flex-1">Báo câu trả lời AI sai hoặc không bám tài liệu</span>
                             </h2>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setFeedbackMessageId(null)}
-                                className="h-7 w-7 p-0"
+                                className="h-7 w-7 p-0 shrink-0"
                             >
                                 <X className="w-4 h-4" />
                             </Button>

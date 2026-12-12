@@ -47,20 +47,20 @@ function getRoleBadge(role: UserRole): React.ReactNode {
     switch (role) {
         case "ADMIN":
             return (
-                <Badge variant="danger" icon={<ShieldAlert className="h-3 w-3" />}>
+                <Badge variant="danger" icon={<ShieldAlert className="h-3 w-3" />} className="whitespace-nowrap">
                     Quản trị viên
                 </Badge>
             );
         case "TEACHER":
             return (
-                <Badge variant="default" icon={<Shield className="h-3 w-3" />}>
+                <Badge variant="default" icon={<Shield className="h-3 w-3" />} className="whitespace-nowrap">
                     Giảng viên
                 </Badge>
             );
         case "STUDENT":
         default:
             return (
-                <Badge variant="secondary" icon={<Users className="h-3 w-3" />}>
+                <Badge variant="secondary" icon={<Users className="h-3 w-3" />} className="whitespace-nowrap">
                     Sinh viên
                 </Badge>
             );
@@ -71,20 +71,20 @@ function getStatusBadge(status: UserStatus): React.ReactNode {
     switch (status) {
         case "ACTIVE":
             return (
-                <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />}>
+                <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />} className="whitespace-nowrap">
                     Đang hoạt động
                 </Badge>
             );
         case "LOCKED":
             return (
-                <Badge variant="danger" icon={<Lock className="h-3 w-3" />}>
+                <Badge variant="danger" icon={<Lock className="h-3 w-3" />} className="whitespace-nowrap">
                     Đã khóa
                 </Badge>
             );
         case "DISABLED":
         default:
             return (
-                <Badge variant="outline" icon={<Lock className="h-3 w-3" />}>
+                <Badge variant="outline" icon={<Lock className="h-3 w-3" />} className="whitespace-nowrap">
                     Vô hiệu hóa
                 </Badge>
             );
@@ -425,24 +425,24 @@ export const AdminUsersPage: React.FC = () => {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
+                <div className="min-w-0">
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Users className="h-6 w-6 text-primary" />
-                        <span>Quản lý Người dùng</span>
+                        <Users className="h-6 w-6 text-primary shrink-0" />
+                        <span className="min-w-0">Quản lý Người dùng</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
                         Tra cứu, cấp mới tài khoản, nhập Excel và phân quyền người dùng ({totalElements} tài khoản).
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Button
                         type="button"
                         size="sm"
                         onClick={openCreateModal}
                         className="h-9 text-xs gap-1.5"
                     >
-                        <UserPlus className="h-3.5 w-3.5" />
+                        <UserPlus className="h-3.5 w-3.5 shrink-0" />
                         <span>Tạo tài khoản</span>
                     </Button>
                     <Button
@@ -452,7 +452,7 @@ export const AdminUsersPage: React.FC = () => {
                         onClick={() => setImportModalMode("STUDENTS")}
                         className="h-9 text-xs gap-1.5"
                     >
-                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>Nhập Excel Sinh viên</span>
                     </Button>
                     <Button
@@ -462,7 +462,7 @@ export const AdminUsersPage: React.FC = () => {
                         onClick={() => setImportModalMode("TEACHERS")}
                         className="h-9 text-xs gap-1.5"
                     >
-                        <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600" />
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600 shrink-0" />
                         <span>Nhập Excel Giảng viên</span>
                     </Button>
                 </div>
@@ -471,8 +471,8 @@ export const AdminUsersPage: React.FC = () => {
             {/* Filters */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 w-full lg:w-96">
-                    <div className="relative flex-1">
-                        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <div className="relative flex-1 min-w-0">
+                        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                         <Input
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
@@ -487,7 +487,7 @@ export const AdminUsersPage: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                     <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground font-medium">Vai trò:</span>
+                        <span className="text-muted-foreground font-medium whitespace-nowrap">Vai trò:</span>
                         <select
                             value={roleFilter}
                             onChange={(e) => {
@@ -504,7 +504,7 @@ export const AdminUsersPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground font-medium">Trạng thái:</span>
+                        <span className="text-muted-foreground font-medium whitespace-nowrap">Trạng thái:</span>
                         <select
                             value={statusFilter}
                             onChange={(e) => {
@@ -520,7 +520,7 @@ export const AdminUsersPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground font-medium">Lớp hành chính:</span>
+                        <span className="text-muted-foreground font-medium whitespace-nowrap">Lớp hành chính:</span>
                         <select
                             value={adminClassFilter}
                             onChange={(e) => {
@@ -563,12 +563,12 @@ export const AdminUsersPage: React.FC = () => {
                                 <thead className="bg-slate-50 text-slate-700 text-xs uppercase font-semibold border-b border-border">
                                     <tr>
                                         <th className="py-3.5 px-4">Người dùng</th>
-                                        <th className="py-3.5 px-4">Mã SV/GV</th>
-                                        <th className="py-3.5 px-4">Lớp hành chính</th>
-                                        <th className="py-3.5 px-4">Vai trò</th>
-                                        <th className="py-3.5 px-4">Trạng thái</th>
-                                        <th className="py-3.5 px-4">Ngày tạo</th>
-                                        <th className="py-3.5 px-4 text-right">Thao tác</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Mã SV/GV</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Lớp hành chính</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Vai trò</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Trạng thái</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Ngày tạo</th>
+                                        <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border">
@@ -585,13 +585,13 @@ export const AdminUsersPage: React.FC = () => {
                                         return (
                                             <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                                                 <td className="py-3.5 px-4">
-                                                    <div className="flex items-center gap-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
                                                         <Avatar className="h-9 w-9 shrink-0">
                                                             <AvatarFallback className="text-xs">
                                                                 {initials || "ND"}
                                                             </AvatarFallback>
                                                         </Avatar>
-                                                        <div className="min-w-0">
+                                                        <div className="min-w-0 flex-1">
                                                             <p className="font-semibold text-slate-900 truncate">
                                                                 {item.fullName}{" "}
                                                                 {isSelf && (
@@ -606,18 +606,18 @@ export const AdminUsersPage: React.FC = () => {
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="py-3.5 px-4">
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
                                                     {item.userCode ? (
-                                                        <span className="font-mono text-xs font-semibold bg-slate-100 px-2 py-0.5 rounded text-slate-800">
+                                                        <span className="font-mono text-xs font-semibold bg-slate-100 px-2 py-0.5 rounded text-slate-800 whitespace-nowrap">
                                                             {item.userCode}
                                                         </span>
                                                     ) : (
                                                         <span className="text-xs text-muted-foreground">—</span>
                                                     )}
                                                 </td>
-                                                <td className="py-3.5 px-4">
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
                                                     {item.administrativeClass ? (
-                                                        <Badge variant="outline">
+                                                        <Badge variant="outline" className="whitespace-nowrap">
                                                             {item.administrativeClass}
                                                         </Badge>
                                                     ) : (
@@ -626,10 +626,10 @@ export const AdminUsersPage: React.FC = () => {
                                                 </td>
                                                 <td className="py-3.5 px-4">{getRoleBadge(item.role)}</td>
                                                 <td className="py-3.5 px-4">{getStatusBadge(item.status)}</td>
-                                                <td className="py-3.5 px-4 text-xs text-muted-foreground">
+                                                <td className="py-3.5 px-4 text-xs text-muted-foreground whitespace-nowrap">
                                                     {formatDate(item.createdAt)}
                                                 </td>
-                                                <td className="py-3.5 px-4 text-right">
+                                                <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                                     <div className="flex items-center justify-end gap-2">
                                                         <Button
                                                             size="sm"
@@ -638,7 +638,7 @@ export const AdminUsersPage: React.FC = () => {
                                                             onClick={() => openManageModal(item)}
                                                             className="h-8 text-xs gap-1"
                                                         >
-                                                            <Pencil className="h-3.5 w-3.5" />
+                                                            <Pencil className="h-3.5 w-3.5 shrink-0" />
                                                             <span>Chỉnh sửa</span>
                                                         </Button>
 
@@ -655,12 +655,12 @@ export const AdminUsersPage: React.FC = () => {
                                                         >
                                                             {item.status === "ACTIVE" ? (
                                                                 <>
-                                                                    <Lock className="h-3.5 w-3.5" />
+                                                                    <Lock className="h-3.5 w-3.5 shrink-0" />
                                                                     <span>Khóa</span>
                                                                 </>
                                                             ) : (
                                                                 <>
-                                                                    <Unlock className="h-3.5 w-3.5" />
+                                                                    <Unlock className="h-3.5 w-3.5 shrink-0" />
                                                                     <span>Mở khóa</span>
                                                                 </>
                                                             )}
@@ -707,16 +707,16 @@ export const AdminUsersPage: React.FC = () => {
                         }
                     >
                         <TabsList className="grid w-full grid-cols-3">
-                            <TabsTrigger value="info" className="text-xs gap-1.5 flex items-center justify-center">
-                                <Pencil className="h-3.5 w-3.5" />
+                            <TabsTrigger value="info" className="text-xs gap-1.5 flex items-center justify-center whitespace-nowrap">
+                                <Pencil className="h-3.5 w-3.5 shrink-0" />
                                 <span>Thông tin</span>
                             </TabsTrigger>
-                            <TabsTrigger value="role" className="text-xs gap-1.5 flex items-center justify-center">
-                                <UserCog className="h-3.5 w-3.5" />
+                            <TabsTrigger value="role" className="text-xs gap-1.5 flex items-center justify-center whitespace-nowrap">
+                                <UserCog className="h-3.5 w-3.5 shrink-0" />
                                 <span>Vai trò</span>
                             </TabsTrigger>
-                            <TabsTrigger value="password" className="text-xs gap-1.5 flex items-center justify-center">
-                                <KeyRound className="h-3.5 w-3.5" />
+                            <TabsTrigger value="password" className="text-xs gap-1.5 flex items-center justify-center whitespace-nowrap">
+                                <KeyRound className="h-3.5 w-3.5 shrink-0" />
                                 <span>Mật khẩu</span>
                             </TabsTrigger>
                         </TabsList>

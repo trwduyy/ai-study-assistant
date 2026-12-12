@@ -138,7 +138,7 @@ export const FlashcardReviewPage: React.FC = () => {
                     </p>
                 </div>
                 <Button onClick={() => navigate("/flashcards")} className="gap-2">
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     <span>Quay lại danh sách bộ thẻ</span>
                 </Button>
             </div>
@@ -152,15 +152,15 @@ export const FlashcardReviewPage: React.FC = () => {
     return (
         <div className="max-w-2xl mx-auto space-y-6 pb-20">
             {/* Top Toolbar */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
                 <button
                     onClick={() => navigate("/flashcards")}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition whitespace-nowrap shrink-0"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     <span>Dừng buổi ôn tập</span>
                 </button>
-                <div className="text-xs text-slate-500 font-semibold">
+                <div className="text-xs text-slate-500 font-semibold truncate min-w-0">
                     {queue.deckTitle}
                 </div>
             </div>
@@ -187,11 +187,11 @@ export const FlashcardReviewPage: React.FC = () => {
                 className="w-full min-h-[320px] rounded-2xl border-2 border-slate-200 bg-white shadow-elevated p-8 flex flex-col justify-between cursor-pointer hover:border-primary/50 transition-all select-none"
             >
                 {/* Card Top Label */}
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                    <Badge variant={isFlipped ? "success" : "default"} className="text-[11px]">
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                    <Badge variant={isFlipped ? "success" : "default"} className="text-[11px] whitespace-nowrap shrink-0">
                         {isFlipped ? "Mặt sau: Câu trả lời" : "Mặt trước: Khái niệm / Câu hỏi"}
                     </Badge>
-                    <span className="text-[11px]">
+                    <span className="text-[11px] text-right">
                         Bấm thẻ hoặc nhấn Phím Cách để lật
                     </span>
                 </div>
@@ -270,7 +270,7 @@ export const FlashcardReviewPage: React.FC = () => {
             ) : (
                 <div className="text-center">
                     <Button onClick={handleFlip} className="gap-2 px-8">
-                        <RotateCcw className="w-4 h-4" />
+                        <RotateCcw className="w-4 h-4 shrink-0" />
                         <span>Lật thẻ xem đáp án</span>
                     </Button>
                 </div>

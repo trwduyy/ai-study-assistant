@@ -86,8 +86,8 @@ export const AssignmentsListPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <ClipboardList className="w-7 h-7 text-teal-700" />
-                        Danh sách Bài tập
+                        <ClipboardList className="w-7 h-7 text-teal-700 shrink-0" />
+                        <span>Danh sách Bài tập</span>
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
                         Tổng hợp bài tập cần hoàn thành và theo dõi tiến độ từ các lớp học phần
@@ -135,12 +135,12 @@ export const AssignmentsListPage: React.FC = () => {
                             >
                                 <CardContent className="p-5 space-y-3">
                                     <div className="flex items-start justify-between gap-2">
-                                        <Badge variant="outline" className="text-xs text-slate-600 bg-slate-50 truncate max-w-[200px]">
+                                        <Badge variant="outline" className="text-xs text-slate-600 bg-slate-50 truncate max-w-[200px] min-w-0">
                                             {assign.className}
                                         </Badge>
                                         <Badge
                                             variant={isOverdue ? "danger" : "secondary"}
-                                            className="text-[11px] shrink-0"
+                                            className="text-[11px] shrink-0 whitespace-nowrap"
                                         >
                                             {isOverdue ? "Đã quá hạn" : "Còn hạn"}
                                         </Badge>
@@ -160,12 +160,12 @@ export const AssignmentsListPage: React.FC = () => {
 
                                     <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 flex items-center gap-1.5">
                                         <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                        <span>
+                                        <span className="min-w-0 flex-1">
                                             Hạn nộp: <strong>{formatDateTime(dueDate)}</strong>
                                         </span>
                                     </div>
 
-                                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                                         {!isTeacher && assign.mySubmissionStatus && (
                                             <Badge
                                                 variant={
@@ -174,7 +174,7 @@ export const AssignmentsListPage: React.FC = () => {
                                                         ? "success"
                                                         : "secondary"
                                                 }
-                                                className="text-[11px]"
+                                                className="text-[11px] whitespace-nowrap shrink-0"
                                             >
                                                 {assign.mySubmissionStatus === "RETURNED" ||
                                                 assign.mySubmissionStatus === "GRADED"
@@ -188,10 +188,10 @@ export const AssignmentsListPage: React.FC = () => {
                                             size="sm"
                                             variant="ghost"
                                             onClick={() => navigate(`/assignments/${assign.id}`)}
-                                            className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:bg-teal-50 ml-auto h-8 gap-1"
+                                            className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:bg-teal-50 ml-auto h-8 gap-1 shrink-0"
                                         >
                                             <span>{isTeacher ? "Xem bài nộp" : "Chi tiết bài nộp"}</span>
-                                            <ArrowRight className="w-3.5 h-3.5" />
+                                            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                                         </Button>
                                     </div>
                                 </CardContent>

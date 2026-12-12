@@ -170,14 +170,14 @@ function getEventTypeMeta(type: EventType): {
 function getSourceBadge(source: EventSource): React.ReactNode {
     if (source === "GOOGLE") {
         return (
-            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="text-[10px]">
+            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="text-[10px] whitespace-nowrap">
                 Google
             </Badge>
         );
     }
     if (source === "ICS" || source === "CSV") {
         return (
-            <Badge variant="outline" icon={<FileSpreadsheet className="h-3 w-3 text-slate-600" />} className="text-[10px]">
+            <Badge variant="outline" icon={<FileSpreadsheet className="h-3 w-3 text-slate-600" />} className="text-[10px] whitespace-nowrap">
                 Lịch đã nhập
             </Badge>
         );
@@ -188,14 +188,14 @@ function getSourceBadge(source: EventSource): React.ReactNode {
 function getStatusBadge(status: EventStatus): React.ReactNode {
     switch (status) {
         case "ONGOING":
-            return <Badge variant="success">Đang diễn ra</Badge>;
+            return <Badge variant="success" className="whitespace-nowrap">Đang diễn ra</Badge>;
         case "ENDED":
-            return <Badge variant="outline">Đã kết thúc</Badge>;
+            return <Badge variant="outline" className="whitespace-nowrap">Đã kết thúc</Badge>;
         case "CANCELLED":
-            return <Badge variant="danger">Đã hủy</Badge>;
+            return <Badge variant="danger" className="whitespace-nowrap">Đã hủy</Badge>;
         case "UPCOMING":
         default:
-            return <Badge variant="info">Sắp diễn ra</Badge>;
+            return <Badge variant="info" className="whitespace-nowrap">Sắp diễn ra</Badge>;
     }
 }
 
@@ -756,7 +756,7 @@ export const CalendarPage: React.FC = () => {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <CalendarIcon className="h-6 w-6 text-primary" />
+                        <CalendarIcon className="h-6 w-6 text-primary shrink-0" />
                         <span>Lịch học tổng hợp & Sự kiện</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
@@ -771,7 +771,7 @@ export const CalendarPage: React.FC = () => {
                         onClick={() => setIsGoogleModalOpen(true)}
                         className="gap-1.5 text-xs"
                     >
-                        <Globe className="h-3.5 w-3.5 text-emerald-600" />
+                        <Globe className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>
                             {googleStatus.connected ? "Google Calendar (Đã kết nối)" : "Google Calendar"}
                         </span>
@@ -783,7 +783,7 @@ export const CalendarPage: React.FC = () => {
                         onClick={() => setIsImportModalOpen(true)}
                         className="gap-1.5 text-xs"
                     >
-                        <UploadCloud className="h-3.5 w-3.5 text-primary" />
+                        <UploadCloud className="h-3.5 w-3.5 text-primary shrink-0" />
                         <span>Nhập lịch từ tệp</span>
                     </Button>
 
@@ -794,7 +794,7 @@ export const CalendarPage: React.FC = () => {
                             onClick={openCreateClassEventModal}
                             className="gap-1.5 text-xs"
                         >
-                            <Video className="h-3.5 w-3.5" />
+                            <Video className="h-3.5 w-3.5 shrink-0" />
                             <span>Tạo sự kiện lớp</span>
                         </Button>
                     )}
@@ -804,7 +804,7 @@ export const CalendarPage: React.FC = () => {
                         onClick={openCreatePersonalModal}
                         className="gap-1.5 text-xs"
                     >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-3.5 w-3.5 shrink-0" />
                         <span>Thêm sự kiện cá nhân</span>
                     </Button>
                 </div>
@@ -812,9 +812,9 @@ export const CalendarPage: React.FC = () => {
 
             {/* Google Calendar Read-Only Status Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-2.5 text-xs">
-                <div className="flex items-center gap-2.5 text-emerald-950">
-                    <Globe className="h-4 w-4 text-emerald-700 shrink-0" />
-                    <span>
+                <div className="flex items-start sm:items-center gap-2.5 text-emerald-950 min-w-0 flex-1">
+                    <Globe className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" />
+                    <span className="min-w-0 flex-1">
                         <strong>Google Calendar (chỉ đọc):</strong> Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn.
                     </span>
                 </div>
@@ -822,7 +822,7 @@ export const CalendarPage: React.FC = () => {
                     {googleStatus.connected ? (
                         <>
                             {googleStatus.lastSyncedAt && (
-                                <span className="text-[11px] text-emerald-800">
+                                <span className="text-[11px] text-emerald-800 whitespace-nowrap">
                                     Đồng bộ lần cuối:{" "}
                                     {formatShortDateTime(googleStatus.lastSyncedAt)}
                                 </span>
@@ -834,7 +834,7 @@ export const CalendarPage: React.FC = () => {
                                 disabled={isSyncingGoogle}
                                 className="h-7 text-xs gap-1 border-emerald-300 bg-white hover:bg-emerald-50"
                             >
-                                <RefreshCw className={`h-3 w-3 ${isSyncingGoogle ? "animate-spin" : ""}`} />
+                                <RefreshCw className={`h-3 w-3 shrink-0 ${isSyncingGoogle ? "animate-spin" : ""}`} />
                                 <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
                             </Button>
                         </>
@@ -859,11 +859,11 @@ export const CalendarPage: React.FC = () => {
                             variant="outline"
                             size="sm"
                             onClick={handleToday}
-                            className="h-8 text-xs font-semibold"
+                            className="h-8 text-xs font-semibold shrink-0"
                         >
                             Hôm nay
                         </Button>
-                        <div className="flex items-center rounded-lg border border-border bg-surface">
+                        <div className="flex items-center rounded-lg border border-border bg-surface shrink-0">
                             <button
                                 type="button"
                                 onClick={handleNavigatePrev}
@@ -889,19 +889,19 @@ export const CalendarPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-3">
                         {/* Legend with text + icon */}
                         <div className="hidden xl:flex items-center gap-2 text-[11px]">
-                            <Badge variant="default" icon={<BookOpen className="h-3 w-3" />}>
+                            <Badge variant="default" icon={<BookOpen className="h-3 w-3" />} className="whitespace-nowrap">
                                 Lịch lớp
                             </Badge>
-                            <Badge variant="warning" icon={<FileCheck className="h-3 w-3" />}>
+                            <Badge variant="warning" icon={<FileCheck className="h-3 w-3" />} className="whitespace-nowrap">
                                 Kiểm tra
                             </Badge>
-                            <Badge variant="secondary" icon={<Video className="h-3 w-3" />}>
+                            <Badge variant="secondary" icon={<Video className="h-3 w-3" />} className="whitespace-nowrap">
                                 Cuộc họp
                             </Badge>
-                            <Badge variant="info" icon={<UserRound className="h-3 w-3" />}>
+                            <Badge variant="info" icon={<UserRound className="h-3 w-3" />} className="whitespace-nowrap">
                                 Cá nhân
                             </Badge>
-                            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />}>
+                            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="whitespace-nowrap">
                                 Google
                             </Badge>
                         </div>
@@ -919,7 +919,7 @@ export const CalendarPage: React.FC = () => {
                                     key={mode.key}
                                     type="button"
                                     onClick={() => setViewMode(mode.key)}
-                                    className={`px-3 py-1 rounded-md transition-colors ${
+                                    className={`px-3 py-1 rounded-md whitespace-nowrap transition-colors ${
                                         viewMode === mode.key
                                             ? "bg-surface text-slate-900 shadow-sm"
                                             : "text-slate-500 hover:text-slate-900"
@@ -966,15 +966,15 @@ export const CalendarPage: React.FC = () => {
                                         onClick={() => setSelectedEvent(ev)}
                                         className={`p-4 rounded-xl border border-border cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${typeMeta.cardClasses}`}
                                     >
-                                        <div className="space-y-1.5">
+                                        <div className="space-y-1.5 min-w-0 flex-1">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <Badge variant={typeMeta.badgeVariant} icon={typeMeta.icon}>
+                                                <Badge variant={typeMeta.badgeVariant} icon={typeMeta.icon} className="whitespace-nowrap">
                                                     {typeMeta.label}
                                                 </Badge>
                                                 {getSourceBadge(ev.source)}
                                                 {getStatusBadge(ev.status)}
                                                 {ev.className && (
-                                                    <Badge variant="outline" className="text-[11px]">
+                                                    <Badge variant="outline" className="text-[11px] whitespace-nowrap">
                                                         {ev.className}
                                                     </Badge>
                                                 )}
@@ -983,7 +983,7 @@ export const CalendarPage: React.FC = () => {
                                                 {ev.title}
                                             </h3>
                                             <p className="text-xs text-slate-600 flex items-center gap-1.5">
-                                                <Clock className="h-3.5 w-3.5" />
+                                                <Clock className="h-3.5 w-3.5 shrink-0" />
                                                 <span>{formatTimeRange(ev.startAt, ev.endAt)}</span>
                                             </p>
                                         </div>
@@ -998,7 +998,7 @@ export const CalendarPage: React.FC = () => {
                                                 }}
                                                 className="gap-1.5 text-xs shrink-0"
                                             >
-                                                <Video className="h-3.5 w-3.5" />
+                                                <Video className="h-3.5 w-3.5 shrink-0" />
                                                 <span>Mở Google Meet</span>
                                             </Button>
                                         )}
@@ -1056,9 +1056,9 @@ export const CalendarPage: React.FC = () => {
                                                     className={`w-full text-left p-2.5 rounded-lg border border-border/80 transition-all space-y-1 ${typeMeta.cardClasses}`}
                                                 >
                                                     <div className="flex items-center justify-between gap-1">
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700">
-                                                            {typeMeta.icon}
-                                                            {typeMeta.label}
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 whitespace-nowrap">
+                                                            <span className="inline-flex shrink-0">{typeMeta.icon}</span>
+                                                            <span>{typeMeta.label}</span>
                                                         </span>
                                                         {ev.source === "GOOGLE" && (
                                                             <Globe className="h-3 w-3 text-emerald-600 shrink-0" />
@@ -1069,7 +1069,7 @@ export const CalendarPage: React.FC = () => {
                                                     </p>
                                                     <p className="text-[10px] text-slate-600 flex items-center gap-1">
                                                         <Clock className="h-2.5 w-2.5 shrink-0" />
-                                                        <span>{formatTimeRange(ev.startAt, ev.endAt)}</span>
+                                                        <span className="truncate">{formatTimeRange(ev.startAt, ev.endAt)}</span>
                                                     </p>
                                                 </button>
                                             );
@@ -1140,7 +1140,7 @@ export const CalendarPage: React.FC = () => {
                                                     title={`${ev.title} (${formatTimeRange(ev.startAt, ev.endAt)})`}
                                                 >
                                                     <span className="shrink-0">{typeMeta.icon}</span>
-                                                    <span className="truncate font-medium text-slate-900">
+                                                    <span className="truncate min-w-0 flex-1 font-medium text-slate-900">
                                                         {ev.title}
                                                     </span>
                                                 </button>
@@ -1176,7 +1176,7 @@ export const CalendarPage: React.FC = () => {
                                     {(() => {
                                         const meta = getEventTypeMeta(selectedEvent.type);
                                         return (
-                                            <Badge variant={meta.badgeVariant} icon={meta.icon}>
+                                            <Badge variant={meta.badgeVariant} icon={meta.icon} className="whitespace-nowrap">
                                                 {meta.label}
                                             </Badge>
                                         );
@@ -1184,7 +1184,7 @@ export const CalendarPage: React.FC = () => {
                                     {getSourceBadge(selectedEvent.source)}
                                     {getStatusBadge(selectedEvent.status)}
                                     {(selectedEvent.readOnly || selectedEvent.source === "GOOGLE") && (
-                                        <Badge variant="outline" icon={<Lock className="h-3 w-3" />} className="text-[11px]">
+                                        <Badge variant="outline" icon={<Lock className="h-3 w-3" />} className="text-[11px] whitespace-nowrap">
                                             Chỉ xem
                                         </Badge>
                                     )}
@@ -1203,14 +1203,14 @@ export const CalendarPage: React.FC = () => {
                                 <div className="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1.5 text-xs text-slate-700">
                                     <p className="flex items-center gap-2">
                                         <Clock className="h-4 w-4 text-primary shrink-0" />
-                                        <span>
+                                        <span className="min-w-0 flex-1">
                                             <strong>Bắt đầu:</strong>{" "}
                                             {formatFullLocalDateTime(selectedEvent.startAt)}
                                         </span>
                                     </p>
                                     <p className="flex items-center gap-2">
                                         <Clock className="h-4 w-4 text-slate-400 shrink-0" />
-                                        <span>
+                                        <span className="min-w-0 flex-1">
                                             <strong>Kết thúc:</strong>{" "}
                                             {formatFullLocalDateTime(selectedEvent.endAt)}
                                         </span>
@@ -1233,7 +1233,7 @@ export const CalendarPage: React.FC = () => {
 
                                 {selectedEvent.meetingUrl && (
                                     <div className="p-3.5 rounded-xl border border-teal-200 bg-teal-50/60 flex items-center justify-between gap-3">
-                                        <div className="min-w-0">
+                                        <div className="min-w-0 flex-1">
                                             <p className="text-xs font-bold text-teal-900">
                                                 Phòng họp trực tuyến
                                             </p>
@@ -1249,16 +1249,16 @@ export const CalendarPage: React.FC = () => {
                                             }
                                             className="gap-1.5 text-xs shrink-0"
                                         >
-                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                             <span>Mở Google Meet</span>
                                         </Button>
                                     </div>
                                 )}
 
                                 {(selectedEvent.readOnly || selectedEvent.source === "GOOGLE") && (
-                                    <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
-                                        <Lock className="h-4 w-4 shrink-0 text-slate-500" />
-                                        <span>
+                                    <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+                                        <Lock className="h-4 w-4 shrink-0 text-slate-500 mt-0.5" />
+                                        <span className="min-w-0 flex-1">
                                             <strong>Chỉ xem:</strong>{" "}
                                             {selectedEvent.source === "GOOGLE"
                                                 ? "Sự kiện được đồng bộ từ Google Calendar nên chỉ hỗ trợ xem."
@@ -1280,7 +1280,7 @@ export const CalendarPage: React.FC = () => {
                                                 onClick={() => void handleDeleteOrCancelEvent(selectedEvent)}
                                                 className="text-rose-600 border-rose-200 hover:bg-rose-50 gap-1.5"
                                             >
-                                                <Trash2 className="h-3.5 w-3.5" />
+                                                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                                                 <span>
                                                     {selectedEvent.classId !== null
                                                         ? "Hủy sự kiện lớp"
@@ -1301,7 +1301,7 @@ export const CalendarPage: React.FC = () => {
                                                 }}
                                                 className="gap-1.5"
                                             >
-                                                <Pencil className="h-3.5 w-3.5" />
+                                                <Pencil className="h-3.5 w-3.5 shrink-0" />
                                                 <span>Chỉnh sửa</span>
                                             </Button>
                                         </>
@@ -1548,7 +1548,7 @@ export const CalendarPage: React.FC = () => {
                 <DialogContent className="max-w-2xl">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <FileSpreadsheet className="h-5 w-5 text-primary" />
+                            <FileSpreadsheet className="h-5 w-5 text-primary shrink-0" />
                             <span>Nhập lịch từ tệp .ics hoặc .csv</span>
                         </DialogTitle>
                         <DialogDescription>
@@ -1558,8 +1558,8 @@ export const CalendarPage: React.FC = () => {
 
                     {!importPreview ? (
                         <form onSubmit={(e) => void handlePreviewImport(e)} className="space-y-4">
-                            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-border">
-                                <span className="text-xs text-slate-600">
+                            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-50 border border-border">
+                                <span className="text-xs text-slate-600 min-w-0 flex-1">
                                     Chưa có mẫu CSV chuẩn? Tải tệp mẫu để điền đúng cột thời gian.
                                 </span>
                                 <Button
@@ -1569,7 +1569,7 @@ export const CalendarPage: React.FC = () => {
                                     onClick={() => void scheduleService.downloadTemplateCsv()}
                                     className="gap-1.5 text-xs h-8 shrink-0"
                                 >
-                                    <Download className="h-3.5 w-3.5" />
+                                    <Download className="h-3.5 w-3.5 shrink-0" />
                                     <span>Tải tệp CSV mẫu</span>
                                 </Button>
                             </div>
@@ -1622,15 +1622,15 @@ export const CalendarPage: React.FC = () => {
                     ) : (
                         <div className="space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-slate-50 border border-border text-xs">
-                                <div className="flex items-center gap-3">
-                                    <span>
+                                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                                    <span className="truncate">
                                         Tệp: <strong>{importPreview.fileName}</strong>
                                     </span>
-                                    <Badge variant="info">
+                                    <Badge variant="info" className="whitespace-nowrap">
                                         Đọc được {importPreview.totalParsed} sự kiện
                                     </Badge>
                                     {importPreview.conflictCount > 0 && (
-                                        <Badge variant="warning" icon={<AlertTriangle className="h-3 w-3" />}>
+                                        <Badge variant="warning" icon={<AlertTriangle className="h-3 w-3" />} className="whitespace-nowrap">
                                             {importPreview.conflictCount} mục trùng giờ
                                         </Badge>
                                     )}
@@ -1645,7 +1645,7 @@ export const CalendarPage: React.FC = () => {
                                                 : importPreview.items.map((i) => i.itemIndex)
                                         )
                                     }
-                                    className="text-primary font-semibold hover:underline"
+                                    className="text-primary font-semibold hover:underline whitespace-nowrap shrink-0"
                                 >
                                     {acceptedIndices.length === importPreview.items.length
                                         ? "Bỏ chọn tất cả"
@@ -1672,13 +1672,14 @@ export const CalendarPage: React.FC = () => {
                                             />
                                             <div className="min-w-0 flex-1 space-y-1">
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <p className="font-bold text-sm text-slate-900">
+                                                    <p className="font-bold text-sm text-slate-900 min-w-0 flex-1">
                                                         {item.title}
                                                     </p>
                                                     {item.hasConflict && (
                                                         <Badge
                                                             variant="warning"
                                                             icon={<AlertTriangle className="h-3 w-3" />}
+                                                            className="whitespace-nowrap shrink-0"
                                                         >
                                                             Trùng giờ
                                                         </Badge>
@@ -1725,7 +1726,7 @@ export const CalendarPage: React.FC = () => {
                                     disabled={isConfirmingImport || acceptedIndices.length === 0}
                                     className="gap-1.5"
                                 >
-                                    <CheckSquare className="h-4 w-4" />
+                                    <CheckSquare className="h-4 w-4 shrink-0" />
                                     <span>
                                         {isConfirmingImport
                                             ? "Đang nhập..."
@@ -1743,7 +1744,7 @@ export const CalendarPage: React.FC = () => {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <Globe className="h-5 w-5 text-emerald-600" />
+                            <Globe className="h-5 w-5 text-emerald-600 shrink-0" />
                             <span>Kết nối Google Calendar (Chỉ đọc)</span>
                         </DialogTitle>
                         <DialogDescription>
@@ -1797,7 +1798,7 @@ export const CalendarPage: React.FC = () => {
                                     onClick={() => void handleDisconnectGoogle()}
                                     className="text-rose-600 border-rose-200 hover:bg-rose-50 gap-1.5"
                                 >
-                                    <Unlink className="h-3.5 w-3.5" />
+                                    <Unlink className="h-3.5 w-3.5 shrink-0" />
                                     <span>{isDisconnectingGoogle ? "Đang ngắt..." : "Ngắt kết nối"}</span>
                                 </Button>
                                 <Button
@@ -1806,7 +1807,7 @@ export const CalendarPage: React.FC = () => {
                                     onClick={() => void handleSyncGoogle()}
                                     className="gap-1.5"
                                 >
-                                    <RefreshCw className={`h-3.5 w-3.5 ${isSyncingGoogle ? "animate-spin" : ""}`} />
+                                    <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${isSyncingGoogle ? "animate-spin" : ""}`} />
                                     <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
                                 </Button>
                             </>
@@ -1819,7 +1820,7 @@ export const CalendarPage: React.FC = () => {
                                     disabled={isAuthorizingGoogle || isSyncingGoogle}
                                     className="gap-1.5"
                                 >
-                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                     <span>
                                         {isAuthorizingGoogle
                                             ? "Đang mở..."
@@ -1835,7 +1836,7 @@ export const CalendarPage: React.FC = () => {
                                         disabled={isSyncingGoogle}
                                         className="gap-1.5"
                                     >
-                                        <RefreshCw className={`h-3.5 w-3.5 ${isSyncingGoogle ? "animate-spin" : ""}`} />
+                                        <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${isSyncingGoogle ? "animate-spin" : ""}`} />
                                         <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
                                     </Button>
                                 )}

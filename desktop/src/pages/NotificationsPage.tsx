@@ -139,20 +139,20 @@ function getNotificationIcon(item: NotificationItem): React.ReactNode {
     switch (target) {
         case "ASSIGNMENT":
         case "SUBMISSION":
-            return <ClipboardList className="h-4 w-4 text-teal-700" />;
+            return <ClipboardList className="h-4 w-4 shrink-0 text-teal-700" />;
         case "CLASSROOM":
         case "CLASS_JOIN_REQUEST":
-            return <GraduationCap className="h-4 w-4 text-primary" />;
+            return <GraduationCap className="h-4 w-4 shrink-0 text-primary" />;
         case "TEST":
         case "CLASS_TEST":
-            return <FileText className="h-4 w-4 text-amber-600" />;
+            return <FileText className="h-4 w-4 shrink-0 text-amber-600" />;
         case "CONVERSATION":
-            return <MessageSquare className="h-4 w-4 text-indigo-600" />;
+            return <MessageSquare className="h-4 w-4 shrink-0 text-indigo-600" />;
         case "EVENT":
         case "CLASS_EVENT":
-            return <Calendar className="h-4 w-4 text-emerald-600" />;
+            return <Calendar className="h-4 w-4 shrink-0 text-emerald-600" />;
         default:
-            return <BellRing className="h-4 w-4 text-primary" />;
+            return <BellRing className="h-4 w-4 shrink-0 text-primary" />;
     }
 }
 
@@ -366,9 +366,9 @@ export const NotificationsPage: React.FC = () => {
         <div className="space-y-6 max-w-5xl mx-auto">
             {/* Page Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
+                <div className="min-w-0">
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Bell className="h-6 w-6 text-primary" />
+                        <Bell className="h-6 w-6 shrink-0 text-primary" />
                         <span>Thông báo & Cài đặt</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
@@ -382,9 +382,9 @@ export const NotificationsPage: React.FC = () => {
                         size="sm"
                         disabled={isMarkingAll || unreadCount === 0}
                         onClick={() => void handleMarkAll()}
-                        className="gap-2 text-xs self-start sm:self-auto"
+                        className="gap-2 text-xs self-start sm:self-auto shrink-0 whitespace-nowrap"
                     >
-                        <CheckCheck className="h-4 w-4 text-primary" />
+                        <CheckCheck className="h-4 w-4 shrink-0 text-primary" />
                         <span>
                             {isMarkingAll
                                 ? "Đang xử lý..."
@@ -403,7 +403,7 @@ export const NotificationsPage: React.FC = () => {
             >
                 <TabsList>
                     <TabsTrigger value="list" className="gap-2">
-                        <BellRing className="h-4 w-4" />
+                        <BellRing className="h-4 w-4 shrink-0" />
                         <span>Danh sách thông báo</span>
                         {unreadCount > 0 && (
                             <Badge variant="danger" className="text-[10px] px-1.5 py-0">
@@ -412,7 +412,7 @@ export const NotificationsPage: React.FC = () => {
                         )}
                     </TabsTrigger>
                     <TabsTrigger value="settings" className="gap-2">
-                        <Settings className="h-4 w-4" />
+                        <Settings className="h-4 w-4 shrink-0" />
                         <span>Cài đặt thông báo</span>
                     </TabsTrigger>
                 </TabsList>
@@ -424,7 +424,7 @@ export const NotificationsPage: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => setFilterMode("ALL")}
-                                className={`px-3 py-1.5 rounded-md transition-colors ${
+                                className={`px-3 py-1.5 rounded-md whitespace-nowrap transition-colors ${
                                     filterMode === "ALL"
                                         ? "bg-primary text-white shadow-sm"
                                         : "text-slate-600 hover:text-slate-900"
@@ -435,7 +435,7 @@ export const NotificationsPage: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => setFilterMode("UNREAD")}
-                                className={`px-3 py-1.5 rounded-md transition-colors ${
+                                className={`px-3 py-1.5 rounded-md whitespace-nowrap transition-colors ${
                                     filterMode === "UNREAD"
                                         ? "bg-primary text-white shadow-sm"
                                         : "text-slate-600 hover:text-slate-900"
@@ -496,7 +496,7 @@ export const NotificationsPage: React.FC = () => {
 
                                                 <div className="min-w-0 flex-1 space-y-1">
                                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                                        <div className="flex items-center gap-2 min-w-0">
+                                                        <div className="flex items-center gap-2 min-w-0 flex-1">
                                                             {isUnread && (
                                                                 <span
                                                                     className="h-2 w-2 rounded-full bg-primary shrink-0"
@@ -514,9 +514,9 @@ export const NotificationsPage: React.FC = () => {
                                                             </h3>
                                                         </div>
 
-                                                        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
-                                                            <Clock className="h-3 w-3" />
-                                                            {formatDateTime(item.createdAt)}
+                                                        <span className="text-xs text-muted-foreground inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                                                            <Clock className="h-3 w-3 shrink-0" />
+                                                            <span>{formatDateTime(item.createdAt)}</span>
                                                         </span>
                                                     </div>
 
@@ -524,7 +524,7 @@ export const NotificationsPage: React.FC = () => {
                                                         {item.body}
                                                     </p>
 
-                                                    <div className="pt-1 flex items-center gap-2">
+                                                    <div className="pt-1 flex flex-wrap items-center gap-2">
                                                         <Badge
                                                             variant="outline"
                                                             className="text-[10px] font-normal"
@@ -532,9 +532,9 @@ export const NotificationsPage: React.FC = () => {
                                                             {getEventMeta(item.type).label}
                                                         </Badge>
                                                         {item.targetType && (
-                                                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                                                            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-primary">
                                                                 <span>Đi tới nội dung</span>
-                                                                <ExternalLink className="h-3 w-3" />
+                                                                <ExternalLink className="h-3 w-3 shrink-0" />
                                                             </span>
                                                         )}
                                                     </div>
@@ -574,7 +574,7 @@ export const NotificationsPage: React.FC = () => {
                     ) : (
                         <Card className="border-border shadow-sm overflow-hidden">
                             <CardHeader className="pb-3 border-b border-border flex flex-row items-center justify-between gap-4">
-                                <div>
+                                <div className="min-w-0">
                                     <CardTitle className="text-base font-bold text-slate-900">
                                         Tùy chọn kênh nhận thông báo theo sự kiện
                                     </CardTitle>
@@ -587,7 +587,7 @@ export const NotificationsPage: React.FC = () => {
                                     disabled={isSavingSettings || !hasUnsavedSettings}
                                     className="gap-2 text-xs shrink-0"
                                 >
-                                    <Save className="h-4 w-4" />
+                                    <Save className="h-4 w-4 shrink-0" />
                                     <span>
                                         {isSavingSettings ? "Đang lưu..." : "Lưu cài đặt"}
                                     </span>
@@ -606,15 +606,15 @@ export const NotificationsPage: React.FC = () => {
                                                 <tr>
                                                     <th className="py-3.5 px-5">Loại sự kiện</th>
                                                     <th className="py-3.5 px-4 text-center w-40">
-                                                        <span className="inline-flex items-center gap-1.5">
-                                                            <Smartphone className="h-3.5 w-3.5 text-primary" />
-                                                            Trong ứng dụng
+                                                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                                            <Smartphone className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                                            <span>Trong ứng dụng</span>
                                                         </span>
                                                     </th>
                                                     <th className="py-3.5 px-4 text-center w-36">
-                                                        <span className="inline-flex items-center gap-1.5">
-                                                            <Mail className="h-3.5 w-3.5 text-teal-700" />
-                                                            Email
+                                                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                                            <Mail className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                                                            <span>Email</span>
                                                         </span>
                                                     </th>
                                                 </tr>
@@ -628,7 +628,7 @@ export const NotificationsPage: React.FC = () => {
                                                             className="hover:bg-slate-50/70 transition-colors"
                                                         >
                                                             <td className="py-3.5 px-5">
-                                                                <div className="flex items-center gap-2">
+                                                                <div className="flex flex-wrap items-center gap-2">
                                                                     <span className="font-semibold text-slate-900">
                                                                         {meta.label}
                                                                     </span>

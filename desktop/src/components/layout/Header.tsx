@@ -4,7 +4,6 @@ import {
     Bell,
     CheckCheck,
     ChevronDown,
-    CircleAlert,
     Clock,
     ExternalLink,
     Flag,
@@ -92,12 +91,12 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
         status === "CONNECTED" ? "success" : status === "ERROR" ? "danger" : "warning";
 
     return (
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-surface px-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-foreground">{title}</h2>
-            <div className="flex items-center gap-2 sm:gap-3">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-surface px-6 shadow-sm">
+            <h2 className="min-w-0 truncate text-lg font-semibold text-foreground">{title}</h2>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                 <Badge
                     variant={connectionVariant}
-                    icon={<span className="h-2 w-2 rounded-full bg-current" />}
+                    icon={<span className="h-2 w-2 shrink-0 rounded-full bg-current" />}
                     className="hidden sm:inline-flex"
                 >
                     {statusText[status]}
@@ -117,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                             }
                             title="Thông báo"
                         >
-                            <Bell className="h-5 w-5" />
+                            <Bell className="h-5 w-5 shrink-0" />
                             {unreadCount > 0 && (
                                 <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
                                     {unreadCount > 99 ? "99+" : unreadCount}
@@ -132,8 +131,8 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                             sideOffset={8}
                             className="z-50 w-80 sm:w-96 rounded-xl border border-border bg-surface shadow-elevated overflow-hidden"
                         >
-                            <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-slate-50/70">
-                                <div className="flex items-center gap-2">
+                            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 bg-slate-50/70">
+                                <div className="flex min-w-0 items-center gap-2">
                                     <span className="text-sm font-bold text-foreground">
                                         Thông báo
                                     </span>
@@ -148,9 +147,9 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                                     type="button"
                                     onClick={() => void markAllAsRead()}
                                     disabled={isMarkingAll || unreadCount === 0}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-40 disabled:no-underline"
+                                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-primary hover:underline disabled:opacity-40 disabled:no-underline"
                                 >
-                                    <CheckCheck className="h-3.5 w-3.5" />
+                                    <CheckCheck className="h-3.5 w-3.5 shrink-0" />
                                     <span>Đánh dấu tất cả đã đọc</span>
                                 </button>
                             </div>
@@ -203,9 +202,9 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                                                             {item.title}
                                                         </p>
                                                         {relativeTime && (
-                                                            <span className="shrink-0 text-[10px] text-muted-foreground flex items-center gap-0.5">
-                                                                <Clock className="h-2.5 w-2.5" />
-                                                                {relativeTime}
+                                                            <span className="shrink-0 whitespace-nowrap text-[10px] text-muted-foreground inline-flex items-center gap-0.5">
+                                                                <Clock className="h-2.5 w-2.5 shrink-0" />
+                                                                <span>{relativeTime}</span>
                                                             </span>
                                                         )}
                                                     </div>
@@ -224,10 +223,10 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                                     <Link
                                         to="/notifications"
                                         onClick={() => setIsBellOpen(false)}
-                                        className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold text-primary outline-none hover:bg-primary/10 transition-colors"
+                                        className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg py-2 text-xs font-semibold text-primary outline-none hover:bg-primary/10 transition-colors"
                                     >
                                         <span>Xem tất cả thông báo</span>
-                                        <ExternalLink className="h-3.5 w-3.5" />
+                                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                     </Link>
                                 </DropdownMenu.Item>
                             </div>
@@ -242,14 +241,14 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                             className="flex items-center gap-2 rounded-md p-1 text-left hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary"
                             aria-label="Mở menu tài khoản"
                         >
-                            <Avatar>
+                            <Avatar className="shrink-0">
                                 <AvatarImage src={user?.avatarUrl ?? undefined} alt="Ảnh đại diện" />
                                 <AvatarFallback>{initials}</AvatarFallback>
                             </Avatar>
                             <span className="hidden max-w-36 truncate text-sm font-medium text-foreground md:inline">
                                 {user?.fullName || user?.email || "Người dùng"}
                             </span>
-                            <ChevronDown className="hidden h-4 w-4 text-muted-foreground md:block" />
+                            <ChevronDown className="hidden h-4 w-4 shrink-0 text-muted-foreground md:block" />
                         </button>
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Portal>
@@ -270,8 +269,8 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                                     to="/profile"
                                     className="mt-1 flex cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-foreground outline-none hover:bg-muted"
                                 >
-                                    <UserRound className="h-4 w-4" />
-                                    Hồ sơ cá nhân
+                                    <UserRound className="h-4 w-4 shrink-0" />
+                                    <span>Hồ sơ cá nhân</span>
                                 </Link>
                             </DropdownMenu.Item>
                             <DropdownMenu.Item asChild>
@@ -279,33 +278,31 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
                                     to="/notifications/settings"
                                     className="flex cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-foreground outline-none hover:bg-muted"
                                 >
-                                    <Bell className="h-4 w-4" />
-                                    Cài đặt thông báo
+                                    <Bell className="h-4 w-4 shrink-0" />
+                                    <span>Cài đặt thông báo</span>
                                 </Link>
                             </DropdownMenu.Item>
                             <DropdownMenu.Item
                                 onSelect={() => setIsReportOpen(true)}
                                 className="flex cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-foreground outline-none hover:bg-muted"
                             >
-                                <Flag className="h-4 w-4 text-amber-600" />
-                                Gửi báo cáo / Góp ý
+                                <Flag className="h-4 w-4 shrink-0 text-amber-600" />
+                                <span>Gửi báo cáo / Góp ý</span>
                             </DropdownMenu.Item>
                             <DropdownMenu.Separator className="my-1 h-px bg-border" />
                             <DropdownMenu.Item
                                 onSelect={() => void handleLogout()}
                                 className="flex cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm text-danger outline-none hover:bg-danger-bg"
                             >
-                                <LogOut className="h-4 w-4" />
-                                Đăng xuất
+                                <LogOut className="h-4 w-4 shrink-0" />
+                                <span>Đăng xuất</span>
                             </DropdownMenu.Item>
                         </DropdownMenu.Content>
                     </DropdownMenu.Portal>
                 </DropdownMenu.Root>
             </div>
             {status === "ERROR" && (
-                <span className="sr-only">
-                    <CircleAlert /> Kết nối trực tiếp gặp lỗi
-                </span>
+                <span className="sr-only">Kết nối trực tiếp gặp lỗi</span>
             )}
             <ReportFeedbackDialog open={isReportOpen} onOpenChange={setIsReportOpen} />
         </header>

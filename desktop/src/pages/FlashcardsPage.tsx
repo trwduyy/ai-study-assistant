@@ -245,9 +245,9 @@ export const FlashcardsPage: React.FC = () => {
         <div className="space-y-6 pb-12">
             {/* Header Toolbar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <Layers className="w-6 h-6 text-emerald-600" />
+                <div className="min-w-0 flex-1">
+                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
+                        <Layers className="w-6 h-6 text-emerald-600 shrink-0" />
                         <span>Bộ thẻ Flashcards</span>
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
@@ -255,20 +255,20 @@ export const FlashcardsPage: React.FC = () => {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap shrink-0">
                     <Button
                         variant="secondary"
                         onClick={() => setIsAiModalOpen(true)}
                         className="gap-2"
                     >
-                        <Sparkles className="w-4 h-4 text-emerald-300" />
+                        <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
                         <span>Tạo thẻ bằng AI</span>
                     </Button>
                     <Button
                         onClick={() => setIsManualModalOpen(true)}
                         className="gap-2"
                     >
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-4 h-4 shrink-0" />
                         <span>Tạo bộ thẻ mới</span>
                     </Button>
                 </div>
@@ -276,7 +276,7 @@ export const FlashcardsPage: React.FC = () => {
 
             {/* Course Filter Bar */}
             <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold uppercase text-slate-500">Môn học:</span>
+                <span className="text-xs font-semibold uppercase text-slate-500 whitespace-nowrap">Môn học:</span>
                 <select
                     value={selectedCourseId || ""}
                     onChange={(e) => setSelectedCourseId(e.target.value ? Number(e.target.value) : undefined)}
@@ -308,7 +308,7 @@ export const FlashcardsPage: React.FC = () => {
                     description="Tạo bộ thẻ từ tài liệu bài giảng hoặc tự thêm thẻ để bắt đầu ôn tập thông minh."
                     action={
                         <Button onClick={() => setIsAiModalOpen(true)} className="gap-2">
-                            <Sparkles className="w-4 h-4 text-emerald-300" />
+                            <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
                             <span>Tạo bộ thẻ bằng AI</span>
                         </Button>
                     }
@@ -329,7 +329,7 @@ export const FlashcardsPage: React.FC = () => {
                                             <Layers className="w-5 h-5" />
                                         </div>
 
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center gap-1 shrink-0">
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
@@ -360,13 +360,19 @@ export const FlashcardsPage: React.FC = () => {
                                         </p>
                                     </div>
 
-                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
-                                        <div className="space-y-0.5">
-                                            <span className="text-slate-400 font-medium">Tổng số thẻ:</span>
+                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 text-xs">
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-1.5 text-slate-500 font-medium">
+                                                <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                <span className="whitespace-nowrap">Tổng số thẻ</span>
+                                            </div>
                                             <p className="font-bold text-slate-900">{deck.totalCards} thẻ</p>
                                         </div>
-                                        <div className="space-y-0.5 text-right">
-                                            <span className="text-slate-400 font-medium">Cần ôn hôm nay:</span>
+                                        <div className="space-y-1 text-right">
+                                            <div className="flex items-center justify-end gap-1.5 text-slate-500 font-medium">
+                                                <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                                <span className="whitespace-nowrap">Cần ôn hôm nay</span>
+                                            </div>
                                             <p className={`font-bold ${hasDueCards ? "text-amber-600" : "text-emerald-600"}`}>
                                                 {deck.dueCardsCount} thẻ
                                             </p>
@@ -379,7 +385,7 @@ export const FlashcardsPage: React.FC = () => {
                                             disabled={!hasDueCards}
                                             className="w-full gap-2 text-xs h-9"
                                         >
-                                            <Play className="w-3.5 h-3.5 fill-current" />
+                                            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                                             <span>{hasDueCards ? "Ôn tập ngay" : "Đã ôn xong hôm nay"}</span>
                                         </Button>
                                     </div>
@@ -457,17 +463,17 @@ export const FlashcardsPage: React.FC = () => {
             {isAiModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-lg bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
-                        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                <Sparkles className="w-5 h-5 text-emerald-600" />
-                                <span>Sinh bộ thẻ Flashcards bằng AI</span>
+                        <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
+                                <Sparkles className="w-5 h-5 text-emerald-600 shrink-0" />
+                                <span className="truncate">Sinh bộ thẻ Flashcards bằng AI</span>
                             </h2>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => !isAiJobLoading && setIsAiModalOpen(false)}
                                 disabled={isAiJobLoading}
-                                className="h-7 w-7 p-0"
+                                className="h-7 w-7 p-0 shrink-0"
                             >
                                 <X className="w-4 h-4" />
                             </Button>
@@ -552,9 +558,9 @@ export const FlashcardsPage: React.FC = () => {
                                                                 );
                                                             }
                                                         }}
-                                                        className="rounded border-slate-300 text-primary focus:ring-primary"
+                                                        className="rounded border-slate-300 text-primary focus:ring-primary shrink-0"
                                                     />
-                                                    <span className="truncate">{mat.fileName}</span>
+                                                    <span className="truncate min-w-0 flex-1">{mat.fileName}</span>
                                                 </label>
                                             );
                                         })
@@ -563,17 +569,17 @@ export const FlashcardsPage: React.FC = () => {
                             </div>
 
                             {isAiJobLoading && (
-                                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between text-xs text-slate-800">
-                                    <div className="flex items-center gap-2">
-                                        <Sparkles className="w-4 h-4 text-emerald-600 animate-spin" />
-                                        <span>{aiJobProgressText}</span>
+                                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3 text-xs text-slate-800">
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        <Sparkles className="w-4 h-4 text-emerald-600 animate-spin shrink-0" />
+                                        <span className="min-w-0 flex-1">{aiJobProgressText}</span>
                                     </div>
                                     <Button
                                         type="button"
                                         variant="outline"
                                         size="sm"
                                         onClick={cancelAiJob}
-                                        className="h-7 text-xs text-rose-600 border-rose-200"
+                                        className="h-7 text-xs text-rose-600 border-rose-200 shrink-0"
                                     >
                                         Hủy
                                     </Button>
@@ -590,7 +596,7 @@ export const FlashcardsPage: React.FC = () => {
                                     Đóng
                                 </Button>
                                 <Button type="submit" isLoading={isAiJobLoading} className="gap-2">
-                                    <Sparkles className="w-4 h-4 text-emerald-300" />
+                                    <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
                                     <span>Sinh bộ thẻ ngay</span>
                                 </Button>
                             </div>
@@ -603,9 +609,9 @@ export const FlashcardsPage: React.FC = () => {
             {selectedDeckDetail && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-2xl bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
-                        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-                            <div>
-                                <h2 className="text-base font-bold text-slate-900">
+                        <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                                <h2 className="text-base font-bold text-slate-900 truncate">
                                     {selectedDeckDetail.title}
                                 </h2>
                                 <p className="text-xs text-slate-500">
@@ -616,7 +622,7 @@ export const FlashcardsPage: React.FC = () => {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setSelectedDeckDetail(null)}
-                                className="h-7 w-7 p-0"
+                                className="h-7 w-7 p-0 shrink-0"
                             >
                                 <X className="w-4 h-4" />
                             </Button>
@@ -656,7 +662,7 @@ export const FlashcardsPage: React.FC = () => {
                                 </div>
                                 <div className="flex justify-end">
                                     <Button type="submit" size="sm" isLoading={isAddingCard} className="gap-1.5 text-xs">
-                                        <Plus className="w-3.5 h-3.5" />
+                                        <Plus className="w-3.5 h-3.5 shrink-0" />
                                         <span>Thêm thẻ</span>
                                     </Button>
                                 </div>

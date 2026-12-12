@@ -23,7 +23,7 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
             )}
             role="status"
         >
-            <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
             <span>{displayText}</span>
         </div>
     );

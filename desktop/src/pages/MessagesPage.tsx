@@ -715,7 +715,7 @@ export const MessagesPage: React.FC = () => {
             >
                 <div className="p-4 border-b border-border space-y-3 bg-surface">
                     <div className="flex items-center justify-between gap-2">
-                        <div>
+                        <div className="min-w-0 flex-1">
                             <h1 className="text-base font-bold text-foreground">Hội thoại</h1>
                             <p className="text-xs text-muted-foreground">
                                 Nhóm lớp học và tin nhắn riêng
@@ -724,9 +724,9 @@ export const MessagesPage: React.FC = () => {
                         <Button
                             size="sm"
                             onClick={() => void handleOpenNewChatDialog()}
-                            className="h-8 gap-1.5 text-xs"
+                            className="h-8 gap-1.5 text-xs shrink-0"
                         >
-                            <Plus className="h-3.5 w-3.5" />
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
                             <span>Tin nhắn mới</span>
                         </Button>
                     </div>
@@ -753,7 +753,7 @@ export const MessagesPage: React.FC = () => {
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setTypeFilter(tab.key)}
-                                className={`rounded-md py-1 transition-colors ${
+                                className={`rounded-md py-1 whitespace-nowrap transition-colors ${
                                     typeFilter === tab.key
                                         ? "bg-surface text-foreground shadow-sm font-semibold"
                                         : "text-muted-foreground hover:text-foreground"
@@ -841,7 +841,7 @@ export const MessagesPage: React.FC = () => {
                                         <div className="flex items-center gap-1.5">
                                             <Badge
                                                 variant={isClassroom ? "default" : "secondary"}
-                                                className="text-[10px] px-1.5 py-0 font-medium"
+                                                className="text-[10px] px-1.5 py-0 font-medium whitespace-nowrap"
                                             >
                                                 {isClassroom ? "Phòng lớp" : "Tin nhắn riêng"}
                                             </Badge>
@@ -849,7 +849,7 @@ export const MessagesPage: React.FC = () => {
 
                                         <div className="flex items-center justify-between gap-2">
                                             <p
-                                                className={`text-xs truncate ${
+                                                className={`text-xs truncate min-w-0 flex-1 ${
                                                     hasUnread
                                                         ? "font-semibold text-slate-800"
                                                         : "text-muted-foreground"
@@ -890,7 +890,7 @@ export const MessagesPage: React.FC = () => {
                                     onClick={() => void handleOpenNewChatDialog()}
                                     className="gap-2 text-xs"
                                 >
-                                    <UserPlus className="h-4 w-4" />
+                                    <UserPlus className="h-4 w-4 shrink-0" />
                                     <span>Mở tin nhắn mới</span>
                                 </Button>
                             }
@@ -900,7 +900,7 @@ export const MessagesPage: React.FC = () => {
                     <>
                         {/* Thread Header */}
                         <div className="h-16 px-4 sm:px-6 border-b border-border flex items-center justify-between gap-3 shrink-0 bg-surface">
-                            <div className="flex items-center gap-3 min-w-0">
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
                                 <Button
                                     variant="ghost"
                                     size="icon"
@@ -908,7 +908,7 @@ export const MessagesPage: React.FC = () => {
                                     className="md:hidden h-8 w-8 shrink-0"
                                     aria-label="Quay lại danh sách hội thoại"
                                 >
-                                    <ArrowLeft className="h-4 w-4" />
+                                    <ArrowLeft className="h-4 w-4 shrink-0" />
                                 </Button>
 
                                 <div
@@ -919,15 +919,15 @@ export const MessagesPage: React.FC = () => {
                                     }`}
                                 >
                                     {activeConversation?.type === "CLASSROOM" ? (
-                                        <Users className="h-4 w-4" />
+                                        <Users className="h-4 w-4 shrink-0" />
                                     ) : (
-                                        <UserRound className="h-4 w-4" />
+                                        <UserRound className="h-4 w-4 shrink-0" />
                                     )}
                                 </div>
 
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2">
-                                        <h2 className="text-sm font-bold text-slate-900 truncate">
+                                        <h2 className="text-sm font-bold text-slate-900 truncate min-w-0">
                                             {activeConversation?.title || "Cuộc trò chuyện"}
                                         </h2>
                                         {activeConversation && (
@@ -937,7 +937,7 @@ export const MessagesPage: React.FC = () => {
                                                         ? "default"
                                                         : "secondary"
                                                 }
-                                                className="text-[10px] hidden sm:inline-flex"
+                                                className="text-[10px] hidden sm:inline-flex whitespace-nowrap shrink-0"
                                             >
                                                 {activeConversation.type === "CLASSROOM"
                                                     ? "Phòng lớp"
@@ -945,7 +945,7 @@ export const MessagesPage: React.FC = () => {
                                             </Badge>
                                         )}
                                     </div>
-                                    <p className="text-[11px] text-muted-foreground">
+                                    <p className="text-[11px] text-muted-foreground truncate">
                                         {isAccessRevoked
                                             ? "Quyền truy cập đã bị thu hồi"
                                             : wsStatus === "CONNECTED"
@@ -988,9 +988,9 @@ export const MessagesPage: React.FC = () => {
 
                         {/* Reconnect / Offline notice */}
                         {wsStatus !== "CONNECTED" && !isAccessRevoked && (
-                            <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-                                <WifiOff className="h-3.5 w-3.5 shrink-0" />
-                                <span>
+                            <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-800 flex items-start sm:items-center gap-2">
+                                <WifiOff className="h-3.5 w-3.5 shrink-0 mt-0.5 sm:mt-0" />
+                                <span className="min-w-0 flex-1">
                                     Kết nối trực tuyến đang gián đoạn. Tin nhắn bạn gửi sẽ tự động chuyển đi khi có mạng trở lại.
                                 </span>
                             </div>
@@ -1000,7 +1000,7 @@ export const MessagesPage: React.FC = () => {
                         {isAccessRevoked && (
                             <div className="m-4 p-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 flex items-start gap-3 text-sm">
                                 <Lock className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-                                <div className="space-y-1">
+                                <div className="space-y-1 min-w-0 flex-1">
                                     <p className="font-bold">Không thể truy cập cuộc trò chuyện</p>
                                     <p className="text-xs text-rose-800 leading-relaxed">
                                         {revokedReason ||
@@ -1111,10 +1111,10 @@ export const MessagesPage: React.FC = () => {
                                                                 </span>
 
                                                                 {isMine && (
-                                                                    <span className="inline-flex items-center gap-0.5">
+                                                                    <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
                                                                         {msg.status === "SENDING" && (
                                                                             <>
-                                                                                <Clock className="h-2.5 w-2.5 animate-pulse" />
+                                                                                <Clock className="h-2.5 w-2.5 shrink-0 animate-pulse" />
                                                                                 <span>Đang gửi</span>
                                                                             </>
                                                                         )}
@@ -1122,19 +1122,19 @@ export const MessagesPage: React.FC = () => {
                                                                             msg.status ===
                                                                                 "DELIVERED") && (
                                                                             <>
-                                                                                <Check className="h-2.5 w-2.5" />
+                                                                                <Check className="h-2.5 w-2.5 shrink-0" />
                                                                                 <span>Đã gửi</span>
                                                                             </>
                                                                         )}
                                                                         {msg.status === "READ" && (
                                                                             <>
-                                                                                <CheckCheck className="h-2.5 w-2.5" />
+                                                                                <CheckCheck className="h-2.5 w-2.5 shrink-0" />
                                                                                 <span>Đã xem</span>
                                                                             </>
                                                                         )}
                                                                         {msg.status === "FAILED" && (
                                                                             <>
-                                                                                <AlertCircle className="h-2.5 w-2.5" />
+                                                                                <AlertCircle className="h-2.5 w-2.5 shrink-0" />
                                                                                 <span>Gửi lỗi</span>
                                                                             </>
                                                                         )}
@@ -1150,9 +1150,9 @@ export const MessagesPage: React.FC = () => {
                                                             onClick={() =>
                                                                 void handleRetryFailedMessage(msg)
                                                             }
-                                                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                                                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline whitespace-nowrap"
                                                         >
-                                                            <RotateCcw className="h-3 w-3" />
+                                                            <RotateCcw className="h-3 w-3 shrink-0" />
                                                             <span>Gửi lại</span>
                                                         </button>
                                                     )}
@@ -1192,7 +1192,7 @@ export const MessagesPage: React.FC = () => {
                                 disabled={isAccessRevoked || !draftText.trim()}
                                 className="h-10 px-4 gap-1.5 shrink-0"
                             >
-                                <Send className="h-4 w-4" />
+                                <Send className="h-4 w-4 shrink-0" />
                                 <span className="hidden sm:inline">Gửi</span>
                             </Button>
                         </form>
@@ -1205,7 +1205,7 @@ export const MessagesPage: React.FC = () => {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <UserPlus className="h-5 w-5 text-primary" />
+                            <UserPlus className="h-5 w-5 text-primary shrink-0" />
                             <span>Bắt đầu tin nhắn riêng 1-1</span>
                         </DialogTitle>
                         <DialogDescription>
@@ -1248,7 +1248,7 @@ export const MessagesPage: React.FC = () => {
                                             onClick={() => void handleStartDirectChat(contact.userId)}
                                             className="w-full px-3 py-2.5 text-left hover:bg-muted/70 transition-colors flex items-center justify-between gap-2 disabled:opacity-50"
                                         >
-                                            <div className="min-w-0">
+                                            <div className="min-w-0 flex-1">
                                                 <p className="text-xs font-semibold text-foreground truncate">
                                                     {contact.fullName}
                                                 </p>
@@ -1256,7 +1256,7 @@ export const MessagesPage: React.FC = () => {
                                                     {contact.email} • {contact.classNames.join(", ")}
                                                 </p>
                                             </div>
-                                            <Badge variant="outline" className="text-[10px] shrink-0">
+                                            <Badge variant="outline" className="text-[10px] shrink-0 whitespace-nowrap">
                                                 Nhắn tin
                                             </Badge>
                                         </button>
