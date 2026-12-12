@@ -8,7 +8,6 @@ import {
     ClipboardCheck,
     FileText,
     Flag,
-    GraduationCap,
     Layers,
     LayoutDashboard,
     MessageSquare,
@@ -24,6 +23,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { cn } from "../../lib/utils";
 import { UserRole } from "../../types";
 import { getRoleLabel } from "../../utils/displayLabels";
+import studyNestIcon from "../../assets/studynest-icon.png";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import {
     Tooltip,
@@ -202,19 +202,20 @@ export const Sidebar: React.FC = () => {
                         isCollapsed ? "justify-center px-2" : "gap-3 px-4"
                     )}
                 >
-                    <SidebarTooltip label="AI Study Assistant" enabled={isCollapsed}>
-                        <div className="w-10 h-10 flex items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/20 shrink-0">
-                            <GraduationCap className="w-5 h-5 shrink-0" />
+                    <SidebarTooltip label="StudyNest" enabled={isCollapsed}>
+                        <div className="w-10 h-10 flex items-center justify-center rounded-xl bg-white ring-1 ring-slate-200/90 shadow-sm overflow-hidden p-0.5 shrink-0">
+                            <img
+                                src={studyNestIcon}
+                                alt="StudyNest"
+                                className="w-full h-full object-contain"
+                            />
                         </div>
                     </SidebarTooltip>
                     {!isCollapsed && (
                         <div className="min-w-0 flex-1">
                             <h1 className="text-sm font-bold tracking-tight text-slate-900 truncate">
-                                AI Study Assistant
+                                StudyNest
                             </h1>
-                            <p className="text-[11px] text-slate-500 truncate">
-                                Trợ lý học tập thông minh
-                            </p>
                         </div>
                     )}
                 </div>

@@ -1,5 +1,6 @@
 import React, { FormEvent, useCallback, useEffect, useState } from "react";
-import { GraduationCap, LockKeyhole, Mail, Trash2 } from "lucide-react";
+import { LockKeyhole, Mail, Trash2 } from "lucide-react";
+import studyNestLogo from "../assets/studynest-logo.png";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { SavedSessionError, useAuth } from "../contexts/AuthContext";
 import { extractFriendlyErrorMessage } from "../services/apiClient";
@@ -128,7 +129,7 @@ const LoginPage: React.FC = () => {
     return (
         <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
             <section className="w-full max-w-md rounded-xl border border-border bg-surface p-7 shadow-elevated">
-                <div className="mb-7 text-center"><div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-white"><GraduationCap className="h-7 w-7" /></div><h1 className="text-2xl font-bold text-foreground">Chào mừng trở lại</h1><p className="mt-1 text-sm text-muted-foreground">Đăng nhập để tiếp tục học tập và giảng dạy.</p></div>
+                <div className="mb-7 text-center"><div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-2xl bg-white ring-1 ring-slate-200/80 p-1.5 shadow-sm overflow-hidden"><img src={studyNestLogo} alt="StudyNest" className="h-full w-full object-contain" /></div><h1 className="text-2xl font-bold text-foreground">Chào mừng trở lại</h1><p className="mt-1 text-sm text-muted-foreground">Đăng nhập StudyNest để tiếp tục học tập và giảng dạy.</p></div>
                 {noticeMessage && (
                     <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
                         {noticeMessage}
