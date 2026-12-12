@@ -5,7 +5,6 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { SavedSessionError, useAuth } from "../contexts/AuthContext";
 import { extractFriendlyErrorMessage } from "../services/apiClient";
 import savedAccountsService from "../services/savedAccountsService";
-import tokenStorage from "../services/tokenStorage";
 import type { SavedAccountProfile } from "../types/electron";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -16,10 +15,6 @@ import { getRoleLabel } from "../utils/displayLabels";
 interface LocationState {
     from?: { pathname?: string };
     notice?: string;
-}
-
-function homePathForRole(role: string | undefined): string {
-    return role === "ADMIN" ? "/admin/users" : "/dashboard";
 }
 
 function getInitials(fullName: string, email: string): string {
@@ -33,7 +28,7 @@ function getInitials(fullName: string, email: string): string {
 }
 
 const LoginPage: React.FC = () => {
-    const { login, loginWithSavedAccount, removeSavedAccount, isAuthenticated, user } = useAuth();
+    const { login, loginWithSavedAccount, removeSavedAccount, isAuthenticated } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const [email, setEmail] = useState("");
@@ -55,7 +50,7 @@ const LoginPage: React.FC = () => {
     }, [reloadSavedAccounts]);
 
     if (isAuthenticated) {
-        return <Navigate to={homePathForRole(user?.role)} replace />;
+        return <Navigate to="/dashboard" replace />;
     }
 
     const busy = isSubmitting || switchingId !== null;
@@ -70,7 +65,7 @@ const LoginPage: React.FC = () => {
                 { remember: rememberAccount && vaultAvailable }
             );
             const state = location.state as LocationState | null;
-            navigate(state?.from?.pathname ?? homePathForRole(tokenStorage.getUser()?.role), {
+            navigate(state?.from?.pathname ?? "/dashboard", {
                 replace: true
             });
         } catch (requestError: unknown) {
@@ -87,8 +82,8 @@ const LoginPage: React.FC = () => {
         setError(null);
         setSwitchingId(account.user.id);
         try {
-            const freshUser = await loginWithSavedAccount(account.user.id);
-            navigate(homePathForRole(freshUser.role), { replace: true });
+            await loginWithSavedAccount(account.user.id);
+            navigate("/dashboard", { replace: true });
         } catch (switchError: unknown) {
             if (switchError instanceof SavedSessionError) {
                 setError(switchError.message);

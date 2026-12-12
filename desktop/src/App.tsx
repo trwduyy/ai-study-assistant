@@ -40,10 +40,6 @@ import ForbiddenPage from "./pages/ForbiddenPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 const RoleHomeRedirect: React.FC = () => {
-    const { user } = useAuth();
-    if (user?.role === "ADMIN") {
-        return <Navigate to="/admin/users" replace />;
-    }
     return <Navigate to="/dashboard" replace />;
 };
 

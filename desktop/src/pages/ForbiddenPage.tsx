@@ -1,14 +1,12 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 
 export const ForbiddenPage: React.FC = () => {
     const navigate = useNavigate();
-    const { user } = useAuth();
-    const homePath = user?.role === "ADMIN" ? "/admin/users" : "/dashboard";
+    const homePath = "/dashboard";
 
     return (
         <div className="min-h-[70vh] flex items-center justify-center p-6">
