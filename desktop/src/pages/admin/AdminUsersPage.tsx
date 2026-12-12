@@ -40,6 +40,8 @@ import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
 import { UserExcelImportModal } from "../../components/admin/UserExcelImportModal";
+import { getRoleLabel } from "../../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
 function getRoleBadge(role: UserRole): React.ReactNode {
     switch (role) {
@@ -174,7 +176,7 @@ export const AdminUsersPage: React.FC = () => {
             setTotalElements(res.meta?.totalElements ?? res.items.length);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách người dùng.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách người dùng."));
         } finally {
             setIsLoading(false);
         }
@@ -255,7 +257,7 @@ export const AdminUsersPage: React.FC = () => {
             void fetchUsers();
             void fetchAdminClasses();
         } catch (err: unknown) {
-            setCreateError(err instanceof Error ? err.message : "Không thể tạo tài khoản.");
+            setCreateError(getFriendlyErrorMessage(err, "Không thể tạo tài khoản."));
         } finally {
             setIsCreatingUser(false);
         }
@@ -282,10 +284,12 @@ export const AdminUsersPage: React.FC = () => {
                     ? { ...prev, role: updated.role, version: updated.version }
                     : prev
             );
-            toast.success(`Đã đổi vai trò của ${manageUser.fullName} thành ${nextRole}.`);
+            toast.success(
+                `Đã đổi vai trò của ${manageUser.fullName} thành ${getRoleLabel(nextRole)}.`
+            );
             setManageUser(null);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể cập nhật vai trò.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể cập nhật vai trò."));
         } finally {
             setIsUpdatingRole(false);
         }
@@ -319,7 +323,7 @@ export const AdminUsersPage: React.FC = () => {
             );
             setStatusModalUser(null);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể cập nhật trạng thái tài khoản.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể cập nhật trạng thái tài khoản."));
         } finally {
             setIsUpdatingStatus(false);
         }
@@ -382,7 +386,7 @@ export const AdminUsersPage: React.FC = () => {
                 return;
             }
             setEditFormError(
-                err instanceof Error ? err.message : "Không thể cập nhật thông tin người dùng."
+                getFriendlyErrorMessage(err, "Không thể cập nhật thông tin người dùng.")
             );
         } finally {
             setIsUpdatingInfo(false);
@@ -410,7 +414,7 @@ export const AdminUsersPage: React.FC = () => {
             setManageUser(null);
         } catch (err: unknown) {
             setPasswordFormError(
-                err instanceof Error ? err.message : "Không thể đặt lại mật khẩu cho tài khoản này."
+                getFriendlyErrorMessage(err, "Không thể đặt lại mật khẩu cho tài khoản này.")
             );
         } finally {
             setIsResettingPassword(false);
@@ -427,7 +431,7 @@ export const AdminUsersPage: React.FC = () => {
                         <span>Quản lý Người dùng</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Tra cứu, cấp mới tài khoản, import Excel và phân quyền người dùng ({totalElements} tài khoản).
+                        Tra cứu, cấp mới tài khoản, nhập Excel và phân quyền người dùng ({totalElements} tài khoản).
                     </p>
                 </div>
 
@@ -439,7 +443,7 @@ export const AdminUsersPage: React.FC = () => {
                         className="h-9 text-xs gap-1.5"
                     >
                         <UserPlus className="h-3.5 w-3.5" />
-                        <span>+ Tạo tài khoản</span>
+                        <span>Tạo tài khoản</span>
                     </Button>
                     <Button
                         type="button"
@@ -449,7 +453,7 @@ export const AdminUsersPage: React.FC = () => {
                         className="h-9 text-xs gap-1.5"
                     >
                         <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-                        <span>Import Excel Sinh viên</span>
+                        <span>Nhập Excel Sinh viên</span>
                     </Button>
                     <Button
                         type="button"
@@ -459,7 +463,7 @@ export const AdminUsersPage: React.FC = () => {
                         className="h-9 text-xs gap-1.5"
                     >
                         <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600" />
-                        <span>Import Excel Giảng viên</span>
+                        <span>Nhập Excel Giảng viên</span>
                     </Button>
                 </div>
             </div>
@@ -597,7 +601,7 @@ export const AdminUsersPage: React.FC = () => {
                                                                 )}
                                                             </p>
                                                             <p className="text-xs text-muted-foreground truncate">
-                                                                {item.email} • ID: {item.id}
+                                                                {item.email}
                                                             </p>
                                                         </div>
                                                     </div>
@@ -692,8 +696,7 @@ export const AdminUsersPage: React.FC = () => {
                     <DialogHeader>
                         <DialogTitle>Quản lý tài khoản người dùng</DialogTitle>
                         <DialogDescription>
-                            <strong>{manageUser?.fullName}</strong> ({manageUser?.email}) • ID:{" "}
-                            {manageUser?.id}
+                            <strong>{manageUser?.fullName}</strong> ({manageUser?.email})
                         </DialogDescription>
                     </DialogHeader>
 
@@ -741,7 +744,7 @@ export const AdminUsersPage: React.FC = () => {
                                         type="email"
                                         value={editEmail}
                                         onChange={(e) => setEditEmail(e.target.value)}
-                                        placeholder="user@example.com"
+                                        placeholder="ten.ban@actvn.edu.vn"
                                         disabled={isUpdatingInfo}
                                         required
                                         maxLength={255}
@@ -803,9 +806,9 @@ export const AdminUsersPage: React.FC = () => {
                                         disabled={isUpdatingRole}
                                         className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20"
                                     >
-                                        <option value="STUDENT">Sinh viên (STUDENT)</option>
-                                        <option value="TEACHER">Giảng viên (TEACHER)</option>
-                                        <option value="ADMIN">Quản trị viên (ADMIN)</option>
+                                        <option value="STUDENT">Sinh viên</option>
+                                        <option value="TEACHER">Giảng viên</option>
+                                        <option value="ADMIN">Quản trị viên</option>
                                     </select>
                                 </div>
 
@@ -934,8 +937,8 @@ export const AdminUsersPage: React.FC = () => {
                         </DialogTitle>
                         <DialogDescription>
                             {nextStatus === "LOCKED"
-                                ? `Tài khoản ${statusModalUser?.fullName} sẽ bị đăng xuất và không thể đăng nhập cho đến khi được mở khóa.`
-                                : `Khôi phục quyền đăng nhập cho tài khoản ${statusModalUser?.fullName}.`}
+                                ? `Tài khoản ${statusModalUser?.fullName || "này"} sẽ bị đăng xuất và không thể đăng nhập cho đến khi được mở khóa.`
+                                : `Khôi phục quyền đăng nhập cho tài khoản ${statusModalUser?.fullName || "này"}.`}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1008,7 +1011,7 @@ export const AdminUsersPage: React.FC = () => {
                                 type="email"
                                 value={createEmail}
                                 onChange={(e) => setCreateEmail(e.target.value)}
-                                placeholder="user@actvn.edu.vn"
+                                placeholder="ten.ban@actvn.edu.vn"
                                 disabled={isCreatingUser}
                                 required
                                 maxLength={255}
@@ -1025,9 +1028,9 @@ export const AdminUsersPage: React.FC = () => {
                                 disabled={isCreatingUser}
                                 className="w-full text-sm rounded-lg border border-border p-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
                             >
-                                <option value="STUDENT">Sinh viên (STUDENT)</option>
-                                <option value="TEACHER">Giảng viên (TEACHER)</option>
-                                <option value="ADMIN">Quản trị viên (ADMIN)</option>
+                                <option value="STUDENT">Sinh viên</option>
+                                <option value="TEACHER">Giảng viên</option>
+                                <option value="ADMIN">Quản trị viên</option>
                             </select>
                         </div>
 

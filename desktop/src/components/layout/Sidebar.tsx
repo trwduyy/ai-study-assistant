@@ -34,7 +34,7 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
         { path: "/calendar", label: "Lịch học", icon: CalendarDays },
         { path: "/assignments", label: "Bài tập", icon: ClipboardList },
         { path: "/messages", label: "Tin nhắn", icon: MessageSquare },
-        { path: "/study-plan", label: "Kế hoạch học", icon: ClipboardCheck },
+        { path: "/study-plan", label: "Kế hoạch học tập", icon: ClipboardCheck },
         { path: "/ai-materials", label: "Tài liệu AI", icon: BrainCircuit },
         { path: "/flashcards", label: "Flashcards", icon: Layers },
         { path: "/profile", label: "Hồ sơ", icon: UserCircle }
@@ -44,7 +44,7 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
         { path: "/my-classes", label: "Lớp của tôi", icon: Users },
         { path: "/assignments", label: "Bài tập", icon: ClipboardList },
         { path: "/tests", label: "Bài kiểm tra", icon: FileText },
-        { path: "/calendar", label: "Lịch", icon: CalendarDays },
+        { path: "/calendar", label: "Lịch học", icon: CalendarDays },
         { path: "/meetings", label: "Cuộc họp", icon: Presentation },
         { path: "/messages", label: "Tin nhắn", icon: MessageSquare },
         { path: "/class-statistics", label: "Thống kê lớp", icon: BarChart3 },

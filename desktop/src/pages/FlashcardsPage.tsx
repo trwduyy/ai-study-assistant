@@ -34,6 +34,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDate } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const FlashcardsPage: React.FC = () => {
@@ -74,11 +75,11 @@ export const FlashcardsPage: React.FC = () => {
         cancel: cancelAiJob
     } = useAiJob(null, {
         onCompleted: () => {
-            toast.success("Tạo bộ Flashcard AI thành công!");
+            toast.success("Tạo bộ Flashcards AI thành công!");
             setIsAiModalOpen(false);
             void fetchDecks();
         },
-        onError: (err) => toast.error(err)
+        onError: (err) => toast.error(getFriendlyErrorMessage(err, "Không thể tạo bộ Flashcards. Vui lòng thử lại."))
     });
 
     const fetchDecks = async (courseId?: number) => {
@@ -88,7 +89,7 @@ export const FlashcardsPage: React.FC = () => {
             setDecks(res.items);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách bộ thẻ.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách bộ thẻ."));
         } finally {
             setIsLoading(false);
         }
@@ -145,7 +146,7 @@ export const FlashcardsPage: React.FC = () => {
             setIsManualModalOpen(false);
             setManualDeckTitle("");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo bộ thẻ thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo bộ thẻ thất bại."));
         } finally {
             setIsManualSubmitting(false);
         }
@@ -171,7 +172,7 @@ export const FlashcardsPage: React.FC = () => {
             });
             startAiJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Yêu cầu tạo thẻ AI thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Yêu cầu tạo thẻ AI thất bại."));
         }
     };
 
@@ -185,7 +186,7 @@ export const FlashcardsPage: React.FC = () => {
             setDecks((prev) => prev.filter((d) => d.id !== deck.id));
             toast.success("Đã xóa bộ thẻ.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa thất bại."));
         }
     };
 
@@ -196,7 +197,7 @@ export const FlashcardsPage: React.FC = () => {
             setNewCardFront("");
             setNewCardBack("");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải danh sách thẻ.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải danh sách thẻ."));
         }
     };
 
@@ -234,7 +235,7 @@ export const FlashcardsPage: React.FC = () => {
             setNewCardFront("");
             setNewCardBack("");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thêm thẻ thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thêm thẻ thất bại."));
         } finally {
             setIsAddingCard(false);
         }
@@ -247,10 +248,10 @@ export const FlashcardsPage: React.FC = () => {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
                         <Layers className="w-6 h-6 text-emerald-600" />
-                        <span>Bộ thẻ Flashcards & Ôn tập SM-2</span>
+                        <span>Bộ thẻ Flashcards</span>
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Ghi nhớ dài hạn với thuật toán lặp lại ngắt quãng (Spaced Repetition)
+                        Ghi nhớ lâu hơn với phương pháp lặp lại ngắt quãng
                     </p>
                 </div>
 
@@ -299,11 +300,11 @@ export const FlashcardsPage: React.FC = () => {
             )}
 
             {isLoading ? (
-                <LoadingState text="Đang tải danh sách bộ thẻ flashcards..." />
+                <LoadingState text="Đang tải danh sách bộ thẻ Flashcards..." />
             ) : decks.length === 0 ? (
                 <EmptyState
                     icon={<Layers className="w-8 h-8 text-slate-400" />}
-                    title="Chưa có bộ thẻ Flashcard nào"
+                    title="Chưa có bộ thẻ Flashcards nào"
                     description="Tạo bộ thẻ từ tài liệu bài giảng hoặc tự thêm thẻ để bắt đầu ôn tập thông minh."
                     action={
                         <Button onClick={() => setIsAiModalOpen(true)} className="gap-2">
@@ -459,7 +460,7 @@ export const FlashcardsPage: React.FC = () => {
                         <div className="p-5 border-b border-slate-100 flex items-center justify-between">
                             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                                 <Sparkles className="w-5 h-5 text-emerald-600" />
-                                <span>Sinh bộ thẻ Flashcard bằng AI</span>
+                                <span>Sinh bộ thẻ Flashcards bằng AI</span>
                             </h2>
                             <Button
                                 variant="ghost"
@@ -646,7 +647,7 @@ export const FlashcardsPage: React.FC = () => {
                                         </label>
                                         <textarea
                                             className="w-full rounded-md border border-slate-200 bg-white p-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary min-h-[60px]"
-                                            placeholder="Ví dụ: Transmission Control Protocol..."
+                                            placeholder="Ví dụ: Giao thức điều khiển truyền vận..."
                                             value={newCardBack}
                                             onChange={(e) => setNewCardBack(e.target.value)}
                                             required

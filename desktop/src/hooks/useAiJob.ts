@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AiJobResponse, AiJobStatus } from "../types";
 import aiService from "../services/aiService";
 import wsClient from "../services/wsClient";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface UseAiJobOptions {
     onCompleted?: (job: AiJobResponse) => void;
@@ -46,13 +47,16 @@ export function useAiJob(initialJobId?: string | null, options?: UseAiJobOptions
             if (data.status === "SUCCEEDED") {
                 onCompletedRef.current?.(data);
             } else if (data.status === "FAILED") {
-                const errMsg = data.errorMessage || "Tác vụ AI thất bại. Vui lòng thử lại.";
+                const errMsg = getFriendlyErrorMessage(
+                    data.errorMessage,
+                    "AI không thể hoàn thành yêu cầu lúc này. Vui lòng thử lại."
+                );
                 setError(errMsg);
                 onErrorRef.current?.(errMsg);
             }
             return data;
         } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : "Không thể kiểm tra tiến trình tác vụ.";
+            const msg = getFriendlyErrorMessage(err, "Không thể kiểm tra tiến trình xử lý.");
             setError(msg);
             return null;
         }
@@ -72,7 +76,10 @@ export function useAiJob(initialJobId?: string | null, options?: UseAiJobOptions
                     if (payload.status === "SUCCEEDED") {
                         onCompletedRef.current?.(payload);
                     } else if (payload.status === "FAILED") {
-                        const errMsg = payload.errorMessage || "Tác vụ AI thất bại.";
+                        const errMsg = getFriendlyErrorMessage(
+                            payload.errorMessage,
+                            "AI không thể hoàn thành yêu cầu lúc này. Vui lòng thử lại."
+                        );
                         setError(errMsg);
                         onErrorRef.current?.(errMsg);
                     }
@@ -127,7 +134,7 @@ export function useAiJob(initialJobId?: string | null, options?: UseAiJobOptions
             await aiService.cancelJob(jobId);
             setJob((prev) => (prev ? { ...prev, status: "CANCELLED" } : null));
         } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : "Không thể hủy tác vụ.";
+            const msg = getFriendlyErrorMessage(err, "Không thể hủy yêu cầu.");
             setError(msg);
         }
     }, [jobId]);
@@ -146,15 +153,15 @@ export function useAiJob(initialJobId?: string | null, options?: UseAiJobOptions
 
     let progressText = "";
     if (status === "PENDING") {
-        progressText = "Đang xếp hàng chờ xử lý...";
+        progressText = "AI đang xử lý, vui lòng đợi một lát...";
     } else if (status === "RUNNING") {
         progressText = "AI đang xử lý nội dung...";
     } else if (status === "SUCCEEDED") {
         progressText = "Xử lý thành công!";
     } else if (status === "FAILED") {
-        progressText = error || "Tác vụ AI thất bại.";
+        progressText = error || "AI không thể hoàn thành yêu cầu lúc này. Vui lòng thử lại.";
     } else if (status === "CANCELLED") {
-        progressText = "Tác vụ đã được hủy.";
+        progressText = "Đã hủy yêu cầu.";
     }
 
     return {

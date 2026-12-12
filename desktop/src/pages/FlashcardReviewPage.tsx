@@ -17,6 +17,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const FlashcardReviewPage: React.FC = () => {
@@ -43,7 +44,7 @@ export const FlashcardReviewPage: React.FC = () => {
                 }
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể tải danh sách thẻ cần ôn.");
+                setError(getFriendlyErrorMessage(err, "Không thể tải danh sách thẻ cần ôn."));
             } finally {
                 setIsLoading(false);
             }
@@ -76,7 +77,7 @@ export const FlashcardReviewPage: React.FC = () => {
                 toast.success("Tuyệt vời! Bạn đã hoàn thành buổi ôn tập hôm nay.");
             }
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi lưu kết quả ôn tập.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi lưu kết quả ôn tập."));
         } finally {
             setIsSubmitting(false);
         }
@@ -132,7 +133,8 @@ export const FlashcardReviewPage: React.FC = () => {
                         Hoàn thành mục tiêu ôn tập!
                     </h2>
                     <p className="text-sm text-slate-500">
-                        Bạn đã ôn tập xong toàn bộ thẻ đến hạn hôm nay của bộ thẻ "{queue?.deckTitle}".
+                        Bạn đã ôn tập xong toàn bộ thẻ đến hạn hôm nay{" "}
+                        {queue?.deckTitle ? `của bộ thẻ "${queue.deckTitle}"` : "của bộ thẻ này"}.
                     </p>
                 </div>
                 <Button onClick={() => navigate("/flashcards")} className="gap-2">
@@ -190,7 +192,7 @@ export const FlashcardReviewPage: React.FC = () => {
                         {isFlipped ? "Mặt sau: Câu trả lời" : "Mặt trước: Khái niệm / Câu hỏi"}
                     </Badge>
                     <span className="text-[11px]">
-                        Bấm thẻ hoặc nhấn Phím Cách (Space) để lật
+                        Bấm thẻ hoặc nhấn Phím Cách để lật
                     </span>
                 </div>
 
@@ -269,7 +271,7 @@ export const FlashcardReviewPage: React.FC = () => {
                 <div className="text-center">
                     <Button onClick={handleFlip} className="gap-2 px-8">
                         <RotateCcw className="w-4 h-4" />
-                        <span>Lật thẻ xem đáp án (Space)</span>
+                        <span>Lật thẻ xem đáp án</span>
                     </Button>
                 </div>
             )}

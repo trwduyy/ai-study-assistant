@@ -21,6 +21,8 @@ import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { formatDate, formatShortDateTime } from "../utils/dateFormat";
+import { formatScore } from "../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 export const TeacherDashboardPage: React.FC = () => {
     const navigate = useNavigate();
@@ -35,7 +37,7 @@ export const TeacherDashboardPage: React.FC = () => {
             setData(response);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải dữ liệu bảng điều khiển giảng viên.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải dữ liệu tổng quan giảng dạy."));
         } finally {
             setIsLoading(false);
         }
@@ -52,7 +54,7 @@ export const TeacherDashboardPage: React.FC = () => {
     if (error || !data) {
         return (
             <ErrorBanner
-                title="Lỗi tải bảng điều khiển"
+                title="Lỗi tải tổng quan giảng dạy"
                 message={error || "Không thể đồng bộ dữ liệu giảng dạy."}
                 onRetry={fetchTeacherDashboard}
             />
@@ -66,7 +68,7 @@ export const TeacherDashboardPage: React.FC = () => {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
                         <GraduationCap className="w-7 h-7 text-primary" />
-                        Bảng điều khiển Giảng viên
+                        Tổng quan giảng dạy
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
                         Tổng quan hoạt động giảng dạy, theo dõi tiến độ nộp bài và kết quả kiểm tra.
@@ -271,7 +273,7 @@ export const TeacherDashboardPage: React.FC = () => {
                                         <th className="py-3 px-4">Lớp học</th>
                                         <th className="py-3 px-4">Thời gian</th>
                                         <th className="py-3 px-4 text-center">Đã nộp</th>
-                                        <th className="py-3 px-4 text-center">Điểm TB</th>
+                                        <th className="py-3 px-4 text-center">Điểm trung bình</th>
                                         <th className="py-3 px-4 text-right">Thao tác</th>
                                     </tr>
                                 </thead>
@@ -297,10 +299,20 @@ export const TeacherDashboardPage: React.FC = () => {
                                             </td>
                                             <td className="py-3.5 px-4 text-center">
                                                 <Badge
-                                                    variant={test.averageScore >= 7.0 ? "success" : test.averageScore >= 5.0 ? "warning" : "danger"}
+                                                    variant={
+                                                        test.averageScore === null ||
+                                                        test.averageScore === undefined ||
+                                                        Number.isNaN(test.averageScore)
+                                                            ? "outline"
+                                                            : test.averageScore >= 7.0
+                                                            ? "success"
+                                                            : test.averageScore >= 5.0
+                                                            ? "warning"
+                                                            : "danger"
+                                                    }
                                                     className="font-bold text-xs"
                                                 >
-                                                    {test.averageScore.toFixed(1)} / 10
+                                                    {formatScore(test.averageScore, 10)}
                                                 </Badge>
                                             </td>
                                             <td className="py-3.5 px-4 text-right">

@@ -10,17 +10,12 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getRoleLabel } from "../utils/displayLabels";
 
 interface LocationState {
     from?: { pathname?: string };
     notice?: string;
 }
-
-const ROLE_LABELS: Record<string, string> = {
-    STUDENT: "Sinh viên",
-    TEACHER: "Giảng viên",
-    ADMIN: "Quản trị viên"
-};
 
 function homePathForRole(role: string | undefined): string {
     return role === "ADMIN" ? "/admin/users" : "/dashboard";
@@ -165,7 +160,7 @@ const LoginPage: React.FC = () => {
                                                 <span className="block truncate text-xs text-muted-foreground">{isSwitching ? "Đang đăng nhập..." : account.user.email}</span>
                                             </span>
                                             <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                                                {ROLE_LABELS[account.user.role] ?? account.user.role}
+                                                {getRoleLabel(account.user.role)}
                                             </span>
                                         </button>
                                         <button
@@ -186,7 +181,7 @@ const LoginPage: React.FC = () => {
                     </div>
                 )}
                 <form onSubmit={handleSubmit} className="space-y-4">
-                    <label className="block"><span className="mb-1.5 block text-sm font-medium text-foreground">Email</span><div className="relative"><Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ban@example.com" required /></div></label>
+                    <label className="block"><span className="mb-1.5 block text-sm font-medium text-foreground">Email</span><div className="relative"><Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten.ban@actvn.edu.vn" required /></div></label>
                     <label className="block"><span className="mb-1.5 block text-sm font-medium text-foreground">Mật khẩu</span><div className="relative"><LockKeyhole className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Nhập mật khẩu" required /></div></label>
                     <label className="flex items-center gap-2 text-sm text-foreground">
                         <input
@@ -198,12 +193,12 @@ const LoginPage: React.FC = () => {
                         Lưu tài khoản để đăng nhập nhanh
                     </label>
                     {!vaultAvailable && (
-                        <p className="text-xs text-muted-foreground">Hệ điều hành không hỗ trợ mã hóa an toàn nên không thể lưu tài khoản.</p>
+                        <p className="text-xs text-muted-foreground">Thiết bị hiện không hỗ trợ lưu tự động thông tin đăng nhập.</p>
                     )}
                     <Button type="submit" className="w-full" isLoading={isSubmitting} disabled={busy}>Đăng nhập</Button>
                 </form>
                 <p className="mt-6 text-center text-xs text-muted-foreground">
-                    Tài khoản do Quản trị viên cấp. Liên hệ Admin nếu bạn chưa có tài khoản.
+                    Tài khoản do Quản trị viên cấp. Liên hệ Quản trị viên nếu bạn chưa có tài khoản.
                 </p>
             </section>
         </main>

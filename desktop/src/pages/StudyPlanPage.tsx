@@ -47,6 +47,7 @@ import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
 import { DateInput, DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatTime, formatWeekdayDate } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 const WEEKDAYS_OPTIONS: Array<{ value: string; label: string }> = [
     { value: "MON", label: "T2" },
@@ -82,7 +83,7 @@ function toDateTimeLocalValue(iso?: string | null): string {
 function getPriorityBadge(priority: GoalPriority): React.ReactNode {
     switch (priority) {
         case "HIGH":
-            return <Badge variant="danger">Ưu tiên cao</Badge>;
+            return <Badge variant="danger">Cao</Badge>;
         case "MEDIUM":
             return <Badge variant="warning">Trung bình</Badge>;
         case "LOW":
@@ -118,7 +119,7 @@ function getTaskStatusBadge(status: TaskStatus): React.ReactNode {
 function getGoalStatusBadge(status: GoalStatus): React.ReactNode {
     switch (status) {
         case "COMPLETED":
-            return <Badge variant="success">Đã đạt</Badge>;
+            return <Badge variant="success">Đã hoàn thành</Badge>;
         case "CANCELLED":
             return <Badge variant="outline">Đã hủy</Badge>;
         case "ACTIVE":
@@ -203,7 +204,7 @@ export const StudyPlanPage: React.FC = () => {
             setGoals(res.items);
             setGoalsError(null);
         } catch (err: unknown) {
-            setGoalsError(err instanceof Error ? err.message : "Không thể tải danh sách mục tiêu.");
+            setGoalsError(getFriendlyErrorMessage(err, "Không thể tải danh sách mục tiêu."));
         } finally {
             setIsGoalsLoading(false);
         }
@@ -236,7 +237,7 @@ export const StudyPlanPage: React.FC = () => {
             setTasks(res.items);
             setTasksError(null);
         } catch (err: unknown) {
-            setTasksError(err instanceof Error ? err.message : "Không thể tải danh sách nhiệm vụ.");
+            setTasksError(getFriendlyErrorMessage(err, "Không thể tải danh sách nhiệm vụ."));
         } finally {
             setIsTasksLoading(false);
         }
@@ -262,7 +263,7 @@ export const StudyPlanPage: React.FC = () => {
                     localStorage.setItem(`${LAST_PLAN_STORAGE_PREFIX}${user.id}`, String(plan.id));
                 }
             } catch (err: unknown) {
-                setPlanError(err instanceof Error ? err.message : "Không thể tải lộ trình đề xuất.");
+                setPlanError(getFriendlyErrorMessage(err, "Không thể tải lộ trình đề xuất."));
             } finally {
                 setIsLoadingPlan(false);
             }
@@ -287,11 +288,11 @@ export const StudyPlanPage: React.FC = () => {
                 setActiveTab("ai-plan");
                 void loadStudyPlanById(job.resultId);
             } else {
-                toast.error("Tác vụ hoàn tất nhưng không tìm thấy mã lộ trình.");
+                toast.error("Đã tạo lộ trình nhưng chưa thể mở ngay. Vui lòng tải lại trang.");
             }
         },
         onError: (errMsg) => {
-            toast.error(errMsg);
+            toast.error(getFriendlyErrorMessage(errMsg, "Không thể tạo lộ trình AI. Vui lòng thử lại."));
         }
     });
 
@@ -355,7 +356,7 @@ export const StudyPlanPage: React.FC = () => {
             setIsTaskModalOpen(false);
             void fetchTasks();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lưu nhiệm vụ thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Lưu nhiệm vụ thất bại."));
         } finally {
             setIsSavingTask(false);
         }
@@ -373,7 +374,7 @@ export const StudyPlanPage: React.FC = () => {
                     : "Đã chuyển lại trạng thái Cần làm."
             );
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể cập nhật trạng thái nhiệm vụ.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể cập nhật trạng thái nhiệm vụ."));
         } finally {
             setTogglingTaskId(null);
         }
@@ -386,7 +387,7 @@ export const StudyPlanPage: React.FC = () => {
             toast.success("Đã xóa nhiệm vụ.");
             void fetchTasks();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa nhiệm vụ thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa nhiệm vụ thất bại."));
         }
     };
 
@@ -460,7 +461,7 @@ export const StudyPlanPage: React.FC = () => {
             setIsGoalModalOpen(false);
             void fetchGoals();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lưu mục tiêu thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Lưu mục tiêu thất bại."));
         } finally {
             setIsSavingGoal(false);
         }
@@ -473,7 +474,7 @@ export const StudyPlanPage: React.FC = () => {
             toast.success("Đã xóa mục tiêu.");
             void fetchGoals();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa mục tiêu thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa mục tiêu thất bại."));
         }
     };
 
@@ -509,7 +510,7 @@ export const StudyPlanPage: React.FC = () => {
             aiJob.startJob(accepted.jobId);
             toast.info("AI đang phân tích mục tiêu, lịch bận và chủ đề yếu để đề xuất lộ trình...");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể gửi yêu cầu tạo lộ trình AI.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể gửi yêu cầu tạo lộ trình AI."));
         } finally {
             setIsRequestingAiPlan(false);
         }
@@ -544,7 +545,7 @@ export const StudyPlanPage: React.FC = () => {
                 toast.info(`Đã bỏ qua buổi học "${updatedItem.title}".`);
             }
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xử lý mục lộ trình thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xử lý mục lộ trình thất bại."));
         } finally {
             setDecidingItemId(null);
         }
@@ -598,7 +599,7 @@ export const StudyPlanPage: React.FC = () => {
             );
             void fetchTasks();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể lưu chỉnh sửa mục lộ trình.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể lưu chỉnh sửa mục lộ trình."));
         } finally {
             setDecidingItemId(null);
         }
@@ -925,7 +926,7 @@ export const StudyPlanPage: React.FC = () => {
                                         <div className="p-3 rounded-lg bg-slate-50 border border-border space-y-1 text-xs text-slate-600">
                                             {goal.dueDate && (
                                                 <p>
-                                                    Hạn mục tiêu:{" "}
+                                                    Hạn hoàn thành:{" "}
                                                     <strong>{formatDate(goal.dueDate)}</strong>
                                                 </p>
                                             )}
@@ -945,8 +946,9 @@ export const StudyPlanPage: React.FC = () => {
                                                                         (d) =>
                                                                             WEEKDAYS_OPTIONS.find(
                                                                                 (w) => w.value === d
-                                                                            )?.label || d
+                                                                            )?.label || ""
                                                                     )
+                                                                    .filter(Boolean)
                                                                     .join(", ")}
                                                                 )
                                                             </span>
@@ -997,13 +999,18 @@ export const StudyPlanPage: React.FC = () => {
                                     onClick={() => void aiJob.cancel()}
                                     className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50 shrink-0"
                                 >
-                                    Hủy tác vụ
+                                    Hủy yêu cầu
                                 </Button>
                             </CardContent>
                         </Card>
                     )}
 
-                    {aiJob.error && <ErrorBanner title="Lỗi tạo lộ trình AI" message={aiJob.error} />}
+                    {aiJob.error && (
+                        <ErrorBanner
+                            title="Lỗi tạo lộ trình AI"
+                            message={getFriendlyErrorMessage(aiJob.error, "Không thể tạo lộ trình AI. Vui lòng thử lại.")}
+                        />
+                    )}
 
                     {isLoadingPlan ? (
                         <LoadingState label="Đang tải chi tiết lộ trình AI..." />
@@ -1033,7 +1040,7 @@ export const StudyPlanPage: React.FC = () => {
                                         <div className="flex items-center gap-2">
                                             <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
                                                 <Sparkles className="h-4 w-4 text-primary" />
-                                                <span>Đề xuất lộ trình #{currentPlan.id}</span>
+                                                <span>Đề xuất lộ trình học tập</span>
                                             </CardTitle>
                                             <Badge
                                                 variant={
@@ -1051,10 +1058,9 @@ export const StudyPlanPage: React.FC = () => {
                                                     : "Chờ bạn duyệt"}
                                             </Badge>
                                         </div>
-                                        {currentPlan.model && (
+                                        {currentPlan.createdAt && (
                                             <p className="text-[11px] text-muted-foreground">
-                                                Mô hình: {currentPlan.model} • Tạo lúc{" "}
-                                                {formatDateTime(currentPlan.createdAt)}
+                                                Tạo lúc {formatDateTime(currentPlan.createdAt)}
                                             </p>
                                         )}
                                     </div>
@@ -1110,12 +1116,12 @@ export const StudyPlanPage: React.FC = () => {
                                                                 )}
                                                                 {item.decision === "ACCEPTED" && (
                                                                     <Badge variant="success">
-                                                                        Đã chấp nhận (đã thêm Task)
+                                                                        Đã chấp nhận (đã thêm nhiệm vụ)
                                                                     </Badge>
                                                                 )}
                                                                 {item.decision === "EDITED" && (
                                                                     <Badge variant="success">
-                                                                        Đã sửa & chấp nhận (đã thêm Task)
+                                                                        Đã sửa & chấp nhận (đã thêm nhiệm vụ)
                                                                     </Badge>
                                                                 )}
                                                                 {item.decision === "REJECTED" && (

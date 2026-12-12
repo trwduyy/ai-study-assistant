@@ -17,6 +17,8 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getQuizDifficultyLabel } from "../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const QuizTakePage: React.FC = () => {
@@ -66,7 +68,7 @@ export const QuizTakePage: React.FC = () => {
 
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể khởi tạo lượt làm bài.");
+                setError(getFriendlyErrorMessage(err, "Không thể khởi tạo lượt làm bài."));
             } finally {
                 setIsLoading(false);
             }
@@ -158,24 +160,24 @@ export const QuizTakePage: React.FC = () => {
                 idempotencyKeyRef.current
             );
 
-            toast.success("Nộp bài thi thành công!");
+            toast.success("Nộp bài Quiz thành công!");
             navigate(`/attempts/${result.attemptId}`);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Nộp bài thi thất bại. Vui lòng bấm thử lại.");
+            toast.error(getFriendlyErrorMessage(err, "Nộp bài Quiz thất bại. Vui lòng bấm thử lại."));
         } finally {
             setIsSubmitting(false);
         }
     };
 
     if (isLoading) {
-        return <LoadingState text="Đang chuẩn bị đề thi và tạo lượt làm bài..." />;
+        return <LoadingState text="Đang chuẩn bị bài Quiz và tạo lượt làm bài..." />;
     }
 
     if (error || !quiz) {
         return (
             <ErrorBanner
-                title="Không thể làm bài thi"
-                message={error || "Bài thi không tồn tại."}
+                title="Không thể làm bài Quiz"
+                message={error || "Bài Quiz không tồn tại."}
                 onRetry={() => window.location.reload()}
             />
         );
@@ -225,11 +227,7 @@ export const QuizTakePage: React.FC = () => {
                                     }
                                     className="text-xs"
                                 >
-                                    {quiz.difficulty === "EASY"
-                                        ? "Dễ"
-                                        : quiz.difficulty === "HARD"
-                                        ? "Khó"
-                                        : "Vừa"}
+                                    {getQuizDifficultyLabel(quiz.difficulty)}
                                 </Badge>
                             </div>
                             <p className="text-xs text-slate-500">

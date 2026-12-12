@@ -15,19 +15,8 @@ import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
-
-const ROLE_LABELS: Record<string, string> = {
-    STUDENT: "Sinh viên",
-    TEACHER: "Giảng viên",
-    ADMIN: "Quản trị viên"
-};
-
-const REPORT_TYPE_LABELS: Record<string, string> = {
-    AI_INACCURATE: "AI trả lời sai",
-    CLASS_ABUSE: "Vi phạm lớp học",
-    CHAT_ABUSE: "Tin nhắn vi phạm",
-    OTHER: "Khác"
-};
+import { getReportTypeLabel, getRoleLabel } from "../../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
 interface AdminOverviewState {
     totalUsers: number;
@@ -64,9 +53,7 @@ export const AdminDashboardPage: React.FC = () => {
             setError(null);
         } catch (err: unknown) {
             setError(
-                err instanceof Error
-                    ? err.message
-                    : "Không thể tải dữ liệu tổng quan quản trị."
+                getFriendlyErrorMessage(err, "Không thể tải dữ liệu tổng quan quản trị.")
             );
         } finally {
             setIsLoading(false);
@@ -236,7 +223,7 @@ export const AdminDashboardPage: React.FC = () => {
                                         <p className="text-[11px] text-slate-500 truncate">{u.email}</p>
                                     </div>
                                     <Badge variant="outline" className="text-[10px] shrink-0">
-                                        {ROLE_LABELS[u.role] ?? u.role}
+                                        {getRoleLabel(u.role)}
                                     </Badge>
                                 </div>
                             ))
@@ -320,9 +307,8 @@ export const AdminDashboardPage: React.FC = () => {
                                 >
                                     <div className="flex items-center justify-between gap-2">
                                         <Badge variant="warning" className="text-[10px]">
-                                            {REPORT_TYPE_LABELS[rep.type] ?? rep.type}
+                                            {getReportTypeLabel(rep.type)}
                                         </Badge>
-                                        <span className="text-[10px] text-slate-400">#{rep.id}</span>
                                     </div>
                                     <p className="text-xs text-slate-700 line-clamp-2">{rep.detail}</p>
                                 </div>

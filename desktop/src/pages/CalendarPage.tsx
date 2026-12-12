@@ -61,6 +61,8 @@ import {
 } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
+import { formatTimezoneLabel } from "../utils/displayLabels";
 
 const WEEKDAY_LABELS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
 
@@ -176,7 +178,7 @@ function getSourceBadge(source: EventSource): React.ReactNode {
     if (source === "ICS" || source === "CSV") {
         return (
             <Badge variant="outline" icon={<FileSpreadsheet className="h-3 w-3 text-slate-600" />} className="text-[10px]">
-                {source}
+                Lịch đã nhập
             </Badge>
         );
     }
@@ -310,7 +312,7 @@ export const CalendarPage: React.FC = () => {
                 });
             }
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải lịch học tổng hợp.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải lịch học tổng hợp."));
         } finally {
             setIsLoading(false);
         }
@@ -469,7 +471,7 @@ export const CalendarPage: React.FC = () => {
             setIsPersonalModalOpen(false);
             void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lưu sự kiện cá nhân thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Lưu sự kiện cá nhân thất bại."));
         } finally {
             setIsSavingPersonal(false);
         }
@@ -558,7 +560,7 @@ export const CalendarPage: React.FC = () => {
             setIsClassEventModalOpen(false);
             void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lưu sự kiện lớp học thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Lưu sự kiện lớp học thất bại."));
         } finally {
             setIsSavingClassEvent(false);
         }
@@ -583,7 +585,7 @@ export const CalendarPage: React.FC = () => {
             setSelectedEvent(null);
             void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa/hủy sự kiện.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa/hủy sự kiện."));
         } finally {
             setIsDeletingEvent(false);
         }
@@ -625,7 +627,7 @@ export const CalendarPage: React.FC = () => {
                     : preview.items.map((item) => item.itemIndex)
             );
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể đọc tệp lịch.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể đọc tệp lịch."));
         } finally {
             setIsPreviewingImport(false);
         }
@@ -655,7 +657,7 @@ export const CalendarPage: React.FC = () => {
             resetImportModal();
             void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xác nhận nhập lịch thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xác nhận nhập lịch thất bại."));
         } finally {
             setIsConfirmingImport(false);
         }
@@ -675,7 +677,7 @@ export const CalendarPage: React.FC = () => {
             );
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể khởi tạo kết nối Google Calendar."
+                getFriendlyErrorMessage(err, "Không thể khởi tạo kết nối Google Calendar.")
             );
         } finally {
             setIsAuthorizingGoogle(false);
@@ -704,9 +706,10 @@ export const CalendarPage: React.FC = () => {
             void fetchCalendarEvents();
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Đồng bộ Google Calendar thất bại. Hãy kiểm tra lại bước cấp quyền."
+                getFriendlyErrorMessage(
+                    err,
+                    "Đồng bộ Google Calendar thất bại. Hãy kiểm tra lại bước cấp quyền."
+                )
             );
         } finally {
             setIsSyncingGoogle(false);
@@ -738,7 +741,7 @@ export const CalendarPage: React.FC = () => {
             void fetchCalendarEvents();
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể ngắt kết nối Google Calendar."
+                getFriendlyErrorMessage(err, "Không thể ngắt kết nối Google Calendar.")
             );
         } finally {
             setIsDisconnectingGoogle(false);
@@ -757,7 +760,7 @@ export const CalendarPage: React.FC = () => {
                         <span>Lịch học tổng hợp & Sự kiện</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Hợp nhất lịch học lớp, bài kiểm tra, cuộc họp Meet, sự kiện cá nhân và Google Calendar (múi giờ {defaultTimezone}).
+                        Hợp nhất lịch học lớp, bài kiểm tra, cuộc họp Google Meet, sự kiện cá nhân và Google Calendar (múi giờ {formatTimezoneLabel(defaultTimezone)}).
                     </p>
                 </div>
 
@@ -770,7 +773,7 @@ export const CalendarPage: React.FC = () => {
                     >
                         <Globe className="h-3.5 w-3.5 text-emerald-600" />
                         <span>
-                            {googleStatus.connected ? "Google Calendar (Đã nối)" : "Google Calendar"}
+                            {googleStatus.connected ? "Google Calendar (Đã kết nối)" : "Google Calendar"}
                         </span>
                     </Button>
 
@@ -781,7 +784,7 @@ export const CalendarPage: React.FC = () => {
                         className="gap-1.5 text-xs"
                     >
                         <UploadCloud className="h-3.5 w-3.5 text-primary" />
-                        <span>Nhập .ics / CSV</span>
+                        <span>Nhập lịch từ tệp</span>
                     </Button>
 
                     {isTeacherOrAdmin && (
@@ -1180,6 +1183,11 @@ export const CalendarPage: React.FC = () => {
                                     })()}
                                     {getSourceBadge(selectedEvent.source)}
                                     {getStatusBadge(selectedEvent.status)}
+                                    {(selectedEvent.readOnly || selectedEvent.source === "GOOGLE") && (
+                                        <Badge variant="outline" icon={<Lock className="h-3 w-3" />} className="text-[11px]">
+                                            Chỉ xem
+                                        </Badge>
+                                    )}
                                 </div>
                                 <DialogTitle className="text-lg font-bold text-slate-900">
                                     {selectedEvent.title}
@@ -1208,7 +1216,7 @@ export const CalendarPage: React.FC = () => {
                                         </span>
                                     </p>
                                     <p className="text-[11px] text-slate-500 pl-6">
-                                        Múi giờ gốc: {selectedEvent.timezone}
+                                        Múi giờ: {formatTimezoneLabel(selectedEvent.timezone)}
                                     </p>
                                 </div>
 
@@ -1242,7 +1250,7 @@ export const CalendarPage: React.FC = () => {
                                             className="gap-1.5 text-xs shrink-0"
                                         >
                                             <ExternalLink className="h-3.5 w-3.5" />
-                                            <span>Mở link Google Meet</span>
+                                            <span>Mở Google Meet</span>
                                         </Button>
                                     </div>
                                 )}
@@ -1251,10 +1259,10 @@ export const CalendarPage: React.FC = () => {
                                     <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
                                         <Lock className="h-4 w-4 shrink-0 text-slate-500" />
                                         <span>
-                                            <strong>Chỉ đọc:</strong>{" "}
+                                            <strong>Chỉ xem:</strong>{" "}
                                             {selectedEvent.source === "GOOGLE"
                                                 ? "Sự kiện được đồng bộ từ Google Calendar nên chỉ hỗ trợ xem."
-                                                : "Sự kiện lớp học do giảng viên quản lý."}
+                                                : "Lịch do giảng viên tạo, bạn không thể chỉnh sửa."}
                                         </span>
                                     </div>
                                 )}
@@ -1369,7 +1377,7 @@ export const CalendarPage: React.FC = () => {
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
-                                Link họp trực tuyến (tùy chọn)
+                                Đường dẫn họp trực tuyến (tùy chọn)
                             </label>
                             <Input
                                 type="url"
@@ -1492,7 +1500,7 @@ export const CalendarPage: React.FC = () => {
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
-                                Dán link Google Meet (thủ công)
+                                Dán đường dẫn Google Meet (thủ công)
                             </label>
                             <Input
                                 type="url"
@@ -1747,7 +1755,7 @@ export const CalendarPage: React.FC = () => {
                         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5">
                             <p className="font-semibold">Quyền truy cập sử dụng:</p>
                             <p>
-                                • Phạm vi chỉ đọc (<code>calendar.readonly</code>), không tạo, sửa hay xóa sự kiện trên tài khoản Google của bạn.
+                                • Chỉ xem — hệ thống không tạo, chỉnh sửa hay xóa sự kiện trên Google Calendar của bạn.
                             </p>
                             <p>
                                 • Các sự kiện đồng bộ từ Google sẽ hiển thị ở chế độ chỉ đọc trên lịch học.

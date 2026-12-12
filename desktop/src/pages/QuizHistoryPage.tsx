@@ -18,6 +18,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface HistoryEntry {
     attempt: QuizAttemptSummary;
@@ -65,7 +66,7 @@ export const QuizHistoryPage: React.FC = () => {
                 setEntries(all);
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể tải lịch sử làm bài.");
+                setError(getFriendlyErrorMessage(err, "Không thể tải lịch sử làm bài."));
             } finally {
                 setIsLoading(false);
             }
@@ -75,7 +76,7 @@ export const QuizHistoryPage: React.FC = () => {
     }, []);
 
     if (isLoading) {
-        return <LoadingState text="Đang tải lịch sử các lượt làm bài quiz..." />;
+        return <LoadingState text="Đang tải lịch sử các lượt làm bài Quiz..." />;
     }
 
     if (error) {

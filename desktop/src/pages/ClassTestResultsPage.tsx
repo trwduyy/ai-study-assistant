@@ -21,6 +21,8 @@ import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { formatDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
+import { formatScore } from "../utils/displayLabels";
 
 export const ClassTestResultsPage: React.FC = () => {
     const { testId } = useParams<{ testId: string }>();
@@ -40,7 +42,7 @@ export const ClassTestResultsPage: React.FC = () => {
             setResults(data);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải kết quả bài kiểm tra.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải kết quả bài kiểm tra."));
         } finally {
             setIsLoading(false);
         }
@@ -138,7 +140,7 @@ export const ClassTestResultsPage: React.FC = () => {
                             <div>
                                 <p className="text-xs font-semibold text-slate-500 uppercase">Điểm trung bình</p>
                                 <h3 className="text-2xl font-extrabold text-primary mt-1">
-                                    {results.averageScore.toFixed(1)} <span className="text-sm font-normal text-slate-400">/ 10</span>
+                                    {formatScore(results.averageScore)}
                                 </h3>
                                 <p className="text-xs text-slate-500 mt-0.5">Toàn bộ lớp</p>
                             </div>
@@ -155,7 +157,7 @@ export const ClassTestResultsPage: React.FC = () => {
                             <div>
                                 <p className="text-xs font-semibold text-slate-500 uppercase">Điểm cao nhất</p>
                                 <h3 className="text-2xl font-extrabold text-emerald-600 mt-1">
-                                    {results.highestScore.toFixed(1)} <span className="text-sm font-normal text-slate-400">/ 10</span>
+                                    {formatScore(results.highestScore)}
                                 </h3>
                                 <p className="text-xs text-emerald-600 font-medium mt-0.5">Thành tích cao</p>
                             </div>
@@ -172,7 +174,7 @@ export const ClassTestResultsPage: React.FC = () => {
                             <div>
                                 <p className="text-xs font-semibold text-slate-500 uppercase">Điểm thấp nhất</p>
                                 <h3 className="text-2xl font-extrabold text-rose-600 mt-1">
-                                    {results.lowestScore.toFixed(1)} <span className="text-sm font-normal text-slate-400">/ 10</span>
+                                    {formatScore(results.lowestScore)}
                                 </h3>
                                 <p className="text-xs text-rose-600 font-medium mt-0.5">Cần hỗ trợ ôn tập</p>
                             </div>
@@ -234,10 +236,18 @@ export const ClassTestResultsPage: React.FC = () => {
                                             </td>
                                             <td className="py-3.5 px-4 text-center">
                                                 <Badge
-                                                    variant={st.bestScore >= 7.0 ? "success" : st.bestScore >= 5.0 ? "warning" : "danger"}
+                                                    variant={
+                                                        typeof st.bestScore !== "number" || Number.isNaN(st.bestScore)
+                                                            ? "outline"
+                                                            : st.bestScore >= 7.0
+                                                            ? "success"
+                                                            : st.bestScore >= 5.0
+                                                            ? "warning"
+                                                            : "danger"
+                                                    }
                                                     className="text-xs font-bold px-2.5 py-0.5"
                                                 >
-                                                    {st.bestScore.toFixed(1)} / 10
+                                                    {formatScore(st.bestScore)}
                                                 </Badge>
                                             </td>
                                             <td className="py-3.5 px-4 text-xs text-slate-500">

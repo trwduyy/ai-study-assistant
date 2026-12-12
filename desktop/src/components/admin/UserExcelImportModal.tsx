@@ -146,14 +146,14 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                         <FileSpreadsheet className="h-5 w-5 text-primary" />
                         <span>
                             {isStudents
-                                ? "Import Excel Tài khoản Sinh viên (.xlsx)"
-                                : "Import Excel Tài khoản Giảng viên (.xlsx)"}
+                                ? "Nhập Excel tài khoản Sinh viên"
+                                : "Nhập Excel tài khoản Giảng viên"}
                         </span>
                     </DialogTitle>
                     <DialogDescription>
                         {isStudents
-                            ? 'Tải tệp mẫu (cột: student_code, full_name, email, administrative_class). Mật khẩu mặc định: "Test@12345".'
-                            : 'Tải tệp mẫu (cột: teacher_code, full_name, email). Mật khẩu mặc định: "Test@12345".'}
+                            ? 'Tải tệp mẫu (cột: Mã sinh viên, Họ và tên, Email, Lớp hành chính). Mật khẩu mặc định: "Test@12345".'
+                            : 'Tải tệp mẫu (cột: Mã giảng viên, Họ và tên, Email). Mật khẩu mặc định: "Test@12345".'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -169,7 +169,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                             className="gap-1.5 text-xs"
                         >
                             <Download className="h-3.5 w-3.5" />
-                            <span>{isDownloading ? "Đang tải..." : "Tải tệp .xlsx mẫu"}</span>
+                            <span>{isDownloading ? "Đang tải..." : "Tải tệp Excel mẫu"}</span>
                         </Button>
 
                         <input
@@ -192,8 +192,8 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                 {isPreviewing
                                     ? "Đang kiểm tra tệp..."
                                     : activePreview
-                                    ? "Chọn tệp .xlsx khác"
-                                    : "Chọn tệp .xlsx để xem trước"}
+                                    ? "Chọn tệp Excel khác"
+                                    : "Chọn tệp Excel để xem trước"}
                             </span>
                         </Button>
 
@@ -256,7 +256,7 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                                     <span>
                                         Phát hiện <strong>{activePreview.errorCount}</strong> dòng bị
                                         lỗi. Vui lòng chỉnh sửa tệp Excel và tải lên lại trước khi
-                                        xác nhận import.
+                                        xác nhận nhập.
                                     </span>
                                 </div>
                             )}
@@ -387,8 +387,8 @@ export const UserExcelImportModal: React.FC<UserExcelImportModalProps> = ({
                         disabled={!activePreview || !activePreview.canConfirm || isConfirming}
                     >
                         {isConfirming
-                            ? "Đang import..."
-                            : `Xác nhận Import (${activePreview?.validCount ?? 0} tài khoản)`}
+                            ? "Đang nhập..."
+                            : `Xác nhận nhập (${activePreview?.validCount ?? 0} tài khoản)`}
                     </Button>
                 </DialogFooter>
             </DialogContent>

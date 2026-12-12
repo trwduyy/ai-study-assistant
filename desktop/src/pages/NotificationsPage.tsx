@@ -28,6 +28,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface EventTypeDisplayMeta {
     label: string;
@@ -118,7 +119,7 @@ const EVENT_TYPE_LABELS: Record<string, EventTypeDisplayMeta> = {
     },
     NEW_MESSAGE: {
         label: "Tin nhắn mới",
-        description: "Thông báo khi có tin nhắn mới trong phòng lớp hoặc chat 1-1.",
+        description: "Thông báo khi có tin nhắn mới trong phòng lớp hoặc nhắn tin riêng.",
         category: "Tin nhắn"
     }
 };
@@ -126,7 +127,7 @@ const EVENT_TYPE_LABELS: Record<string, EventTypeDisplayMeta> = {
 function getEventMeta(type: string): EventTypeDisplayMeta {
     return (
         EVENT_TYPE_LABELS[type] ?? {
-            label: type,
+            label: "Thông báo hệ thống",
             description: "Thông báo cập nhật hoạt động hệ thống.",
             category: "Khác"
         }
@@ -230,7 +231,7 @@ export const NotificationsPage: React.FC = () => {
                 setListError(null);
             } catch (err: unknown) {
                 setListError(
-                    err instanceof Error ? err.message : "Không thể tải danh sách thông báo."
+                    getFriendlyErrorMessage(err, "Không thể tải danh sách thông báo.")
                 );
             } finally {
                 setIsLoadingList(false);
@@ -277,7 +278,7 @@ export const NotificationsPage: React.FC = () => {
             setNextCursor(res.nextCursor);
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể tải thêm thông báo cũ hơn."
+                getFriendlyErrorMessage(err, "Không thể tải thêm thông báo cũ hơn.")
             );
         } finally {
             setIsLoadingMore(false);
@@ -321,7 +322,7 @@ export const NotificationsPage: React.FC = () => {
             setSettingsError(null);
         } catch (err: unknown) {
             setSettingsError(
-                err instanceof Error ? err.message : "Không thể tải cấu hình thông báo."
+                getFriendlyErrorMessage(err, "Không thể tải cài đặt thông báo.")
             );
         } finally {
             setIsLoadingSettings(false);
@@ -351,10 +352,10 @@ export const NotificationsPage: React.FC = () => {
             const saved = await notificationService.updateSettings(settings);
             setSettings(saved);
             setHasUnsavedSettings(false);
-            toast.success("Đã lưu cấu hình kênh nhận thông báo!");
+            toast.success("Đã lưu cài đặt thông báo!");
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể lưu cấu hình thông báo."
+                getFriendlyErrorMessage(err, "Không thể lưu cài đặt thông báo.")
             );
         } finally {
             setIsSavingSettings(false);
@@ -563,7 +564,7 @@ export const NotificationsPage: React.FC = () => {
                 {/* TAB 2: Notification Delivery Preferences */}
                 <TabsContent value="settings" className="space-y-4">
                     {isLoadingSettings ? (
-                        <LoadingState label="Đang tải cấu hình thông báo..." />
+                        <LoadingState label="Đang tải cài đặt thông báo..." />
                     ) : settingsError ? (
                         <ErrorBanner
                             title="Lỗi tải cài đặt thông báo"

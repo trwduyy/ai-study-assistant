@@ -19,7 +19,7 @@ export const NotFoundPage: React.FC = () => {
                     </div>
                     <div className="space-y-1.5">
                         <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                            Mã lỗi 404
+                            Không tìm thấy trang
                         </p>
                         <h1 className="text-xl font-bold text-slate-900">
                             Không tìm thấy trang

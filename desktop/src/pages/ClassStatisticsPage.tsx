@@ -25,6 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 export const ClassStatisticsPage: React.FC = () => {
     const navigate = useNavigate();
@@ -44,7 +45,7 @@ export const ClassStatisticsPage: React.FC = () => {
             setClasses(clsRes.items);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải dữ liệu thống kê lớp.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải dữ liệu thống kê lớp."));
         } finally {
             setIsLoading(false);
         }
@@ -72,7 +73,10 @@ export const ClassStatisticsPage: React.FC = () => {
     const testChartData = dashboard.recentTestResults.map((t) => ({
         name: t.title.length > 22 ? `${t.title.slice(0, 20)}…` : t.title,
         className: t.className,
-        averageScore: Number(t.averageScore.toFixed(2)),
+        averageScore:
+            typeof t.averageScore === "number" && !Number.isNaN(t.averageScore)
+                ? Number(t.averageScore.toFixed(2))
+                : 0,
         submittedStudents: t.submittedStudents
     }));
 
@@ -163,7 +167,7 @@ export const ClassStatisticsPage: React.FC = () => {
                                     <XAxis dataKey="name" stroke="#64748B" fontSize={11} />
                                     <YAxis stroke="#64748B" fontSize={11} domain={[0, 10]} />
                                     <Tooltip
-                                        formatter={(value) => [`${value} / 10`, "Điểm TB"]}
+                                        formatter={(value) => [`${value} / 10`, "Điểm trung bình"]}
                                     />
                                     <Bar dataKey="averageScore" fill="#2563EB" radius={[6, 6, 0, 0]} maxBarSize={48} />
                                 </BarChart>

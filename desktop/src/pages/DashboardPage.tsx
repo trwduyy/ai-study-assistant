@@ -50,6 +50,7 @@ import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { formatDateTime, formatShortDate, formatTime, formatWeekdayDate } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 export const DashboardPage: React.FC = () => {
     const navigate = useNavigate();
@@ -99,7 +100,7 @@ export const DashboardPage: React.FC = () => {
             );
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể cập nhật trạng thái nhiệm vụ."
+                getFriendlyErrorMessage(err, "Không thể cập nhật trạng thái nhiệm vụ.")
             );
         } finally {
             setTogglingTaskId(null);
@@ -124,7 +125,7 @@ export const DashboardPage: React.FC = () => {
             setReviewTopics(recsData);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải dữ liệu bảng điều khiển.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải dữ liệu tổng quan học tập."));
         } finally {
             setIsLoading(false);
         }
@@ -300,7 +301,7 @@ export const DashboardPage: React.FC = () => {
                                                 </Badge>
                                                 {deadlineStr && (
                                                     <Badge variant={isOverdue ? "danger" : "warning"} className="text-[10px]">
-                                                        {isOverdue ? "Đã quá hạn" : `Hạn: ${formatDateTime(deadlineStr)}`}
+                                                        {isOverdue ? "Đã quá hạn" : `Hạn nộp: ${formatDateTime(deadlineStr)}`}
                                                     </Badge>
                                                 )}
                                             </div>
@@ -405,7 +406,7 @@ export const DashboardPage: React.FC = () => {
                                                 className="text-xs h-8 gap-1 text-teal-700 border-teal-200 hover:bg-teal-50 shrink-0"
                                             >
                                                 <Video className="w-3.5 h-3.5" />
-                                                <span>Mở Meet</span>
+                                                <span>Mở Google Meet</span>
                                             </Button>
                                         )}
                                     </div>
@@ -487,7 +488,7 @@ export const DashboardPage: React.FC = () => {
                                                     {task.priority === "HIGH"
                                                         ? "Cao"
                                                         : task.priority === "MEDIUM"
-                                                        ? "TB"
+                                                        ? "Trung bình"
                                                         : "Thấp"}
                                                 </Badge>
                                             )}
@@ -551,7 +552,7 @@ export const DashboardPage: React.FC = () => {
                                                 return (
                                                     <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-elevated text-xs space-y-1">
                                                         <p className="font-semibold text-slate-900">{data.quizTitle}</p>
-                                                        <p className="text-primary font-bold">Điểm số: {data.score}/10</p>
+                                                        <p className="text-primary font-bold">Điểm số: {data.score}/{overview?.maxScoreScale || 10}</p>
                                                         <p className="text-slate-400 text-[10px]">{data.date}</p>
                                                     </div>
                                                 );
@@ -626,7 +627,7 @@ export const DashboardPage: React.FC = () => {
                                     </p>
                                     {item.suggestedAction && (
                                         <p className="text-[11px] font-medium text-primary">
-                                            👉 {item.suggestedAction}
+                                            → {item.suggestedAction}
                                         </p>
                                     )}
                                 </div>

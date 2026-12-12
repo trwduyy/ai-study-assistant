@@ -46,6 +46,7 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { formatDateTime, formatShortDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { EmptyState } from "../components/common/EmptyState";
 
 export const AssignmentDetailPage: React.FC = () => {
@@ -119,7 +120,7 @@ export const AssignmentDetailPage: React.FC = () => {
 
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải thông tin bài tập.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải thông tin bài tập."));
         } finally {
             setIsLoading(false);
         }
@@ -146,7 +147,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     : res.items;
             setSubmissions(filteredItems);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải danh sách bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải danh sách bài nộp."));
         } finally {
             setIsSubmissionsLoading(false);
         }
@@ -169,7 +170,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setDownloadingAttachmentId(attachmentId);
             await assignmentService.downloadAttachment(assignment.id, attachmentId, fileName);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải tệp đính kèm đề bài.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải tệp đính kèm đề bài."));
         } finally {
             setDownloadingAttachmentId(null);
         }
@@ -184,7 +185,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setDownloadingSubmissionFileId(fileId);
             await assignmentService.downloadSubmissionFile(submissionId, fileId, fileName);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải tệp bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải tệp bài nộp."));
         } finally {
             setDownloadingSubmissionFileId(null);
         }
@@ -198,7 +199,7 @@ export const AssignmentDetailPage: React.FC = () => {
             const detail = await assignmentService.getSubmissionDetail(submissionId);
             setSelectedSubmissionDetail(detail);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải chi tiết bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải chi tiết bài nộp."));
             setIsSubmissionDetailOpen(false);
         } finally {
             setIsLoadingSubmissionDetail(false);
@@ -218,7 +219,7 @@ export const AssignmentDetailPage: React.FC = () => {
                 setGradeFeedback(detail.feedback);
             }
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải nội dung bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải nội dung bài nộp."));
         } finally {
             setIsLoadingGradingDetail(false);
         }
@@ -247,7 +248,7 @@ export const AssignmentDetailPage: React.FC = () => {
             toast.success("Nộp bài tập thành công!");
         } catch (err: unknown) {
             // Do NOT reset idempotencyKeyRef.current so retry keeps the same key
-            toast.error(err instanceof Error ? err.message : "Nộp bài thất bại. Bạn có thể nhấn thử lại.");
+            toast.error(getFriendlyErrorMessage(err, "Nộp bài thất bại. Bạn có thể nhấn thử lại."));
         } finally {
             setIsSubmitting(false);
         }
@@ -262,7 +263,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setQuizAnswers({});
             quizStartTimeRef.current = Date.now();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể bắt đầu làm bài tập Quiz.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể bắt đầu làm bài tập Quiz."));
         } finally {
             setIsStartingQuiz(false);
         }
@@ -302,7 +303,7 @@ export const AssignmentDetailPage: React.FC = () => {
             toast.success(`Hoàn thành Quiz! Điểm: ${result.score}/${result.maxScore} (${result.correctCount}/${result.totalQuestions} câu đúng)`);
             await fetchAssignmentData();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Nộp bài Quiz thất bại. Bạn có thể thử lại.");
+            toast.error(getFriendlyErrorMessage(err, "Nộp bài Quiz thất bại. Bạn có thể thử lại."));
         } finally {
             setIsSubmitting(false);
         }
@@ -330,7 +331,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setSelectedSubForGrade(null);
             void fetchSubmissionsList();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Chấm điểm thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Chấm điểm thất bại."));
         } finally {
             setIsGrading(false);
         }
@@ -352,7 +353,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setReopenReason("");
             void fetchSubmissionsList();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Mở lại nộp bài thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Mở lại nộp bài thất bại."));
         } finally {
             setIsReopening(false);
         }
@@ -527,7 +528,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                         Giảng viên đã mở lại bài nộp — Yêu cầu nộp lại
                                     </h3>
                                     <Badge variant="warning" className="text-xs font-semibold">
-                                        Mở lại nộp
+                                        Được mở lại nộp
                                     </Badge>
                                 </div>
                                 {mySubmission.feedback && (
@@ -552,7 +553,9 @@ export const AssignmentDetailPage: React.FC = () => {
                                         Kết quả chấm bài của Giảng viên
                                     </h3>
                                     <Badge variant="success" className="text-sm font-bold px-3 py-1">
-                                        Điểm: {mySubmission.score} / {assignment.maxScore}
+                                        {typeof mySubmission.score === "number"
+                                            ? `Điểm: ${mySubmission.score} / ${assignment.maxScore}`
+                                            : "Chưa chấm"}
                                     </Badge>
                                 </div>
                                 <div className="p-3.5 rounded-lg bg-white border border-emerald-200 space-y-1">
@@ -625,7 +628,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                         className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 disabled:opacity-50"
                                                     >
                                                         <Download className="w-3.5 h-3.5" />
-                                                        {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải về"}
+                                                        {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}
                                                     </button>
                                                 </div>
                                             ))}
@@ -784,7 +787,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                 const emptyFiles = incoming.filter((f) => f.size === 0);
                                                                 if (emptyFiles.length > 0) {
                                                                     toast.error(
-                                                                        `Tệp "${emptyFiles[0].name}" bị rỗng (0 byte), vui lòng chọn tệp có nội dung.`
+                                                                        `Tệp "${emptyFiles[0].name}" không có nội dung, vui lòng chọn tệp có nội dung.`
                                                                     );
                                                                 }
                                                                 const validIncoming = incoming.filter((f) => f.size > 0);
@@ -880,7 +883,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                     className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 disabled:opacity-50"
                                                                 >
                                                                     <Download className="w-3.5 h-3.5" />
-                                                                    {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải về"}
+                                                                    {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}
                                                                 </button>
                                                             </div>
                                                         ))}
@@ -989,7 +992,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     >
                                                         {sub.status === "REOPENED" ||
                                                         (sub.status === "RETURNED" && typeof sub.score !== "number")
-                                                            ? "Được mở lại"
+                                                            ? "Được mở lại nộp"
                                                             : sub.status === "GRADED" || sub.status === "RETURNED"
                                                             ? "Đã chấm"
                                                             : "Đã nộp"}
@@ -1155,7 +1158,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
                             <Award className="w-5 h-5 text-primary" />
-                            Chấm điểm bài nộp - {selectedSubForGrade?.studentName}
+                            Chấm điểm bài nộp - {selectedSubForGrade?.studentName || "sinh viên"}
                         </DialogTitle>
                     </DialogHeader>
 
@@ -1277,7 +1280,7 @@ export const AssignmentDetailPage: React.FC = () => {
                             <Input
                                 value={reopenReason}
                                 onChange={(e) => setReopenReason(e.target.value)}
-                                placeholder="Ví dụ: Cho phép nộp bổ sung file báo cáo thiếu..."
+                                placeholder="Ví dụ: Cho phép nộp bổ sung tệp báo cáo thiếu..."
                                 disabled={isReopening}
                             />
                         </div>

@@ -22,6 +22,7 @@ import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { formatDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface EnrichedTest extends ClassTest {
     className: string;
@@ -61,7 +62,7 @@ export const TestsListPage: React.FC = () => {
             setTests(flattened);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách bài kiểm tra.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách bài kiểm tra."));
         } finally {
             setIsLoading(false);
         }
@@ -140,7 +141,7 @@ export const TestsListPage: React.FC = () => {
                                             variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
                                             className="text-[11px] font-semibold shrink-0"
                                         >
-                                            {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã đóng"}
+                                            {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
                                         </Badge>
                                     </div>
 
@@ -183,7 +184,7 @@ export const TestsListPage: React.FC = () => {
                                                 onClick={() => navigate(`/tests/${test.id}/take`)}
                                                 className="text-xs font-semibold ml-auto h-8 gap-1"
                                             >
-                                                <span>Làm bài thi</span>
+                                                <span>Làm bài kiểm tra</span>
                                                 <ArrowRight className="w-3.5 h-3.5" />
                                             </Button>
                                         )}

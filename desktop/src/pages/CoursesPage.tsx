@@ -23,6 +23,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { Pagination } from "../components/ui/pagination";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const CoursesPage: React.FC = () => {
@@ -56,7 +57,7 @@ export const CoursesPage: React.FC = () => {
             setCurrentPage(page);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách khóa học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách khóa học."));
         } finally {
             setIsLoading(false);
         }
@@ -97,7 +98,7 @@ export const CoursesPage: React.FC = () => {
             toast.success(`Đã xóa khóa học "${course.name}"`);
             setCourses((prev) => prev.filter((c) => c.id !== course.id));
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa khóa học thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa khóa học thất bại."));
         }
     };
 
@@ -132,7 +133,7 @@ export const CoursesPage: React.FC = () => {
             }
             setIsModalOpen(false);
         } catch (err: unknown) {
-            setFormError(err instanceof Error ? err.message : "Thao tác thất bại.");
+            setFormError(getFriendlyErrorMessage(err, "Thao tác thất bại."));
         } finally {
             setIsSubmitting(false);
         }
@@ -151,7 +152,7 @@ export const CoursesPage: React.FC = () => {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Khóa học & Tài liệu học tập</h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Quản lý môn học, cấu trúc chương mục và không gian học tập tích hợp AI
+                        Quản lý khóa học, cấu trúc chương mục và không gian học tập tích hợp AI
                     </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -161,7 +162,7 @@ export const CoursesPage: React.FC = () => {
                         className="gap-2"
                     >
                         <Layers className="w-4 h-4 text-emerald-600" />
-                        <span>Bộ thẻ Flashcard</span>
+                        <span>Bộ thẻ Flashcards</span>
                     </Button>
                     <Button onClick={handleOpenCreateModal} className="gap-2">
                         <Plus className="w-4 h-4" />
@@ -233,7 +234,7 @@ export const CoursesPage: React.FC = () => {
                                                 size="sm"
                                                 onClick={(e) => handleOpenEditModal(course, e)}
                                                 className="h-8 w-8 p-0 text-slate-500 hover:text-slate-800"
-                                                title="Sửa khóa học"
+                                                title="Chỉnh sửa khóa học"
                                             >
                                                 <Edit2 className="w-3.5 h-3.5" />
                                             </Button>
@@ -321,7 +322,7 @@ export const CoursesPage: React.FC = () => {
 
                             <div>
                                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1.5">
-                                    Tên môn học / Khóa học <span className="text-rose-500">*</span>
+                                    Tên khóa học <span className="text-rose-500">*</span>
                                 </label>
                                 <Input
                                     type="text"
@@ -339,7 +340,7 @@ export const CoursesPage: React.FC = () => {
                                 </label>
                                 <textarea
                                     className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary min-h-[90px]"
-                                    placeholder="Nội dung chính, mục tiêu hoặc ghi chú của môn học..."
+                                    placeholder="Nội dung chính, mục tiêu hoặc ghi chú của khóa học..."
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
                                 />

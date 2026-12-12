@@ -30,6 +30,7 @@ import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatTime, formatWeekdayDate } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 function toDateTimeLocalValue(date: Date): string {
     const year = date.getFullYear();
@@ -85,7 +86,7 @@ export const TeacherMeetingsPage: React.FC = () => {
             setMeetings(onlyMeetings);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách cuộc họp lớp.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách cuộc họp lớp."));
         } finally {
             setIsLoading(false);
         }
@@ -140,7 +141,7 @@ export const TeacherMeetingsPage: React.FC = () => {
             setIsCreateOpen(false);
             void fetchMeetings();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo cuộc họp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo cuộc họp thất bại."));
         } finally {
             setIsSaving(false);
         }
@@ -153,7 +154,7 @@ export const TeacherMeetingsPage: React.FC = () => {
             toast.success("Đã hủy cuộc họp.");
             void fetchMeetings();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Hủy cuộc họp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Hủy cuộc họp thất bại."));
         }
     };
 
@@ -176,7 +177,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                     className="gap-2 text-xs"
                 >
                     <Plus className="h-4 w-4" />
-                    <span>Tạo cuộc họp Meet mới</span>
+                    <span>Tạo cuộc họp Google Meet mới</span>
                 </Button>
             </div>
 
@@ -192,7 +193,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                 <EmptyState
                     icon={<Video className="h-12 w-12 text-slate-300" />}
                     title="Chưa có cuộc họp lớp nào"
-                    description="Tạo cuộc họp mới và dán link Google Meet để gửi thông báo ngay cho sinh viên."
+                    description="Tạo cuộc họp mới và dán đường dẫn Google Meet để gửi thông báo ngay cho sinh viên."
                     action={
                         taughtClasses.length > 0 ? (
                             <Button onClick={openCreateModal} className="gap-2 text-xs">
@@ -364,7 +365,7 @@ export const TeacherMeetingsPage: React.FC = () => {
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
-                                Dán link Google Meet
+                                Dán đường dẫn Google Meet
                             </label>
                             <Input
                                 type="url"
@@ -380,6 +381,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                             <textarea
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
+                                placeholder="Nhập nội dung hoặc lưu ý cho buổi học trực tuyến..."
                                 rows={3}
                                 disabled={isSaving}
                                 className="w-full text-sm rounded-lg border border-border p-2.5"

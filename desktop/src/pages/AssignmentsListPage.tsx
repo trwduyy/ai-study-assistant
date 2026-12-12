@@ -24,6 +24,7 @@ import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { formatDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface EnrichedAssignment extends AssignmentSummary {
     className: string;
@@ -64,7 +65,7 @@ export const AssignmentsListPage: React.FC = () => {
             setAssignments(flattened);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách bài tập.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách bài tập."));
         } finally {
             setIsLoading(false);
         }
@@ -180,7 +181,7 @@ export const AssignmentsListPage: React.FC = () => {
                                                     ? "Đã chấm"
                                                     : assign.mySubmissionStatus === "SUBMITTED"
                                                     ? "Đã nộp"
-                                                    : "Mở lại"}
+                                                    : "Được mở lại nộp"}
                                             </Badge>
                                         )}
                                         <Button

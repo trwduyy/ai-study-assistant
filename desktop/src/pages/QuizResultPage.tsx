@@ -19,6 +19,7 @@ import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 export const QuizResultPage: React.FC = () => {
     const { attemptId } = useParams<{ attemptId: string }>();
@@ -37,7 +38,7 @@ export const QuizResultPage: React.FC = () => {
                 setAttempt(data);
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể tải kết quả bài thi.");
+                setError(getFriendlyErrorMessage(err, "Không thể tải kết quả bài Quiz."));
             } finally {
                 setIsLoading(false);
             }
@@ -113,7 +114,7 @@ export const QuizResultPage: React.FC = () => {
                             >
                                 <span className="text-2xl leading-none">{attempt.score}</span>
                                 <span className="text-[10px] uppercase font-bold mt-1 text-slate-400">
-                                    /{attempt.maxScore}
+                                    /{attempt.maxScore || 10}
                                 </span>
                             </div>
 

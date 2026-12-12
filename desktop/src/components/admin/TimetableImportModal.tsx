@@ -23,6 +23,7 @@ import {
     DialogTitle
 } from "../ui/dialog";
 import { ErrorBanner } from "../common/ErrorBanner";
+import { getImportFieldLabel } from "../../utils/displayLabels";
 
 interface TimetableImportModalProps {
     open: boolean;
@@ -138,12 +139,12 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <CalendarDays className="h-5 w-5 text-primary" />
-                        <span>Import Thời khóa biểu & Tạo Lớp môn học (.xlsx)</span>
+                        <span>Nhập thời khóa biểu & Tạo lớp môn học (Excel)</span>
                     </DialogTitle>
                     <DialogDescription>
-                        Tự động gộp nhiều ca học/tuần có cùng (class_name, teacher_email) thành 1
-                        lớp học phần, đồng bộ phòng chat lớp và kiểm tra trùng giờ Giảng viên / Sinh
-                        viên.
+                        Tự động gộp nhiều ca học/tuần có cùng tên lớp và email giảng viên thành 1
+                        lớp học phần, đồng bộ nhóm trò chuyện lớp và kiểm tra trùng giờ Giảng viên /
+                        Sinh viên.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -159,7 +160,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                             className="gap-1.5 text-xs"
                         >
                             <Download className="h-3.5 w-3.5" />
-                            <span>{isDownloading ? "Đang tải..." : "Tải tệp .xlsx mẫu"}</span>
+                            <span>{isDownloading ? "Đang tải..." : "Tải tệp Excel mẫu"}</span>
                         </Button>
 
                         <input
@@ -182,8 +183,8 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                 {isPreviewing
                                     ? "Đang phân tích & kiểm tra trùng lịch..."
                                     : preview
-                                    ? "Chọn tệp .xlsx khác"
-                                    : "Chọn tệp .xlsx để xem trước"}
+                                    ? "Chọn tệp Excel khác"
+                                    : "Chọn tệp Excel để xem trước"}
                             </span>
                         </Button>
 
@@ -233,7 +234,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                 : "text-emerald-700"
                                         }`}
                                     >
-                                        Lỗi cứng
+                                        Lỗi dữ liệu
                                     </p>
                                     <p
                                         className={`text-lg font-bold ${
@@ -280,14 +281,15 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                         <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
                                         <span>
                                             Lỗi dữ liệu bắt buộc ({preview.errors.length}) — Không
-                                            thể xác nhận import cho đến khi sửa tệp:
+                                            thể xác nhận nhập cho đến khi sửa tệp:
                                         </span>
                                     </div>
                                     <ul className="space-y-1 text-xs text-rose-700 max-h-40 overflow-y-auto pl-6 list-disc">
                                         {preview.errors.map((errItem, idx) => (
                                             <li key={idx}>
                                                 <strong>Dòng {errItem.rowNumber}</strong> (
-                                                {errItem.field}): {errItem.message}
+                                                {getImportFieldLabel(errItem.field)}):{" "}
+                                                {errItem.message}
                                             </li>
                                         ))}
                                     </ul>
@@ -325,7 +327,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                         </span>
                                                         <p className="text-[11px] text-muted-foreground">
                                                             Lớp mới: <strong>{c.sourceClassName}</strong>{" "}
-                                                            (Dòng {c.sourceRowNumber}) đụng với{" "}
+                                                            (Dòng {c.sourceRowNumber}) trùng lịch với{" "}
                                                             <strong>{c.conflictingTitle}</strong> (
                                                             {c.conflictSource === "EXISTING_DB"
                                                                 ? "Lịch đã có trong hệ thống"
@@ -356,7 +358,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                         </span>
                                                         <p className="text-[11px] text-muted-foreground">
                                                             Lớp mới: <strong>{c.sourceClassName}</strong>{" "}
-                                                            (Dòng {c.sourceRowNumber}) đụng với{" "}
+                                                            (Dòng {c.sourceRowNumber}) trùng lịch với{" "}
                                                             <strong>{c.conflictingTitle}</strong> (
                                                             {c.conflictSource === "EXISTING_DB"
                                                                 ? "Lịch đã có trong hệ thống"
@@ -486,14 +488,25 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                                                             </p>
                                                         </td>
                                                         <td className="py-2 px-2.5 whitespace-nowrap">
-                                                            {slot.dayOfWeekLabel} • {slot.startTime}
-                                                            -{slot.endTime}
+                                                            {slot.dayOfWeekLabel ||
+                                                            slot.startTime ||
+                                                            slot.endTime
+                                                                ? `${slot.dayOfWeekLabel || "Chưa cập nhật"} • ${
+                                                                      slot.startTime && slot.endTime
+                                                                          ? `${slot.startTime}-${slot.endTime}`
+                                                                          : slot.startTime ||
+                                                                            slot.endTime ||
+                                                                            "Chưa cập nhật"
+                                                                  }`
+                                                                : "Chưa cập nhật"}
                                                         </td>
                                                         <td className="py-2 px-2.5">
                                                             {slot.room || "—"}
                                                         </td>
                                                         <td className="py-2 px-2.5 whitespace-nowrap text-muted-foreground">
-                                                            {slot.startDate} → {slot.endDate}
+                                                            {slot.startDate || slot.endDate
+                                                                ? `${slot.startDate || "Chưa cập nhật"} → ${slot.endDate || "Chưa cập nhật"}`
+                                                                : "Chưa cập nhật"}
                                                         </td>
                                                         <td className="py-2 px-2.5">
                                                             {slot.valid ? (

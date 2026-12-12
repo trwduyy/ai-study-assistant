@@ -36,6 +36,7 @@ import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { DateInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { Pagination } from "../components/ui/pagination";
 
 export const ClassesPage: React.FC = () => {
@@ -90,7 +91,7 @@ export const ClassesPage: React.FC = () => {
             }
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách lớp học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách lớp học."));
         } finally {
             setIsLoading(false);
         }
@@ -159,7 +160,7 @@ export const ClassesPage: React.FC = () => {
             toast.success("Tạo lớp học thành công!");
             void fetchClasses();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo lớp học thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo lớp học thất bại."));
         } finally {
             setIsSubmitting(false);
         }
@@ -197,7 +198,7 @@ export const ClassesPage: React.FC = () => {
             void fetchClasses();
             void fetchMyJoinRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể gửi yêu cầu tham gia lớp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể gửi yêu cầu tham gia lớp."));
         } finally {
             setIsJoining(false);
         }
@@ -431,9 +432,9 @@ export const ClassesPage: React.FC = () => {
                                                 }`}
                                             >
                                                 {isOwner
-                                                    ? "Chủ nhiệm"
+                                                    ? "Giảng viên phụ trách"
                                                     : isCo
-                                                    ? "Đồng giảng dạy"
+                                                    ? "Giảng viên đồng giảng dạy"
                                                     : "Sinh viên"}
                                             </Badge>
                                         </div>
@@ -484,8 +485,8 @@ export const ClassesPage: React.FC = () => {
                                                 <Users className="w-3.5 h-3.5" />
                                                 <strong>{cls.memberCount}</strong> thành viên
                                             </span>
-                                            <span className="truncate max-w-[140px]" title={cls.ownerName}>
-                                                GV: {cls.ownerName}
+                                            <span className="truncate max-w-[180px]" title={cls.ownerName || "Chưa cập nhật"}>
+                                                Giảng viên phụ trách: {cls.ownerName || "Chưa cập nhật"}
                                             </span>
                                         </div>
                                     </div>
@@ -558,7 +559,7 @@ export const ClassesPage: React.FC = () => {
                                     {hasCopiedCode ? (
                                         <>
                                             <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                            Đã chép
+                                            Đã sao chép
                                         </>
                                     ) : (
                                         <>

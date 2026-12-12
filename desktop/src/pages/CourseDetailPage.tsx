@@ -41,6 +41,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getMaterialCategoryLabel, getQuizDifficultyLabel } from "../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const CourseDetailPage: React.FC = () => {
@@ -102,7 +104,7 @@ export const CourseDetailPage: React.FC = () => {
             void fetchQuizzes();
         },
         onError: (errMsg) => {
-            toast.error(errMsg);
+            toast.error(getFriendlyErrorMessage(errMsg, "Không thể tạo bài Quiz. Vui lòng thử lại."));
         }
     });
 
@@ -119,7 +121,7 @@ export const CourseDetailPage: React.FC = () => {
             setQuizzes(quizzesData.items);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải chi tiết khóa học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải chi tiết khóa học."));
         } finally {
             setIsLoading(false);
         }
@@ -212,7 +214,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             setIsChapterModalOpen(false);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác chương thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác chương thất bại."));
         }
     };
 
@@ -231,7 +233,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             toast.success("Đã xóa chương.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa chương thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa chương thất bại."));
         }
     };
 
@@ -306,7 +308,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             setIsTopicModalOpen(false);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác chủ đề thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác chủ đề thất bại."));
         }
     };
 
@@ -333,7 +335,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             toast.success("Đã xóa chủ đề.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa chủ đề thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa chủ đề thất bại."));
         }
     };
 
@@ -376,7 +378,7 @@ export const CourseDetailPage: React.FC = () => {
             setIsUploadModalOpen(false);
             setUploadFile(null);
         } catch (err: unknown) {
-            setUploadError(err instanceof Error ? err.message : "Tải lên tài liệu thất bại.");
+            setUploadError(getFriendlyErrorMessage(err, "Tải lên tài liệu thất bại."));
         } finally {
             setIsUploading(false);
         }
@@ -388,9 +390,9 @@ export const CourseDetailPage: React.FC = () => {
             setMaterials((prev) =>
                 prev.map((m) => (m.id === materialId ? { ...m, status: "EXTRACTING" } : m))
             );
-            toast.info("Đã yêu cầu trích xuất lại văn bản.");
+            toast.info("Đã gửi yêu cầu đọc lại nội dung tài liệu.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể kích hoạt trích xuất lại.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể đọc lại tài liệu. Vui lòng thử lại."));
         }
     };
 
@@ -402,7 +404,7 @@ export const CourseDetailPage: React.FC = () => {
             setMaterials((prev) => prev.filter((m) => m.id !== material.id));
             toast.success("Đã xóa tài liệu.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa tài liệu thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa tài liệu thất bại."));
         }
     };
 
@@ -427,7 +429,7 @@ export const CourseDetailPage: React.FC = () => {
             return;
         }
         if (quizSelectedMaterialIds.length === 0) {
-            toast.error("Vui lòng chọn ít nhất 1 tài liệu đã trích xuất.");
+            toast.error("Vui lòng chọn ít nhất 1 tài liệu đã sẵn sàng học.");
             return;
         }
 
@@ -442,7 +444,7 @@ export const CourseDetailPage: React.FC = () => {
             });
             startQuizJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Yêu cầu tạo quiz thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Yêu cầu tạo Quiz thất bại."));
         }
     };
 
@@ -489,9 +491,6 @@ export const CourseDetailPage: React.FC = () => {
                     <div className="space-y-1">
                         <div className="flex items-center gap-2.5">
                             <h1 className="text-2xl font-bold text-slate-900">{course.name}</h1>
-                            <Badge variant="outline" className="text-xs">
-                                Phiên bản #{course.version}
-                            </Badge>
                         </div>
                         <p className="text-sm text-slate-500 max-w-2xl">
                             {course.description || "Chưa có mô tả cho khóa học này."}
@@ -697,7 +696,7 @@ export const CourseDetailPage: React.FC = () => {
 
                             {quizzes.length === 0 ? (
                                 <p className="text-xs text-slate-400 py-3 text-center">
-                                    Chưa có bài quiz nào. Nhấn "Tạo Quiz bằng AI" để tự động sinh câu hỏi trắc nghiệm.
+                                    Chưa có bài Quiz nào. Nhấn "Tạo Quiz bằng AI" để tự động sinh câu hỏi trắc nghiệm.
                                 </p>
                             ) : (
                                 <div className="space-y-2">
@@ -721,11 +720,7 @@ export const CourseDetailPage: React.FC = () => {
                                                         }
                                                         className="text-[10px] py-0 px-1.5"
                                                     >
-                                                        {quiz.difficulty === "EASY"
-                                                            ? "Dễ"
-                                                            : quiz.difficulty === "HARD"
-                                                            ? "Khó"
-                                                            : "Vừa"}
+                                                        {getQuizDifficultyLabel(quiz.difficulty)}
                                                     </Badge>
                                                     <span className="text-[11px] text-slate-500">
                                                         {quiz.questionCount} câu
@@ -759,14 +754,14 @@ export const CourseDetailPage: React.FC = () => {
                                         <FileText className="w-5 h-5 text-primary" />
                                         <span>
                                             {selectedTopicId
-                                                ? `Tài liệu: ${allTopics.find((t) => t.id === selectedTopicId)?.title}`
+                                                ? `Tài liệu: ${allTopics.find((t) => t.id === selectedTopicId)?.title || "Tài liệu học tập"}`
                                                 : selectedChapterId
                                                 ? `Tài liệu trong chương`
                                                 : "Toàn bộ tài liệu môn học"}
                                         </span>
                                     </h2>
                                     <p className="text-xs text-slate-500 mt-0.5">
-                                        Danh sách tài liệu đã trích xuất, sẵn sàng cho tóm tắt và hỏi đáp AI
+                                        Danh sách tài liệu đã sẵn sàng cho tóm tắt và hỏi đáp AI
                                     </p>
                                 </div>
                                 <Button
@@ -783,7 +778,7 @@ export const CourseDetailPage: React.FC = () => {
                                 <EmptyState
                                     icon={<FileText className="w-8 h-8 text-slate-400" />}
                                     title="Chưa có tài liệu nào"
-                                    description="Tải lên tài liệu dạng PDF, DOCX hoặc TXT để AI trích xuất nội dung và hỗ trợ học tập."
+                                    description="Tải lên tài liệu dạng PDF, DOCX hoặc TXT để AI đọc nội dung và hỗ trợ học tập."
                                     action={
                                         <Button
                                             size="sm"
@@ -815,14 +810,6 @@ export const CourseDetailPage: React.FC = () => {
                                                     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
                                                 };
 
-                                                const categoryName: Record<string, string> = {
-                                                    SLIDE: "Bài giảng",
-                                                    LECTURE_NOTE: "Ghi chú",
-                                                    TEXTBOOK: "Giáo trình",
-                                                    EXERCISE: "Bài tập",
-                                                    OTHER: "Khác"
-                                                };
-
                                                 return (
                                                     <TableRow key={mat.id} className="hover:bg-slate-50/80">
                                                         <TableCell className="font-medium text-slate-900 max-w-xs truncate">
@@ -833,25 +820,25 @@ export const CourseDetailPage: React.FC = () => {
                                                         </TableCell>
                                                         <TableCell>
                                                             <span className="text-xs text-slate-600">
-                                                                {categoryName[mat.category] || mat.category}
+                                                                {getMaterialCategoryLabel(mat.category)}
                                                             </span>
                                                         </TableCell>
                                                         <TableCell>
                                                             {mat.status === "EXTRACTED" ? (
                                                                 <Badge variant="success" className="gap-1 text-[11px]">
                                                                     <CheckCircle2 className="w-3 h-3" />
-                                                                    <span>Sẵn sàng</span>
+                                                                    <span>Đã sẵn sàng học</span>
                                                                 </Badge>
                                                             ) : mat.status === "EXTRACTING" ? (
                                                                 <Badge variant="warning" className="gap-1 text-[11px] animate-pulse">
                                                                     <RefreshCw className="w-3 h-3 animate-spin" />
-                                                                    <span>Đang trích xuất</span>
+                                                                    <span>Đang đọc nội dung tài liệu...</span>
                                                                 </Badge>
                                                             ) : (
                                                                 <div className="flex items-center gap-1.5">
                                                                     <Badge variant="danger" className="gap-1 text-[11px]">
                                                                         <AlertCircle className="w-3 h-3" />
-                                                                        <span>Lỗi trích xuất</span>
+                                                                        <span>Không đọc được tệp</span>
                                                                     </Badge>
                                                                     <Button
                                                                         variant="ghost"
@@ -1075,11 +1062,11 @@ export const CourseDetailPage: React.FC = () => {
                                     disabled={isUploading}
                                     className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                 >
-                                    <option value="SLIDE">Bài giảng (Slide)</option>
-                                    <option value="LECTURE_NOTE">Ghi chú bài học (Lecture Note)</option>
-                                    <option value="TEXTBOOK">Giáo trình / Sách (Textbook)</option>
-                                    <option value="EXERCISE">Bài tập & Đáp án (Exercise)</option>
-                                    <option value="OTHER">Tài liệu khác (Other)</option>
+                                    <option value="SLIDE">Bài giảng</option>
+                                    <option value="LECTURE_NOTE">Ghi chú bài học</option>
+                                    <option value="TEXTBOOK">Giáo trình / Sách</option>
+                                    <option value="EXERCISE">Bài tập & Đáp án</option>
+                                    <option value="OTHER">Tài liệu khác</option>
                                 </select>
                             </div>
 
@@ -1208,7 +1195,7 @@ export const CourseDetailPage: React.FC = () => {
                                 </label>
                                 <Input
                                     type="text"
-                                    placeholder="Ví dụ: Kiểm soát tắc nghẽn, Sliding Window..."
+                                    placeholder="Ví dụ: Kiểm soát tắc nghẽn, Cửa sổ trượt..."
                                     value={quizTopic}
                                     onChange={(e) => setQuizTopic(e.target.value)}
                                     disabled={isQuizJobLoading}
@@ -1222,7 +1209,7 @@ export const CourseDetailPage: React.FC = () => {
                                 <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1.5 bg-slate-50/50">
                                     {materials.filter((m) => m.status === "EXTRACTED").length === 0 ? (
                                         <p className="text-xs text-slate-400 p-2 text-center">
-                                            Chưa có tài liệu nào ở trạng thái "Sẵn sàng" để sinh quiz.
+                                            Chưa có tài liệu nào ở trạng thái "Đã sẵn sàng học" để tạo Quiz.
                                         </p>
                                     ) : (
                                         materials
@@ -1272,7 +1259,7 @@ export const CourseDetailPage: React.FC = () => {
                                         onClick={cancelQuizJob}
                                         className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
                                     >
-                                        Hủy tác vụ
+                                        Hủy yêu cầu
                                     </Button>
                                 </div>
                             )}

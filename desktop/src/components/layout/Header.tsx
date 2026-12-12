@@ -52,7 +52,7 @@ function formatRelativeTime(isoDate: string): string {
     return formatShortDate(isoDate, "");
 }
 
-export const Header: React.FC<HeaderProps> = ({ title = "Bảng điều khiển" }) => {
+export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
     const { user, logout } = useAuth();
     const { status } = useWebSocket();
     const {
@@ -173,6 +173,7 @@ export const Header: React.FC<HeaderProps> = ({ title = "Bảng điều khiển"
                                 ) : (
                                     recentNotifications.slice(0, 10).map((item) => {
                                         const isUnread = !item.readAt;
+                                        const relativeTime = formatRelativeTime(item.createdAt);
                                         return (
                                             <DropdownMenu.Item
                                                 key={item.id}
@@ -201,10 +202,12 @@ export const Header: React.FC<HeaderProps> = ({ title = "Bảng điều khiển"
                                                         >
                                                             {item.title}
                                                         </p>
-                                                        <span className="shrink-0 text-[10px] text-muted-foreground flex items-center gap-0.5">
-                                                            <Clock className="h-2.5 w-2.5" />
-                                                            {formatRelativeTime(item.createdAt)}
-                                                        </span>
+                                                        {relativeTime && (
+                                                            <span className="shrink-0 text-[10px] text-muted-foreground flex items-center gap-0.5">
+                                                                <Clock className="h-2.5 w-2.5" />
+                                                                {relativeTime}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
                                                         {item.body}
@@ -244,7 +247,7 @@ export const Header: React.FC<HeaderProps> = ({ title = "Bảng điều khiển"
                                 <AvatarFallback>{initials}</AvatarFallback>
                             </Avatar>
                             <span className="hidden max-w-36 truncate text-sm font-medium text-foreground md:inline">
-                                {user?.fullName}
+                                {user?.fullName || user?.email || "Người dùng"}
                             </span>
                             <ChevronDown className="hidden h-4 w-4 text-muted-foreground md:block" />
                         </button>
@@ -256,7 +259,7 @@ export const Header: React.FC<HeaderProps> = ({ title = "Bảng điều khiển"
                         >
                             <div className="border-b border-border px-3 py-2">
                                 <p className="truncate text-sm font-medium text-foreground">
-                                    {user?.fullName}
+                                    {user?.fullName || user?.email || "Người dùng"}
                                 </p>
                                 <p className="truncate text-xs text-muted-foreground">
                                     {user?.email}

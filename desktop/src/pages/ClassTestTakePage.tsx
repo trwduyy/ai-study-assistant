@@ -19,6 +19,8 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
+import { formatPercentage } from "../utils/displayLabels";
 
 export const ClassTestTakePage: React.FC = () => {
     const { testId } = useParams<{ testId: string }>();
@@ -56,7 +58,7 @@ export const ClassTestTakePage: React.FC = () => {
 
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể bắt đầu làm bài kiểm tra.");
+                setError(getFriendlyErrorMessage(err, "Không thể bắt đầu làm bài kiểm tra."));
             } finally {
                 setIsLoading(false);
             }
@@ -127,7 +129,7 @@ export const ClassTestTakePage: React.FC = () => {
             setSubmitResult(res);
             toast.success(isAuto ? "Đã tự động nộp bài kiểm tra thành công!" : "Nộp bài kiểm tra thành công!");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Nộp bài thất bại. Bạn có thể nhấn thử lại.");
+            toast.error(getFriendlyErrorMessage(err, "Nộp bài thất bại. Bạn có thể nhấn thử lại."));
         } finally {
             setIsSubmitting(false);
         }
@@ -158,7 +160,7 @@ export const ClassTestTakePage: React.FC = () => {
 
     // Success Result Screen
     if (submitResult) {
-        const percentage = Math.round((submitResult.correctCount / submitResult.totalQuestions) * 100);
+        const percentage = formatPercentage(submitResult.correctCount, submitResult.totalQuestions);
 
         return (
             <div className="max-w-2xl mx-auto p-6 space-y-6">
@@ -245,7 +247,7 @@ export const ClassTestTakePage: React.FC = () => {
                     <div className="w-48 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
                             className="h-full bg-primary rounded-full transition-all duration-300"
-                            style={{ width: `${(answeredCount / totalCount) * 100}%` }}
+                            style={{ width: `${formatPercentage(answeredCount, totalCount)}%` }}
                         />
                     </div>
                 </div>
@@ -281,7 +283,7 @@ export const ClassTestTakePage: React.FC = () => {
                         className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-xs h-9"
                     >
                         <Send className="w-3.5 h-3.5" />
-                        {isSubmitting ? "Đang nộp..." : "Nộp bài thi"}
+                        {isSubmitting ? "Đang nộp..." : "Nộp bài kiểm tra"}
                     </Button>
                 </div>
             </div>
@@ -365,7 +367,7 @@ export const ClassTestTakePage: React.FC = () => {
                     className="gap-2 bg-emerald-600 hover:bg-emerald-700"
                 >
                     <Send className="w-4 h-4" />
-                    {isSubmitting ? "Đang gửi bài..." : "Hoàn thành & Nộp bài thi"}
+                    {isSubmitting ? "Đang gửi bài..." : "Hoàn thành & Nộp bài"}
                 </Button>
             </div>
         </div>

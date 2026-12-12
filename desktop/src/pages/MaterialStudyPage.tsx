@@ -47,6 +47,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDate, formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const MaterialStudyPage: React.FC = () => {
@@ -90,7 +91,7 @@ export const MaterialStudyPage: React.FC = () => {
             toast.success("Bản tóm tắt đã hoàn thành!");
             await fetchSummaries();
         },
-        onError: (err) => toast.error(err)
+        onError: (err) => toast.error(getFriendlyErrorMessage(err, "Không thể tạo bản tóm tắt. Vui lòng thử lại."))
     });
 
     // -------------------------------------------------------------
@@ -149,7 +150,7 @@ export const MaterialStudyPage: React.FC = () => {
                 setExplanationResult(payload);
             }
         },
-        onError: (err) => toast.error(err)
+        onError: (err) => toast.error(getFriendlyErrorMessage(err, "Không thể giải thích khái niệm. Vui lòng thử lại."))
     });
 
     // -------------------------------------------------------------
@@ -165,7 +166,7 @@ export const MaterialStudyPage: React.FC = () => {
             void fetchSummaries();
             void fetchChatSessions(data.courseId);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải thông tin tài liệu.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải thông tin tài liệu."));
         } finally {
             setIsLoading(false);
         }
@@ -242,7 +243,7 @@ export const MaterialStudyPage: React.FC = () => {
             });
             startSummaryJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Yêu cầu tóm tắt thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Yêu cầu tóm tắt thất bại."));
         }
     };
 
@@ -257,7 +258,7 @@ export const MaterialStudyPage: React.FC = () => {
             }
             toast.success("Đã xóa bản tóm tắt.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa thất bại."));
         }
     };
 
@@ -280,7 +281,7 @@ export const MaterialStudyPage: React.FC = () => {
             setNewChatTitle("");
             toast.success("Tạo phiên hỏi đáp thành công!");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo phiên chat thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo phiên hỏi đáp thất bại."));
         }
     };
 
@@ -325,7 +326,7 @@ export const MaterialStudyPage: React.FC = () => {
 
             setChatMessages((prev) => [...prev, assistantMsg]);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không nhận được phản hồi từ AI.");
+            toast.error(getFriendlyErrorMessage(err, "Không nhận được phản hồi từ AI."));
         } finally {
             setIsSendingMessage(false);
         }
@@ -346,7 +347,7 @@ export const MaterialStudyPage: React.FC = () => {
             setFeedbackMessageId(null);
             setFeedbackReason("");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Gửi báo cáo thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Gửi báo cáo thất bại."));
         } finally {
             setIsSubmittingFeedback(false);
         }
@@ -369,7 +370,7 @@ export const MaterialStudyPage: React.FC = () => {
             });
             startExplainJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Yêu cầu giải thích thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Yêu cầu giải thích thất bại."));
         }
     };
 
@@ -414,10 +415,10 @@ export const MaterialStudyPage: React.FC = () => {
                         className="text-xs"
                     >
                         {material.status === "EXTRACTED"
-                            ? "Sẵn sàng"
+                            ? "Đã sẵn sàng học"
                             : material.status === "EXTRACTING"
-                            ? "Đang trích xuất"
-                            : "Lỗi"}
+                            ? "Đang đọc nội dung tài liệu..."
+                            : "Không đọc được tệp"}
                     </Badge>
                 </div>
                 <div className="flex items-center gap-2">
@@ -428,7 +429,7 @@ export const MaterialStudyPage: React.FC = () => {
                         className="gap-1.5 text-xs"
                     >
                         <Download className="w-3.5 h-3.5" />
-                        <span>Tải file gốc</span>
+                        <span>Tải tệp gốc</span>
                     </Button>
                 </div>
             </div>
@@ -446,7 +447,7 @@ export const MaterialStudyPage: React.FC = () => {
                     </TabsTrigger>
                     <TabsTrigger value="chat" className="gap-2 text-xs font-medium">
                         <MessageSquare className="w-4 h-4 text-primary" />
-                        <span>Hỏi đáp Grounded</span>
+                        <span>Hỏi đáp theo tài liệu</span>
                     </TabsTrigger>
                     <TabsTrigger value="explain" className="gap-2 text-xs font-medium">
                         <HelpCircle className="w-4 h-4 text-emerald-600" />
@@ -459,12 +460,12 @@ export const MaterialStudyPage: React.FC = () => {
                 {/* ========================================================= */}
                 <TabsContent value="content" className="pt-4 space-y-4">
                     {isChunksLoading ? (
-                        <LoadingState text="Đang tải các đoạn văn bản trích xuất..." />
+                        <LoadingState text="Đang tải nội dung tài liệu..." />
                     ) : chunks.length === 0 ? (
                         <EmptyState
                             icon={<FileText className="w-8 h-8 text-slate-400" />}
-                            title="Tài liệu chưa có nội dung trích xuất"
-                            description="Tài liệu có thể đang được hệ thống phân tách văn bản bất đồng bộ hoặc gặp sự cố định dạng."
+                            title="Chưa đọc được nội dung tài liệu"
+                            description="Tài liệu đang được xử lý hoặc có định dạng chưa được hỗ trợ."
                             action={
                                 <Button
                                     size="sm"
@@ -472,7 +473,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     className="gap-1.5"
                                 >
                                     <RefreshCw className="w-3.5 h-3.5" />
-                                    <span>Trích xuất lại</span>
+                                    <span>Đọc lại tài liệu</span>
                                 </Button>
                             }
                         />
@@ -489,8 +490,6 @@ export const MaterialStudyPage: React.FC = () => {
                                                 <span>
                                                     Trang {chunk.pageFrom} - {chunk.pageTo}
                                                 </span>
-                                                <span className="text-slate-300">•</span>
-                                                <span>{chunk.tokenCount} tokens</span>
                                             </div>
                                             <Button
                                                 variant="ghost"
@@ -607,9 +606,6 @@ export const MaterialStudyPage: React.FC = () => {
                                                         ? "Tóm tắt vừa"
                                                         : "Tóm tắt chi tiết"}
                                                 </Badge>
-                                                <Badge variant="outline" className="text-[11px] text-slate-500">
-                                                    Model: {activeSummary.model}
-                                                </Badge>
                                                 <span className="text-xs text-slate-400">
                                                     {formatDateTime(activeSummary.createdAt)}
                                                 </span>
@@ -706,9 +702,6 @@ export const MaterialStudyPage: React.FC = () => {
                                                             {formatDate(sum.createdAt)}
                                                         </p>
                                                     </div>
-                                                    <span className="text-[10px] font-mono text-slate-400">
-                                                        #{sum.id}
-                                                    </span>
                                                 </div>
                                             ))}
                                         </div>
@@ -745,7 +738,7 @@ export const MaterialStudyPage: React.FC = () => {
 
                                     {chatSessions.length === 0 ? (
                                         <p className="text-xs text-slate-400 py-3 text-center">
-                                            Chưa có phiên chat nào. Bấm "+" để bắt đầu.
+                                            Chưa có phiên hỏi đáp nào. Bấm "+" để bắt đầu.
                                         </p>
                                     ) : (
                                         <div className="space-y-1.5 max-h-[420px] overflow-y-auto">
@@ -799,7 +792,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     <div className="flex items-center gap-2">
                                         <Bot className="w-4 h-4 text-primary" />
                                         <span className="font-semibold text-slate-800">
-                                            {chatSessions.find((s) => s.id === activeSessionId)?.title || "Phiên chat AI"}
+                                            {chatSessions.find((s) => s.id === activeSessionId)?.title || "Phiên hỏi đáp AI"}
                                         </span>
                                     </div>
                                     <span className="text-[11px] text-slate-400">
@@ -965,7 +958,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     </label>
                                     <Input
                                         type="text"
-                                        placeholder="Ví dụ: Three-way Handshake, Sliding Window, Congestion Window..."
+                                        placeholder="Ví dụ: Bắt tay ba bước, Cửa sổ trượt, Kiểm soát tắc nghẽn..."
                                         value={explainConcept}
                                         onChange={(e) => setExplainConcept(e.target.value)}
                                         required
@@ -1046,11 +1039,6 @@ export const MaterialStudyPage: React.FC = () => {
                                             {explanationResult.grounded ? "Bám sát tài liệu" : "Kiến thức mở rộng"}
                                         </Badge>
                                     </div>
-                                    {explanationResult.model && (
-                                        <span className="text-[11px] text-slate-400">
-                                            {explanationResult.model}
-                                        </span>
-                                    )}
                                 </div>
 
                                 <div className="prose prose-sm max-w-none text-slate-800 leading-relaxed">

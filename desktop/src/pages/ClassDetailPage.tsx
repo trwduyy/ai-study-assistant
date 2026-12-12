@@ -66,6 +66,12 @@ import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
+import {
+    formatMimeTypeLabel,
+    getClassStatusLabel,
+    getQuizDifficultyLabel
+} from "../utils/displayLabels";
 
 type TabKey = "feed" | "materials" | "ai-quiz" | "assignments" | "tests" | "members";
 
@@ -189,7 +195,7 @@ export const ClassDetailPage: React.FC = () => {
             setClassroom(data);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải thông tin lớp học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải thông tin lớp học."));
         } finally {
             setIsLoading(false);
         }
@@ -207,7 +213,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await classroomService.getPosts(numericClassId);
             setPosts(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải bảng tin.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải bảng tin."));
         } finally {
             setIsPostsLoading(false);
         }
@@ -220,7 +226,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await classroomService.getMaterials(numericClassId);
             setMaterials(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải tài liệu lớp.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải tài liệu lớp."));
         } finally {
             setIsMaterialsLoading(false);
         }
@@ -233,7 +239,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await assignmentService.getAssignments(numericClassId);
             setAssignments(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải danh sách bài tập.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải danh sách bài tập."));
         } finally {
             setIsAssignmentsLoading(false);
         }
@@ -246,7 +252,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await testService.getTests(numericClassId);
             setTests(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải bài kiểm tra.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải bài kiểm tra."));
         } finally {
             setIsTestsLoading(false);
         }
@@ -263,7 +269,7 @@ export const ClassDetailPage: React.FC = () => {
             setMembers(memsRes.items);
             setJoinRequests(reqsRes.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải thành viên lớp.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải thành viên lớp."));
         } finally {
             setIsMembersLoading(false);
         }
@@ -311,7 +317,7 @@ export const ClassDetailPage: React.FC = () => {
             setPostPinned(false);
             void fetchPosts();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Đăng bài thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Đăng bài thất bại."));
         } finally {
             setIsPosting(false);
         }
@@ -325,7 +331,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success(post.pinned ? "Đã bỏ ghim bài đăng." : "Đã ghim bài đăng lên đầu bảng tin.");
             void fetchPosts();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác ghim thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác ghim thất bại."));
         }
     };
 
@@ -338,7 +344,7 @@ export const ClassDetailPage: React.FC = () => {
             setPosts((prev) => prev.filter((item) => item.id !== post.id));
             toast.success("Đã xóa thông báo khỏi bảng tin.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa thông báo.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa thông báo."));
         }
     };
 
@@ -365,7 +371,7 @@ export const ClassDetailPage: React.FC = () => {
             setUploadFile(null);
             void fetchMaterials();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tải tài liệu thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tải tài liệu thất bại."));
         } finally {
             setIsUploading(false);
         }
@@ -376,7 +382,7 @@ export const ClassDetailPage: React.FC = () => {
             setDownloadingMaterialId(mat.id);
             await classroomService.downloadMaterial(mat.id, mat.fileName);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải tệp tài liệu.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải tệp tài liệu."));
         } finally {
             setDownloadingMaterialId(null);
         }
@@ -392,7 +398,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã xóa tài liệu khỏi lớp học.");
             void fetchMaterials();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa tài liệu.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa tài liệu."));
         } finally {
             setDeletingMaterialId(null);
         }
@@ -455,7 +461,7 @@ export const ClassDetailPage: React.FC = () => {
             setAssignFiles([]);
             void fetchAssignments();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo bài tập thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo bài tập thất bại."));
         } finally {
             setIsSavingAssignment(false);
         }
@@ -470,7 +476,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã xóa bài tập.");
             void fetchAssignments();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa bài tập thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa bài tập thất bại."));
         }
     };
 
@@ -552,7 +558,12 @@ export const ClassDetailPage: React.FC = () => {
                     break;
                 }
                 if (job.status === "FAILED" || job.status === "CANCELLED") {
-                    throw new Error(job.errorMessage || "AI không thể tạo Quiz từ tài liệu này.");
+                    throw new Error(
+                        getFriendlyErrorMessage(
+                            job.errorMessage,
+                            "AI không thể tạo Quiz từ tài liệu này."
+                        )
+                    );
                 }
             }
             if (!finished) {
@@ -578,7 +589,7 @@ export const ClassDetailPage: React.FC = () => {
             setQuickQuizTopic("");
             setQuickQuizMaterialIds([]);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo Quiz từ tài liệu lớp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo Quiz từ tài liệu lớp thất bại."));
         } finally {
             setIsGeneratingQuickQuiz(false);
         }
@@ -597,7 +608,7 @@ export const ClassDetailPage: React.FC = () => {
             }
             toast.success("Đã xóa bộ câu hỏi Quiz.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa bộ câu hỏi Quiz.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa bộ câu hỏi Quiz."));
         } finally {
             setDeletingQuizId(null);
         }
@@ -664,7 +675,7 @@ export const ClassDetailPage: React.FC = () => {
                 void fetchTests();
             }
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo bài kiểm tra thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo bài kiểm tra thất bại."));
         } finally {
             setIsSavingTest(false);
         }
@@ -679,7 +690,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã xóa bài kiểm tra.");
             void fetchTests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa bài kiểm tra thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa bài kiểm tra thất bại."));
         }
     };
 
@@ -702,7 +713,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success(decision === "APPROVED" ? "Đã duyệt sinh viên vào lớp!" : "Đã từ chối yêu cầu.");
             void fetchMembersAndRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác xét duyệt thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác xét duyệt thất bại."));
         }
     };
 
@@ -710,7 +721,7 @@ export const ClassDetailPage: React.FC = () => {
         e.preventDefault();
         const uid = Number(coTeacherUserId);
         if (!uid) {
-            toast.error("Vui lòng nhập ID giảng viên hợp lệ.");
+            toast.error("Vui lòng nhập mã giảng viên hợp lệ.");
             return;
         }
 
@@ -722,7 +733,7 @@ export const ClassDetailPage: React.FC = () => {
             setCoTeacherUserId("");
             void fetchMembersAndRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thêm đồng giảng dạy thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thêm đồng giảng dạy thất bại."));
         } finally {
             setIsAddingCoTeacher(false);
         }
@@ -736,12 +747,12 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã gỡ thành viên khỏi lớp.");
             void fetchMembersAndRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Gỡ thành viên thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Gỡ thành viên thất bại."));
         }
     };
 
     const handleLeaveClass = async () => {
-        if (!window.confirm("Bạn có chắc muốn rời khỏi lớp học này? Bạn sẽ mất quyền xem tài liệu, bài tập và phòng chat của lớp.")) {
+        if (!window.confirm("Bạn có chắc muốn rời khỏi lớp học này? Bạn sẽ mất quyền xem tài liệu, bài tập và nhóm trò chuyện của lớp.")) {
             return;
         }
 
@@ -750,7 +761,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Bạn đã rời khỏi lớp học.");
             navigate("/classes");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Rời lớp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Rời lớp thất bại."));
         }
     };
 
@@ -762,9 +773,9 @@ export const ClassDetailPage: React.FC = () => {
                 version: classroom.version
             });
             setClassroom(updated);
-            toast.success(`Đã đổi trạng thái lớp sang "${newStatus}".`);
+            toast.success(`Đã đổi trạng thái lớp sang "${getClassStatusLabel(newStatus)}".`);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Đổi trạng thái lớp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Đổi trạng thái lớp thất bại."));
         }
     };
 
@@ -813,7 +824,7 @@ export const ClassDetailPage: React.FC = () => {
                             {classroom.name}
                         </h1>
                         <p className="text-xs text-slate-500">
-                            Giảng viên chủ nhiệm: <strong className="text-slate-700">{classroom.ownerName}</strong> • Mã lớp:{" "}
+                            Giảng viên phụ trách: <strong className="text-slate-700">{classroom.ownerName}</strong> • Mã lớp:{" "}
                             <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
                                 {classroom.code}
                             </span>
@@ -1091,7 +1102,7 @@ export const ClassDetailPage: React.FC = () => {
                                                     <span className="truncate max-w-sm">{mat.fileName}</span>
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-500">
-                                                    {mat.mimeType || "Tệp đính kèm"}
+                                                    {formatMimeTypeLabel(mat.mimeType)}
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-500">
                                                     {(mat.sizeBytes / (1024 * 1024)).toFixed(2)} MB
@@ -1491,7 +1502,7 @@ export const ClassDetailPage: React.FC = () => {
                                                             ? "Đã chấm"
                                                             : assign.mySubmissionStatus === "SUBMITTED"
                                                             ? "Đã nộp"
-                                                            : "Mở lại nộp"}
+                                                            : "Được mở lại nộp"}
                                                     </Badge>
                                                 )}
                                             </div>
@@ -1499,9 +1510,9 @@ export const ClassDetailPage: React.FC = () => {
                                             <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                                                 <p className="flex items-center gap-1.5">
                                                     <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                                    <span>Hạn chót: <strong>{formatDateTime(assign.dueAt)}</strong></span>
+                                                    <span>Hạn nộp: <strong>{formatDateTime(assign.dueAt)}</strong></span>
                                                     {isOverdue && (
-                                                        <span className="text-rose-600 font-bold ml-1">(Đã hết hạn)</span>
+                                                        <span className="text-rose-600 font-bold ml-1">(Đã quá hạn)</span>
                                                     )}
                                                 </p>
                                                 <p className="text-[11px] text-slate-500">
@@ -1621,7 +1632,7 @@ export const ClassDetailPage: React.FC = () => {
                                                     variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
                                                     className="text-xs font-semibold shrink-0"
                                                 >
-                                                    {isOpening ? "Đang diễn ra" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
+                                                    {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
                                                 </Badge>
                                             </div>
 
@@ -1809,9 +1820,9 @@ export const ClassDetailPage: React.FC = () => {
                                                                 className="text-[11px]"
                                                             >
                                                                 {isMemOwner
-                                                                    ? "Giảng viên chủ nhiệm"
+                                                                    ? "Giảng viên phụ trách"
                                                                     : isMemCo
-                                                                    ? "Đồng giảng dạy"
+                                                                    ? "Giảng viên đồng giảng dạy"
                                                                     : "Sinh viên"}
                                                             </Badge>
                                                         </td>
@@ -2059,7 +2070,7 @@ export const ClassDetailPage: React.FC = () => {
                                             </option>
                                             {availableQuizzes.map((quiz) => (
                                                 <option key={quiz.id} value={quiz.id}>
-                                                    {quiz.title} ({quiz.questionCount} câu - {quiz.difficulty})
+                                                    {quiz.title} ({quiz.questionCount} câu - {getQuizDifficultyLabel(quiz.difficulty)})
                                                 </option>
                                             ))}
                                         </>
@@ -2088,7 +2099,7 @@ export const ClassDetailPage: React.FC = () => {
                                         </p>
                                         {materials.length === 0 ? (
                                             <p className="text-[11px] text-slate-500">
-                                                Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên tab{" "}
+                                                Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên mục{" "}
                                                 <strong>Tài liệu lớp</strong> trước.
                                             </p>
                                         ) : (
@@ -2378,7 +2389,7 @@ export const ClassDetailPage: React.FC = () => {
                                         </option>
                                         {availableQuizzes.map((quiz) => (
                                             <option key={quiz.id} value={quiz.id}>
-                                                {quiz.title} ({quiz.questionCount} câu - {quiz.difficulty})
+                                                {quiz.title} ({quiz.questionCount} câu - {getQuizDifficultyLabel(quiz.difficulty)})
                                             </option>
                                         ))}
                                     </>
@@ -2407,7 +2418,7 @@ export const ClassDetailPage: React.FC = () => {
                                     </p>
                                     {materials.length === 0 ? (
                                         <p className="text-[11px] text-slate-500">
-                                            Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên tab{" "}
+                                            Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên mục{" "}
                                             <strong>Tài liệu lớp</strong> trước.
                                         </p>
                                     ) : (
@@ -2680,7 +2691,7 @@ export const ClassDetailPage: React.FC = () => {
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
-                                ID Giảng viên (User ID) <span className="text-rose-500">*</span>
+                                Mã giảng viên <span className="text-rose-500">*</span>
                             </label>
                             <Input
                                 type="number"

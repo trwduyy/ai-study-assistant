@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useAuth } from "../../contexts/AuthContext";
 import adminService from "../../services/adminService";
 import { ReportType } from "../../types";
+import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 import { Button } from "../ui/button";
 import {
     Dialog,
@@ -57,7 +58,9 @@ export const ReportFeedbackDialog: React.FC<ReportFeedbackDialogProps> = ({
             setType("OTHER");
             onOpenChange(false);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể gửi báo cáo.");
+            toast.error(
+                getFriendlyErrorMessage(err, "Không thể gửi báo cáo. Vui lòng thử lại.")
+            );
         } finally {
             setIsSubmitting(false);
         }

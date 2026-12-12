@@ -5,8 +5,11 @@ import axios, {
     InternalAxiosRequestConfig
 } from "axios";
 import { ApiResponse, TokenRefreshResponse } from "../types";
+import { extractFriendlyErrorMessage } from "../utils/errorMessages";
 import tokenStorage from "./tokenStorage";
 import savedAccountsService from "./savedAccountsService";
+
+export { extractFriendlyErrorMessage };
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
 
@@ -48,74 +51,6 @@ function redirectToLogin(): void {
     if (!currentHash.startsWith("#/login") && !currentHash.startsWith("#/register")) {
         window.location.hash = "#/login";
     }
-}
-
-function isTechnicalMessage(message: string): boolean {
-    const lower = message.toLowerCase();
-    return (
-        lower.includes("exception") ||
-        lower.includes("sql") ||
-        lower.includes("stacktrace") ||
-        lower.includes("java.") ||
-        lower.includes("org.springframework") ||
-        lower.includes("request failed with status code") ||
-        lower.includes("network error") ||
-        lower.includes("timeout of")
-    );
-}
-
-export function extractFriendlyErrorMessage(error: unknown): string {
-    if (axios.isAxiosError<ApiResponse<null>>(error)) {
-        const status = error.response?.status;
-        const apiError = error.response?.data?.error;
-
-        if (apiError?.fields && apiError.fields.length > 0) {
-            const firstFieldMsg = apiError.fields[0]?.message;
-            if (firstFieldMsg && !isTechnicalMessage(firstFieldMsg)) {
-                return firstFieldMsg;
-            }
-        }
-
-        if (apiError?.message && !isTechnicalMessage(apiError.message)) {
-            return apiError.message;
-        }
-
-        if (error.code === "ERR_NETWORK" || !error.response) {
-            return "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
-        }
-        if (error.code === "ECONNABORTED") {
-            return "Yêu cầu mất quá nhiều thời gian để phản hồi. Vui lòng thử lại sau.";
-        }
-
-        switch (status) {
-            case 400:
-                return "Dữ liệu gửi lên chưa hợp lệ. Vui lòng kiểm tra lại.";
-            case 401:
-                return "Phiên đăng nhập đã hết hạn hoặc thông tin xác thực không đúng.";
-            case 403:
-                return "Bạn không có quyền thực hiện thao tác này.";
-            case 404:
-                return "Không tìm thấy dữ liệu được yêu cầu.";
-            case 409:
-                return "Dữ liệu vừa được cập nhật ở nơi khác hoặc bị trùng lặp. Vui lòng tải lại.";
-            case 422:
-                return "Không thể xử lý yêu cầu theo quy tắc hiện tại.";
-            case 429:
-                return "Bạn thao tác quá nhanh hoặc đã chạm giới hạn sử dụng. Vui lòng chờ giây lát.";
-            case 502:
-                return "Dịch vụ liên kết bên ngoài đang gặp sự cố. Vui lòng thử lại sau.";
-            case 504:
-                return "Dịch vụ xử lý quá thời gian cho phép. Vui lòng thử lại sau.";
-            default:
-                return "Hệ thống đang bận hoặc gặp sự cố tạm thời. Vui lòng thử lại sau.";
-        }
-    }
-
-    if (error instanceof Error && error.message && !isTechnicalMessage(error.message)) {
-        return error.message;
-    }
-
-    return "Đã có lỗi xảy ra. Vui lòng thử lại sau.";
 }
 
 export class ApiRequestError extends Error {

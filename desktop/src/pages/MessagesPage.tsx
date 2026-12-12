@@ -31,6 +31,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useWebSocket } from "../contexts/WebSocketContext";
 import { ApiRequestError } from "../services/apiClient";
 import { formatShortDate, formatTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import chatService from "../services/chatService";
 import classroomService from "../services/classroomService";
 import {
@@ -227,7 +228,7 @@ export const MessagesPage: React.FC = () => {
             setConversationsError(null);
         } catch (err: unknown) {
             setConversationsError(
-                err instanceof Error ? err.message : "Không thể tải danh sách cuộc trò chuyện."
+                getFriendlyErrorMessage(err, "Không thể tải danh sách cuộc trò chuyện.")
             );
         } finally {
             if (showSpinner) {
@@ -266,9 +267,10 @@ export const MessagesPage: React.FC = () => {
                         if (isAccessForbiddenError(err)) {
                             setIsAccessRevoked(true);
                             setRevokedReason(
-                                err instanceof Error
-                                    ? err.message
-                                    : "Bạn không còn quyền truy cập cuộc trò chuyện này."
+                                getFriendlyErrorMessage(
+                                    err,
+                                    "Bạn không còn quyền truy cập cuộc trò chuyện này."
+                                )
                             );
                         }
                     }
@@ -350,16 +352,17 @@ export const MessagesPage: React.FC = () => {
                 if (isAccessForbiddenError(err)) {
                     setIsAccessRevoked(true);
                     setRevokedReason(
-                        err instanceof Error
-                            ? err.message
-                            : "Bạn đã rời lớp hoặc bị gỡ khỏi cuộc trò chuyện này nên không thể tiếp tục nhắn tin."
+                        getFriendlyErrorMessage(
+                            err,
+                            "Bạn đã rời lớp hoặc bị gỡ khỏi cuộc trò chuyện này nên không thể tiếp tục nhắn tin."
+                        )
                     );
                     if (!isCatchUp) {
                         setMessages([]);
                     }
                 } else if (!isCatchUp) {
                     setMessagesError(
-                        err instanceof Error ? err.message : "Không thể tải lịch sử tin nhắn."
+                        getFriendlyErrorMessage(err, "Không thể tải lịch sử tin nhắn.")
                     );
                 }
             } finally {
@@ -414,13 +417,14 @@ export const MessagesPage: React.FC = () => {
             if (isAccessForbiddenError(err)) {
                 setIsAccessRevoked(true);
                 setRevokedReason(
-                    err instanceof Error
-                        ? err.message
-                        : "Bạn không còn quyền xem cuộc trò chuyện này."
+                    getFriendlyErrorMessage(
+                        err,
+                        "Bạn không còn quyền xem cuộc trò chuyện này."
+                    )
                 );
             } else {
                 toast.error(
-                    err instanceof Error ? err.message : "Không thể tải thêm tin nhắn cũ hơn."
+                    getFriendlyErrorMessage(err, "Không thể tải thêm tin nhắn cũ hơn.")
                 );
             }
         } finally {
@@ -530,9 +534,10 @@ export const MessagesPage: React.FC = () => {
                 if (isAccessForbiddenError(err)) {
                     setIsAccessRevoked(true);
                     setRevokedReason(
-                        err instanceof Error
-                            ? err.message
-                            : "Bạn đã bị thu hồi quyền gửi tin nhắn trong cuộc trò chuyện này."
+                        getFriendlyErrorMessage(
+                            err,
+                            "Bạn đã bị thu hồi quyền gửi tin nhắn trong cuộc trò chuyện này."
+                        )
                     );
                 }
                 setMessages((prev) =>
@@ -540,7 +545,7 @@ export const MessagesPage: React.FC = () => {
                         m.clientMessageId === clientMessageId ? { ...m, status: "FAILED" } : m
                     )
                 );
-                toast.error(err instanceof Error ? err.message : "Gửi tin nhắn thất bại.");
+                toast.error(getFriendlyErrorMessage(err, "Gửi tin nhắn thất bại."));
             }
         },
         [scheduleMarkAsRead, updateConversationPreview]
@@ -658,7 +663,7 @@ export const MessagesPage: React.FC = () => {
 
     const handleStartDirectChat = async (targetUserId: number): Promise<void> => {
         if (!targetUserId || targetUserId <= 0) {
-            toast.error("Vui lòng nhập ID người dùng hợp lệ.");
+            toast.error("Vui lòng nhập mã người dùng hợp lệ.");
             return;
         }
         if (targetUserId === user?.id) {
@@ -680,7 +685,7 @@ export const MessagesPage: React.FC = () => {
             navigate(`/messages/${conv.id}`);
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể mở cuộc trò chuyện 1-1."
+                getFriendlyErrorMessage(err, "Không thể mở cuộc trò chuyện 1-1.")
             );
         } finally {
             setIsOpeningDirect(false);
@@ -783,7 +788,7 @@ export const MessagesPage: React.FC = () => {
                                     : "Chưa có cuộc trò chuyện"}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                                Tham gia lớp học để vào phòng chat lớp hoặc bấm "Tin nhắn mới" để nhắn 1-1.
+                                Tham gia lớp học để vào nhóm trò chuyện lớp hoặc bấm "Tin nhắn mới" để nhắn 1-1.
                             </p>
                         </div>
                     ) : (
@@ -879,7 +884,7 @@ export const MessagesPage: React.FC = () => {
                         <EmptyState
                             icon={<MessageSquare className="h-12 w-12 text-slate-300" />}
                             title="Chọn một cuộc trò chuyện để bắt đầu"
-                            description="Chọn phòng chat lớp học hoặc hội thoại cá nhân ở cột bên trái, hoặc tạo tin nhắn mới."
+                            description="Chọn nhóm trò chuyện lớp học hoặc hội thoại cá nhân ở cột bên trái, hoặc tạo tin nhắn mới."
                             action={
                                 <Button
                                     onClick={() => void handleOpenNewChatDialog()}
@@ -923,7 +928,7 @@ export const MessagesPage: React.FC = () => {
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2">
                                         <h2 className="text-sm font-bold text-slate-900 truncate">
-                                            {activeConversation?.title || `Cuộc trò chuyện #${validSelectedId}`}
+                                            {activeConversation?.title || "Cuộc trò chuyện"}
                                         </h2>
                                         {activeConversation && (
                                             <Badge
@@ -945,7 +950,7 @@ export const MessagesPage: React.FC = () => {
                                             ? "Quyền truy cập đã bị thu hồi"
                                             : wsStatus === "CONNECTED"
                                             ? "Đang đồng bộ thời gian thực"
-                                            : "Mất kết nối trực tiếp — tự động gửi dự phòng qua REST"}
+                                            : "Đang mất kết nối, hệ thống sẽ tự gửi lại khi có mạng"}
                                     </p>
                                 </div>
                             </div>
@@ -986,7 +991,7 @@ export const MessagesPage: React.FC = () => {
                             <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-800 flex items-center gap-2">
                                 <WifiOff className="h-3.5 w-3.5 shrink-0" />
                                 <span>
-                                    Kết nối trực tiếp đang gián đoạn. Tin nhắn gửi đi sẽ dùng kênh dự phòng REST và tự đồng bộ lại khi có mạng.
+                                    Kết nối trực tuyến đang gián đoạn. Tin nhắn bạn gửi sẽ tự động chuyển đi khi có mạng trở lại.
                                 </span>
                             </div>
                         )}
@@ -999,7 +1004,7 @@ export const MessagesPage: React.FC = () => {
                                     <p className="font-bold">Không thể truy cập cuộc trò chuyện</p>
                                     <p className="text-xs text-rose-800 leading-relaxed">
                                         {revokedReason ||
-                                            "Bạn đã rời lớp học hoặc bị giảng viên gỡ khỏi lớp nên khung chat đã bị khóa."}
+                                            "Bạn đã rời lớp học hoặc bị giảng viên gỡ khỏi lớp nên khung nhắn tin đã bị khóa."}
                                     </p>
                                 </div>
                             </div>
@@ -1204,7 +1209,7 @@ export const MessagesPage: React.FC = () => {
                             <span>Bắt đầu tin nhắn riêng 1-1</span>
                         </DialogTitle>
                         <DialogDescription>
-                            Chọn thành viên từ các lớp học của bạn hoặc nhập trực tiếp mã ID người dùng.
+                            Chọn thành viên từ các lớp học của bạn hoặc nhập trực tiếp mã người dùng.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1269,7 +1274,7 @@ export const MessagesPage: React.FC = () => {
                             className="space-y-2 pt-3 border-t border-border"
                         >
                             <label className="text-xs font-semibold text-slate-700">
-                                Hoặc nhập ID người dùng trực tiếp
+                                Hoặc nhập mã người dùng trực tiếp
                             </label>
                             <div className="flex items-center gap-2">
                                 <Input
@@ -1286,7 +1291,7 @@ export const MessagesPage: React.FC = () => {
                                     disabled={isOpeningDirect || !manualUserId.trim()}
                                     className="h-9 shrink-0"
                                 >
-                                    {isOpeningDirect ? "Đang mở..." : "Mở chat"}
+                                    {isOpeningDirect ? "Đang mở..." : "Bắt đầu nhắn tin"}
                                 </Button>
                             </div>
                         </form>

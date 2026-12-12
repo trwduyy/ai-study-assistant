@@ -29,6 +29,7 @@ import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
 import { TimetableImportModal } from "../../components/admin/TimetableImportModal";
+import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
 function getClassStatusBadge(status: ClassroomStatus): React.ReactNode {
     switch (status) {
@@ -87,7 +88,7 @@ export const AdminClassesPage: React.FC = () => {
             setTotalElements(res.meta?.totalElements ?? res.items.length);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách lớp học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách lớp học."));
         } finally {
             setIsLoading(false);
         }
@@ -121,7 +122,7 @@ export const AdminClassesPage: React.FC = () => {
             toast.success(`Đã cập nhật trạng thái lớp "${selectedClass.name}".`);
             setSelectedClass(null);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể đổi trạng thái lớp học.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể đổi trạng thái lớp học."));
         } finally {
             setIsUpdating(false);
         }
@@ -137,7 +138,7 @@ export const AdminClassesPage: React.FC = () => {
                         <span>Quản lý Lớp học toàn hệ thống</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Giám sát toàn bộ lớp học phần, import thời khóa biểu và khóa/mở/lưu trữ lớp ({totalElements} lớp).
+                        Giám sát toàn bộ lớp học phần, nhập thời khóa biểu và khóa/mở/lưu trữ lớp ({totalElements} lớp).
                     </p>
                 </div>
 
@@ -148,7 +149,7 @@ export const AdminClassesPage: React.FC = () => {
                     className="h-9 text-xs gap-1.5 shrink-0"
                 >
                     <FileSpreadsheet className="h-3.5 w-3.5" />
-                    <span>Import Thời khóa biểu (.xlsx)</span>
+                    <span>Nhập thời khóa biểu (Excel)</span>
                 </Button>
             </div>
 
@@ -289,9 +290,9 @@ export const AdminClassesPage: React.FC = () => {
                             disabled={isUpdating}
                             className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20"
                         >
-                            <option value="OPEN">Đang mở (OPEN) — Cho phép tham gia & hoạt động</option>
-                            <option value="CLOSED">Đã đóng (CLOSED) — Khóa nhận thành viên mới</option>
-                            <option value="ARCHIVED">Lưu trữ (ARCHIVED) — Kết thúc học phần</option>
+                            <option value="OPEN">Đang mở — Cho phép tham gia & hoạt động</option>
+                            <option value="CLOSED">Đã đóng — Khóa nhận thành viên mới</option>
+                            <option value="ARCHIVED">Lưu trữ — Kết thúc học phần</option>
                         </select>
                     </div>
 
