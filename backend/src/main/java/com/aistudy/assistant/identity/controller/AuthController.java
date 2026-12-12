@@ -33,8 +33,9 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/register")
-    @Operation(summary = "Đăng ký tài khoản mới (mặc định vai trò STUDENT)")
-    public ResponseEntity<ApiResponse<UserProfileResponse>> register(@Valid @RequestBody RegisterRequest request) {
+    @Operation(summary = "Đăng ký tài khoản công khai (đã vô hiệu hóa)")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> register(
+            @RequestBody(required = false) RegisterRequest request) {
         UserProfileResponse response = authService.register(request);
         return ResponseEntity
                 .status(HttpStatus.CREATED)

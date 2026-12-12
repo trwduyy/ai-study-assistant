@@ -3,6 +3,7 @@ import {
     Archive,
     BookOpen,
     DoorOpen,
+    FileSpreadsheet,
     Lock,
     Search,
     Settings2,
@@ -27,6 +28,7 @@ import { Pagination } from "../../components/ui/pagination";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
+import { TimetableImportModal } from "../../components/admin/TimetableImportModal";
 
 function getClassStatusBadge(status: ClassroomStatus): React.ReactNode {
     switch (status) {
@@ -67,6 +69,9 @@ export const AdminClassesPage: React.FC = () => {
     const [selectedClass, setSelectedClass] = useState<AdminClassItem | null>(null);
     const [targetStatus, setTargetStatus] = useState<ClassroomStatus>("CLOSED");
     const [isUpdating, setIsUpdating] = useState<boolean>(false);
+
+    // Timetable Excel Import Modal
+    const [timetableModalOpen, setTimetableModalOpen] = useState<boolean>(false);
 
     const fetchClasses = useCallback(async (): Promise<void> => {
         try {
@@ -132,9 +137,19 @@ export const AdminClassesPage: React.FC = () => {
                         <span>Quản lý Lớp học toàn hệ thống</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Giám sát toàn bộ lớp học phần, kiểm tra sĩ số và khóa/mở/lưu trữ lớp ({totalElements} lớp).
+                        Giám sát toàn bộ lớp học phần, import thời khóa biểu và khóa/mở/lưu trữ lớp ({totalElements} lớp).
                     </p>
                 </div>
+
+                <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setTimetableModalOpen(true)}
+                    className="h-9 text-xs gap-1.5 shrink-0"
+                >
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    <span>Import Thời khóa biểu (.xlsx)</span>
+                </Button>
             </div>
 
             {/* Filters */}
@@ -299,6 +314,15 @@ export const AdminClassesPage: React.FC = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {/* Timetable Excel Import Modal */}
+            <TimetableImportModal
+                open={timetableModalOpen}
+                onOpenChange={setTimetableModalOpen}
+                onImported={() => {
+                    setPage(0);
+                    void fetchClasses();
+                }}
+            />
         </div>
     );
 };

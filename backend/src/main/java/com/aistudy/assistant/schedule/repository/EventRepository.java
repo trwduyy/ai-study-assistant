@@ -187,6 +187,43 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query("""
             SELECT e
             FROM Event e
+            WHERE e.status <> com.aistudy.assistant.schedule.entity.EventStatus.CANCELLED
+              AND e.startAt < :to
+              AND e.endAt > :from
+              AND (
+                  (e.classroom IS NULL AND e.owner.id IN :userIds)
+                  OR (e.classroom IS NOT NULL AND e.classroom.id IN :classIds)
+                  OR e.owner.id IN :userIds
+              )
+            ORDER BY e.startAt ASC, e.id ASC
+            """)
+    List<Event> findOverlappingEventsForUsersAndClasses(
+            @Param("userIds") Collection<Long> userIds,
+            @Param("classIds") Collection<Long> classIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to
+    );
+
+    @EntityGraph(attributePaths = {"owner", "classroom"})
+    @Query("""
+            SELECT e
+            FROM Event e
+            WHERE e.status <> com.aistudy.assistant.schedule.entity.EventStatus.CANCELLED
+              AND e.startAt < :to
+              AND e.endAt > :from
+              AND e.owner.id IN :userIds
+            ORDER BY e.startAt ASC, e.id ASC
+            """)
+    List<Event> findOverlappingEventsForOwners(
+            @Param("userIds") Collection<Long> userIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to
+    );
+
+    @EntityGraph(attributePaths = {"owner", "classroom"})
+    @Query("""
+            SELECT e
+            FROM Event e
             WHERE e.type IN :types
               AND e.status <> com.aistudy.assistant.schedule.entity.EventStatus.CANCELLED
               AND e.startAt >= :windowStart

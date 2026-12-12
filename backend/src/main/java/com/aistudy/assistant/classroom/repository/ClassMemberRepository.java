@@ -35,6 +35,20 @@ public interface ClassMemberRepository extends JpaRepository<ClassMember, Long> 
             """)
     List<ActiveClassRoleProjection> findActiveClassRolesByUserId(@Param("userId") Long userId);
 
+    interface UserClassMembershipProjection {
+        Long getUserId();
+
+        Long getClassId();
+    }
+
+    @Query("""
+            SELECT cm.user.id AS userId, cm.classroom.id AS classId
+            FROM ClassMember cm
+            WHERE cm.user.id IN :userIds
+              AND cm.status = com.aistudy.assistant.classroom.entity.ClassMemberStatus.ACTIVE
+            """)
+    List<UserClassMembershipProjection> findActiveClassIdsByUserIds(@Param("userIds") Collection<Long> userIds);
+
     @Query("""
             SELECT cm
             FROM ClassMember cm

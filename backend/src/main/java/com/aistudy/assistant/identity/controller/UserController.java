@@ -4,6 +4,7 @@ import com.aistudy.assistant.common.dto.ApiResponse;
 import com.aistudy.assistant.common.dto.PageMeta;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.identity.dto.AdminCreateUserRequest;
 import com.aistudy.assistant.identity.dto.AdminResetPasswordRequest;
 import com.aistudy.assistant.identity.dto.AdminUpdateUserRequest;
 import com.aistudy.assistant.identity.dto.ChangePasswordRequest;
@@ -24,11 +25,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -80,10 +83,27 @@ public class UserController {
     public ResponseEntity<ApiResponse<List<UserSummaryResponse>>> getUsers(
             @RequestParam(value = "role", required = false) UserRole role,
             @RequestParam(value = "status", required = false) UserStatus status,
+            @RequestParam(value = "administrativeClass", required = false) String administrativeClass,
             @RequestParam(value = "keyword", required = false) String keyword,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        Page<UserSummaryResponse> page = userService.getUsers(role, status, keyword, pageable);
+        Page<UserSummaryResponse> page = userService.getUsers(role, status, administrativeClass, keyword, pageable);
         return ResponseEntity.ok(ApiResponse.success(page.getContent(), PageMeta.ofPage(page)));
+    }
+
+    @GetMapping("/administrative-classes")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Danh sách các lớp hành chính hiện có (Admin)")
+    public ResponseEntity<ApiResponse<List<String>>> listAdministrativeClasses() {
+        return ResponseEntity.ok(ApiResponse.success(userService.listAdministrativeClasses()));
+    }
+
+    @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Tạo tài khoản người dùng mới (Admin)")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> createUser(
+            @Valid @RequestBody AdminCreateUserRequest request) {
+        UserProfileResponse response = userService.createUser(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
     }
 
     @PutMapping("/{id}")

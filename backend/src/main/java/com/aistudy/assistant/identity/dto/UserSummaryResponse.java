@@ -22,9 +22,12 @@ public class UserSummaryResponse {
     private Long id;
     private String email;
     private String fullName;
+    private String userCode;
+    private String administrativeClass;
     private UserRole role;
     private UserStatus status;
     private String avatarUrl;
+    private Boolean mustChangePassword;
     private Integer version;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'", timezone = "UTC")

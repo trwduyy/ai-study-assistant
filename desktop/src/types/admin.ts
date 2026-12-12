@@ -5,18 +5,152 @@ export interface AdminUserItem {
     id: number;
     email: string;
     fullName: string;
+    userCode: string | null;
+    administrativeClass: string | null;
     role: UserRole;
     status: UserStatus;
     avatarUrl: string | null;
+    mustChangePassword?: boolean;
     version: number;
     createdAt: string;
     updatedAt: string;
 }
 
+export interface AdminCreateUserRequest {
+    fullName: string;
+    email: string;
+    role: UserRole;
+    password?: string;
+    userCode?: string;
+    administrativeClass?: string;
+}
+
 export interface AdminUpdateUserRequest {
     fullName: string;
     email: string;
+    userCode?: string | null;
+    administrativeClass?: string | null;
     version: number;
+}
+
+export interface ImportRowError {
+    rowNumber: number;
+    field: string;
+    message: string;
+}
+
+export interface StudentImportRow {
+    rowNumber: number;
+    studentCode: string;
+    fullName: string;
+    email: string;
+    administrativeClass: string;
+    valid: boolean;
+    errors: string[];
+}
+
+export interface StudentImportPreviewResponse {
+    importId: number;
+    fileName: string;
+    totalRows: number;
+    validCount: number;
+    errorCount: number;
+    canConfirm: boolean;
+    rows: StudentImportRow[];
+    errors: ImportRowError[];
+}
+
+export interface TeacherImportRow {
+    rowNumber: number;
+    teacherCode: string;
+    fullName: string;
+    email: string;
+    valid: boolean;
+    errors: string[];
+}
+
+export interface TeacherImportPreviewResponse {
+    importId: number;
+    fileName: string;
+    totalRows: number;
+    validCount: number;
+    errorCount: number;
+    canConfirm: boolean;
+    rows: TeacherImportRow[];
+    errors: ImportRowError[];
+}
+
+export interface TimetableSlotPreview {
+    rowNumber: number;
+    subjectName: string;
+    className: string;
+    teacherEmail: string;
+    teacherName: string | null;
+    studentCodes: string[];
+    dayOfWeek: number | null;
+    dayOfWeekLabel: string;
+    startTime: string;
+    endTime: string;
+    startDate: string;
+    endDate: string;
+    room: string;
+    generatedEventCount: number;
+    valid: boolean;
+    errors: string[];
+}
+
+export interface TimetableClassGroupPreview {
+    className: string;
+    subjectName: string;
+    teacherEmail: string;
+    teacherName: string;
+    studentCount: number;
+    studentCodes: string[];
+    weeklySlotCount: number;
+    totalEventCount: number;
+    startDate: string;
+    endDate: string;
+}
+
+export interface TimetableConflictItem {
+    conflictType: "TEACHER" | "STUDENT";
+    conflictSource: "EXISTING_DB" | "IMPORT_FILE";
+    personName: string;
+    personCode: string | null;
+    personEmail: string;
+    sourceRowNumber: number;
+    sourceClassName: string;
+    conflictingTitle: string;
+    conflictingClassName: string | null;
+    startTime: string;
+    endTime: string;
+}
+
+export interface TimetableImportPreviewResponse {
+    importId: number;
+    fileName: string;
+    totalRows: number;
+    validRowCount: number;
+    errorCount: number;
+    classroomCount: number;
+    totalEventsToCreate: number;
+    hasConflict: boolean;
+    canConfirm: boolean;
+    classGroups: TimetableClassGroupPreview[];
+    slots: TimetableSlotPreview[];
+    errors: ImportRowError[];
+    teacherConflicts: TimetableConflictItem[];
+    studentConflicts: TimetableConflictItem[];
+}
+
+export interface AdminImportConfirmResponse {
+    importId: number;
+    importType: "STUDENTS" | "TEACHERS" | "TIMETABLE";
+    createdUsers: number;
+    createdClassrooms: number;
+    createdEvents: number;
+    enrolledStudents: number;
+    message: string;
 }
 
 export interface AdminResetPasswordRequest {

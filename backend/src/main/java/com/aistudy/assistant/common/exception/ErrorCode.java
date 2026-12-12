@@ -33,6 +33,7 @@ public enum ErrorCode {
     NOT_CONVERSATION_MEMBER(HttpStatus.FORBIDDEN, "Bạn không phải thành viên của cuộc trò chuyện này."),
     ACCOUNT_LOCKED(HttpStatus.FORBIDDEN, "Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần."),
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "Tài khoản đã bị vô hiệu hóa."),
+    REGISTRATION_DISABLED(HttpStatus.FORBIDDEN, "Hệ thống không cho phép tự đăng ký. Vui lòng liên hệ Quản trị viên."),
 
     // 404 Not Found
     NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài nguyên yêu cầu."),
@@ -79,6 +80,7 @@ public enum ErrorCode {
     // 409 Conflict
     CONFLICT(HttpStatus.CONFLICT, "Dữ liệu bị xung đột hoặc đã tồn tại."),
     EMAIL_EXISTS(HttpStatus.CONFLICT, "Email đã được đăng ký trong hệ thống."),
+    USER_CODE_EXISTS(HttpStatus.CONFLICT, "Mã sinh viên/giảng viên đã tồn tại trong hệ thống."),
     ASSIGNMENT_ALREADY_SUBMITTED(HttpStatus.CONFLICT, "Bạn đã nộp bài tập này rồi."),
     QUIZ_ALREADY_SUBMITTED(HttpStatus.CONFLICT, "Lượt làm bài này đã được nộp trước đó."),
     VERSION_CONFLICT(HttpStatus.CONFLICT, "Dữ liệu đã bị thay đổi bởi thao tác khác. Vui lòng tải lại và thử lại."),

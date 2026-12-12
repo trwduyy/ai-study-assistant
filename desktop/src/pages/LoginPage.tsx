@@ -1,6 +1,6 @@
 import React, { FormEvent, useCallback, useEffect, useState } from "react";
 import { GraduationCap, LockKeyhole, Mail, Trash2 } from "lucide-react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { SavedSessionError, useAuth } from "../contexts/AuthContext";
 import { extractFriendlyErrorMessage } from "../services/apiClient";
 import savedAccountsService from "../services/savedAccountsService";
@@ -13,6 +13,7 @@ import { ErrorBanner } from "../components/common/ErrorBanner";
 
 interface LocationState {
     from?: { pathname?: string };
+    notice?: string;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -126,10 +127,18 @@ const LoginPage: React.FC = () => {
         await reloadSavedAccounts();
     };
 
+    const locationState = location.state as LocationState | null;
+    const noticeMessage = locationState?.notice ?? null;
+
     return (
         <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
             <section className="w-full max-w-md rounded-xl border border-border bg-surface p-7 shadow-elevated">
                 <div className="mb-7 text-center"><div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-white"><GraduationCap className="h-7 w-7" /></div><h1 className="text-2xl font-bold text-foreground">Chào mừng trở lại</h1><p className="mt-1 text-sm text-muted-foreground">Đăng nhập để tiếp tục học tập và giảng dạy.</p></div>
+                {noticeMessage && (
+                    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                        {noticeMessage}
+                    </div>
+                )}
                 {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
                 {savedAccounts.length > 0 && (
                     <div className="mb-6">
@@ -193,7 +202,9 @@ const LoginPage: React.FC = () => {
                     )}
                     <Button type="submit" className="w-full" isLoading={isSubmitting} disabled={busy}>Đăng nhập</Button>
                 </form>
-                <p className="mt-6 text-center text-sm text-muted-foreground">Chưa có tài khoản? <Link className="font-semibold text-primary hover:text-primary-hover" to="/register">Đăng ký ngay</Link></p>
+                <p className="mt-6 text-center text-xs text-muted-foreground">
+                    Tài khoản do Quản trị viên cấp. Liên hệ Admin nếu bạn chưa có tài khoản.
+                </p>
             </section>
         </main>
     );

@@ -6,9 +6,12 @@ export interface User {
     id: number;
     email: string;
     fullName: string;
+    userCode?: string | null;
+    administrativeClass?: string | null;
     role: UserRole;
     status: UserStatus;
     avatarUrl: string | null;
+    mustChangePassword?: boolean;
     version: number;
     createdAt?: string;
     updatedAt?: string;

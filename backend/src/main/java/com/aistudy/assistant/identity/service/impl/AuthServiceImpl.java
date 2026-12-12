@@ -50,28 +50,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public UserProfileResponse register(RegisterRequest request) {
-        String normalizedEmail = normalizeEmail(request.getEmail());
-
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new AppException(ErrorCode.EMAIL_EXISTS);
-        }
-
-        User user = User.builder()
-                .email(normalizedEmail)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .fullName(request.getFullName().trim())
-                .role(UserRole.STUDENT)
-                .status(UserStatus.ACTIVE)
-                .failedLoginCount(0)
-                .build();
-
-        try {
-            User savedUser = userRepository.save(user);
-            log.info("Registered new student account id={}", savedUser.getId());
-            return userMapper.toProfileResponse(savedUser);
-        } catch (DataIntegrityViolationException ex) {
-            throw new AppException(ErrorCode.EMAIL_EXISTS);
-        }
+        throw new AppException(ErrorCode.REGISTRATION_DISABLED);
     }
 
     @Override

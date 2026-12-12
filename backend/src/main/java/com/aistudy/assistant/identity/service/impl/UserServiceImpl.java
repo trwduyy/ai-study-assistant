@@ -4,6 +4,7 @@ import com.aistudy.assistant.admin.service.AuditLogService;
 import com.aistudy.assistant.common.dto.FieldErrorDetail;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.identity.dto.AdminCreateUserRequest;
 import com.aistudy.assistant.identity.dto.AdminResetPasswordRequest;
 import com.aistudy.assistant.identity.dto.AdminUpdateUserRequest;
 import com.aistudy.assistant.identity.dto.ChangePasswordRequest;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +44,8 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
+
+    public static final String DEFAULT_ADMIN_CREATED_PASSWORD = "Test@12345";
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -96,6 +100,7 @@ public class UserServiceImpl implements UserService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setMustChangePassword(false);
         userRepository.save(user);
         refreshTokenRepository.revokeAllActiveByUserId(currentUserId, Instant.now());
         log.info("Password changed and active refresh tokens revoked for user id={}", currentUserId);
@@ -103,9 +108,82 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<UserSummaryResponse> getUsers(UserRole role, UserStatus status, String keyword, Pageable pageable) {
+    public Page<UserSummaryResponse> getUsers(
+            UserRole role,
+            UserStatus status,
+            String administrativeClass,
+            String keyword,
+            Pageable pageable) {
+        String normalizedAdminClass = StringUtils.hasText(administrativeClass) ? administrativeClass.trim() : null;
         String normalizedKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
-        return userRepository.findAllProjected(role, status, normalizedKeyword, pageable);
+        return userRepository.findAllProjected(role, status, normalizedAdminClass, normalizedKeyword, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> listAdministrativeClasses() {
+        return userRepository.findDistinctAdministrativeClasses();
+    }
+
+    @Override
+    @Transactional
+    public UserProfileResponse createUser(AdminCreateUserRequest request) {
+        Long adminUserId = SecurityUtils.currentUserId();
+        String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        String normalizedFullName = request.getFullName().trim();
+        String normalizedUserCode = StringUtils.hasText(request.getUserCode())
+                ? request.getUserCode().trim().toUpperCase(Locale.ROOT)
+                : null;
+        String normalizedAdminClass = StringUtils.hasText(request.getAdministrativeClass())
+                ? request.getAdministrativeClass().trim()
+                : null;
+
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new AppException(ErrorCode.EMAIL_EXISTS, "Email đã được sử dụng bởi tài khoản khác.");
+        }
+        if (normalizedUserCode != null && userRepository.existsByUserCodeIgnoreCase(normalizedUserCode)) {
+            throw new AppException(ErrorCode.USER_CODE_EXISTS, "Mã sinh viên/giảng viên đã tồn tại: " + normalizedUserCode);
+        }
+
+        String rawPassword = StringUtils.hasText(request.getPassword())
+                ? request.getPassword()
+                : DEFAULT_ADMIN_CREATED_PASSWORD;
+        if (rawPassword.length() < 8 || rawPassword.length() > 100) {
+            throw new AppException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Mật khẩu phải từ 8 đến 100 ký tự.",
+                    List.of(new FieldErrorDetail("password", "Mật khẩu phải từ 8 đến 100 ký tự"))
+            );
+        }
+
+        User user = User.builder()
+                .email(normalizedEmail)
+                .passwordHash(passwordEncoder.encode(rawPassword))
+                .fullName(normalizedFullName)
+                .userCode(normalizedUserCode)
+                .administrativeClass(normalizedAdminClass)
+                .role(request.getRole())
+                .status(UserStatus.ACTIVE)
+                .failedLoginCount(0)
+                .mustChangePassword(true)
+                .build();
+
+        User saved = userRepository.saveAndFlush(user);
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("email", saved.getEmail());
+        metadata.put("fullName", saved.getFullName());
+        metadata.put("role", saved.getRole().name());
+        if (saved.getUserCode() != null) {
+            metadata.put("userCode", saved.getUserCode());
+        }
+        if (saved.getAdministrativeClass() != null) {
+            metadata.put("administrativeClass", saved.getAdministrativeClass());
+        }
+        auditLogService.record(adminUserId, "ADMIN_USER_CREATED", "USER", saved.getId(), metadata);
+        log.info("Admin id={} created user id={} email={} role={}", adminUserId, saved.getId(), saved.getEmail(), saved.getRole());
+
+        return userMapper.toProfileResponse(saved);
     }
 
     @Override
@@ -126,10 +204,21 @@ public class UserServiceImpl implements UserService {
 
         String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
         String normalizedFullName = request.getFullName().trim();
+        String normalizedUserCode = request.getUserCode() != null
+                ? (StringUtils.hasText(request.getUserCode()) ? request.getUserCode().trim().toUpperCase(Locale.ROOT) : null)
+                : user.getUserCode();
+        String normalizedAdminClass = request.getAdministrativeClass() != null
+                ? (StringUtils.hasText(request.getAdministrativeClass()) ? request.getAdministrativeClass().trim() : null)
+                : user.getAdministrativeClass();
 
         if (!normalizedEmail.equalsIgnoreCase(user.getEmail())
                 && userRepository.existsByEmailIgnoreCaseAndIdNot(normalizedEmail, userId)) {
             throw new AppException(ErrorCode.EMAIL_EXISTS, "Email đã được sử dụng bởi tài khoản khác.");
+        }
+        if (normalizedUserCode != null
+                && !normalizedUserCode.equalsIgnoreCase(user.getUserCode())
+                && userRepository.existsByUserCodeIgnoreCaseAndIdNot(normalizedUserCode, userId)) {
+            throw new AppException(ErrorCode.USER_CODE_EXISTS, "Mã sinh viên/giảng viên đã tồn tại: " + normalizedUserCode);
         }
 
         String previousEmail = user.getEmail();
@@ -137,6 +226,8 @@ public class UserServiceImpl implements UserService {
 
         user.setEmail(normalizedEmail);
         user.setFullName(normalizedFullName);
+        user.setUserCode(normalizedUserCode);
+        user.setAdministrativeClass(normalizedAdminClass);
         User updated = userRepository.saveAndFlush(user);
 
         auditLogService.record(

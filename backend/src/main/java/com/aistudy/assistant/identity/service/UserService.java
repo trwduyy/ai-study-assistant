@@ -1,5 +1,6 @@
 package com.aistudy.assistant.identity.service;
 
+import com.aistudy.assistant.identity.dto.AdminCreateUserRequest;
 import com.aistudy.assistant.identity.dto.AdminResetPasswordRequest;
 import com.aistudy.assistant.identity.dto.AdminUpdateUserRequest;
 import com.aistudy.assistant.identity.dto.ChangePasswordRequest;
@@ -13,6 +14,8 @@ import com.aistudy.assistant.identity.entity.UserStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.List;
+
 public interface UserService {
 
     UserProfileResponse getCurrentUserProfile();
@@ -21,7 +24,11 @@ public interface UserService {
 
     void changePassword(ChangePasswordRequest request);
 
-    Page<UserSummaryResponse> getUsers(UserRole role, UserStatus status, String keyword, Pageable pageable);
+    Page<UserSummaryResponse> getUsers(UserRole role, UserStatus status, String administrativeClass, String keyword, Pageable pageable);
+
+    List<String> listAdministrativeClasses();
+
+    UserProfileResponse createUser(AdminCreateUserRequest request);
 
     UserProfileResponse updateUserInfo(Long userId, AdminUpdateUserRequest request, Integer ifMatchVersion);
 

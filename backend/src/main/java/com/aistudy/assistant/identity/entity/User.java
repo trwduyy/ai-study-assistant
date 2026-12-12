@@ -38,6 +38,12 @@ public class User extends BaseVersionedEntity {
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 
+    @Column(name = "user_code", unique = true, length = 50)
+    private String userCode;
+
+    @Column(name = "administrative_class", length = 50)
+    private String administrativeClass;
+
     @Enumerated(EnumType.STRING)
     @Builder.Default
     @Column(nullable = false, length = 20)
@@ -58,6 +64,10 @@ public class User extends BaseVersionedEntity {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    @Builder.Default
+    @Column(name = "must_change_password", nullable = false)
+    private Boolean mustChangePassword = false;
+
     @PrePersist
     protected void ensureDefaults() {
         if (this.role == null) {
@@ -68,6 +78,9 @@ public class User extends BaseVersionedEntity {
         }
         if (this.failedLoginCount == null) {
             this.failedLoginCount = 0;
+        }
+        if (this.mustChangePassword == null) {
+            this.mustChangePassword = false;
         }
     }
 

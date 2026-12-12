@@ -1,6 +1,8 @@
 import apiClient from "./apiClient";
 import {
     AdminClassItem,
+    AdminCreateUserRequest,
+    AdminImportConfirmResponse,
     AdminResetPasswordRequest,
     AdminUpdateUserRequest,
     AdminUserItem,
@@ -12,8 +14,11 @@ import {
     ReportItem,
     ReportStatus,
     ResolveReportRequest,
+    StudentImportPreviewResponse,
     SystemSettingItem,
     SystemSettingUpdateInput,
+    TeacherImportPreviewResponse,
+    TimetableImportPreviewResponse,
     User,
     UserRole,
     UserStatus
@@ -26,6 +31,7 @@ export const adminService = {
     async listUsers(params?: {
         role?: UserRole;
         status?: UserStatus;
+        administrativeClass?: string;
         keyword?: string;
         page?: number;
         size?: number;
@@ -34,6 +40,7 @@ export const adminService = {
             params: {
                 role: params?.role,
                 status: params?.status,
+                administrativeClass: params?.administrativeClass || undefined,
                 keyword: params?.keyword || undefined,
                 page: params?.page ?? 0,
                 size: params?.size ?? 20
@@ -43,6 +50,16 @@ export const adminService = {
             items: response.data.data ?? [],
             meta: response.data.meta
         };
+    },
+
+    async listAdministrativeClasses(): Promise<string[]> {
+        const response = await apiClient.get<ApiResponse<string[]>>("/users/administrative-classes");
+        return response.data.data ?? [];
+    },
+
+    async createUser(data: AdminCreateUserRequest): Promise<User> {
+        const response = await apiClient.post<ApiResponse<User>>("/users", data);
+        return response.data.data;
     },
 
     async updateUserRole(userId: number, role: UserRole, version: number): Promise<User> {
@@ -200,6 +217,90 @@ export const adminService = {
             items: response.data.data ?? [],
             meta: response.data.meta
         };
+    },
+
+    // -------------------------------------------------------------
+    // Excel Imports (Students, Teachers, Timetable)
+    // -------------------------------------------------------------
+    async downloadStudentsTemplate(): Promise<Blob> {
+        const response = await apiClient.get<Blob>("/admin/imports/students/template", {
+            responseType: "blob"
+        });
+        return response.data;
+    },
+
+    async previewStudentsImport(file: File): Promise<StudentImportPreviewResponse> {
+        const formData = new FormData();
+        formData.append("file", file);
+        const response = await apiClient.post<ApiResponse<StudentImportPreviewResponse>>(
+            "/admin/imports/students/preview",
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } }
+        );
+        return response.data.data;
+    },
+
+    async confirmStudentsImport(importId: number): Promise<AdminImportConfirmResponse> {
+        const response = await apiClient.post<ApiResponse<AdminImportConfirmResponse>>(
+            "/admin/imports/students/confirm",
+            { importId, ignoreConflicts: false }
+        );
+        return response.data.data;
+    },
+
+    async downloadTeachersTemplate(): Promise<Blob> {
+        const response = await apiClient.get<Blob>("/admin/imports/teachers/template", {
+            responseType: "blob"
+        });
+        return response.data;
+    },
+
+    async previewTeachersImport(file: File): Promise<TeacherImportPreviewResponse> {
+        const formData = new FormData();
+        formData.append("file", file);
+        const response = await apiClient.post<ApiResponse<TeacherImportPreviewResponse>>(
+            "/admin/imports/teachers/preview",
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } }
+        );
+        return response.data.data;
+    },
+
+    async confirmTeachersImport(importId: number): Promise<AdminImportConfirmResponse> {
+        const response = await apiClient.post<ApiResponse<AdminImportConfirmResponse>>(
+            "/admin/imports/teachers/confirm",
+            { importId, ignoreConflicts: false }
+        );
+        return response.data.data;
+    },
+
+    async downloadTimetableTemplate(): Promise<Blob> {
+        const response = await apiClient.get<Blob>("/admin/imports/timetable/template", {
+            responseType: "blob"
+        });
+        return response.data;
+    },
+
+    async previewTimetableImport(file: File): Promise<TimetableImportPreviewResponse> {
+        const formData = new FormData();
+        formData.append("file", file);
+        const response = await apiClient.post<ApiResponse<TimetableImportPreviewResponse>>(
+            "/admin/imports/timetable/preview",
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } }
+        );
+        return response.data.data;
+    },
+
+    async confirmTimetableImport(
+        importId: number,
+        ignoreConflicts: boolean
+    ): Promise<AdminImportConfirmResponse> {
+        const response = await apiClient.post<ApiResponse<AdminImportConfirmResponse>>(
+            "/admin/imports/timetable/confirm",
+            { importId, ignoreConflicts }
+        );
+        return response.data.data;
     }
 };
 
