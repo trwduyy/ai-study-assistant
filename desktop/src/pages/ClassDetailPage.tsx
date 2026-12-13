@@ -64,6 +64,7 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { InstructionEditor } from "../components/common/InstructionEditor";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
@@ -77,6 +78,25 @@ import {
 type TabKey = "feed" | "materials" | "ai-quiz" | "assignments" | "tests" | "members";
 
 const VALID_TABS: readonly TabKey[] = ["feed", "materials", "ai-quiz", "assignments", "tests", "members"];
+
+const ASSIGNMENT_INSTRUCTION_TEMPLATE = `**1. Yêu cầu nội dung:**
+- Trình bày đầy đủ các bước thực hiện và kết quả đạt được.
+
+**2. Quy định nộp bài:**
+- Định dạng tệp: PDF hoặc DOCX.
+- Đặt tên tệp theo mẫu: \`MSSV_HoTen_BaiTap\`.
+
+**3. Tiêu chí chấm điểm:**
+- Nội dung đúng yêu cầu: 70%
+- Trình bày rõ ràng, nộp đúng hạn: 30%`;
+
+const ESSAY_TEST_INSTRUCTION_TEMPLATE = `**Câu 1 (5 điểm):**
+- Trình bày nội dung trọng tâm và giải thích chi tiết.
+
+**Câu 2 (5 điểm):**
+- Phân tích ví dụ minh họa hoặc giải quyết tình huống cụ thể.
+
+> **Lưu ý:** Thí sinh làm bài trong thời gian quy định và kiểm tra kỹ tệp trước khi nộp.`;
 
 function parseTabParam(raw: string | null): TabKey {
     if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
@@ -2015,7 +2035,7 @@ export const ClassDetailPage: React.FC = () => {
 
             {/* Create Assignment Modal */}
             <Dialog open={isCreateAssignmentOpen} onOpenChange={setIsCreateAssignmentOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900">
                             Tạo bài tập mới cho lớp
@@ -2227,19 +2247,15 @@ export const ClassDetailPage: React.FC = () => {
                             />
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700">
-                                Yêu cầu & Hướng dẫn làm bài
-                            </label>
-                            <textarea
-                                value={assignInstructions}
-                                onChange={(e) => setAssignInstructions(e.target.value)}
-                                placeholder="Mô tả chi tiết nội dung, định dạng tệp nộp, tiêu chí chấm..."
-                                rows={3}
-                                className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
-                                disabled={isSavingAssignment}
-                            />
-                        </div>
+                        <InstructionEditor
+                            id="assignment-instructions-editor"
+                            label="Yêu cầu & Hướng dẫn làm bài"
+                            value={assignInstructions}
+                            onChange={setAssignInstructions}
+                            placeholder="Mô tả chi tiết nội dung, định dạng tệp nộp, tiêu chí chấm..."
+                            disabled={isSavingAssignment}
+                            templateText={ASSIGNMENT_INSTRUCTION_TEMPLATE}
+                        />
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
@@ -2330,7 +2346,7 @@ export const ClassDetailPage: React.FC = () => {
 
             {/* Create Test Modal */}
             <Dialog open={isCreateTestOpen} onOpenChange={setIsCreateTestOpen}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900">
                             Tạo bài kiểm tra định thời
@@ -2542,19 +2558,15 @@ export const ClassDetailPage: React.FC = () => {
 
                         {testMode === "ESSAY" && (
                             <>
-                                <div className="space-y-1.5">
-                                    <label className="text-xs font-semibold text-slate-700">
-                                        Đề bài & Hướng dẫn làm bài
-                                    </label>
-                                    <textarea
-                                        value={essayTestInstructions}
-                                        onChange={(e) => setEssayTestInstructions(e.target.value)}
-                                        placeholder="Nhập nội dung câu hỏi tự luận, yêu cầu trình bày, định dạng tệp nộp..."
-                                        rows={3}
-                                        className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
-                                        disabled={isSavingTest}
-                                    />
-                                </div>
+                                <InstructionEditor
+                                    id="essay-test-instructions-editor"
+                                    label="Đề bài & Hướng dẫn làm bài"
+                                    value={essayTestInstructions}
+                                    onChange={setEssayTestInstructions}
+                                    placeholder="Nhập nội dung câu hỏi tự luận, yêu cầu trình bày, định dạng tệp nộp..."
+                                    disabled={isSavingTest}
+                                    templateText={ESSAY_TEST_INSTRUCTION_TEMPLATE}
+                                />
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-1">
