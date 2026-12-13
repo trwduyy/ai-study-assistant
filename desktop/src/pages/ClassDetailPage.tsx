@@ -30,7 +30,8 @@ import {
     Paperclip,
     Sparkles,
     BrainCircuit,
-    Eye
+    Eye,
+    RefreshCw
 } from "lucide-react";
 import { toast } from "sonner";
 import { classroomService } from "../services/classroomService";
@@ -1444,11 +1445,11 @@ export const ClassDetailPage: React.FC = () => {
                     {/* Cột phải: Ngân hàng Quiz đã tạo để giao bài kiểm tra */}
                     <Card className="lg:col-span-7 border-slate-200 shadow-sm">
                         <CardHeader className="pb-3 border-b border-slate-100">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-start sm:items-center justify-between gap-3">
                                 <div className="min-w-0 flex-1">
                                     <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
                                         <BrainCircuit className="w-4 h-4 text-primary shrink-0" />
-                                        <span>Ngân hàng bộ câu hỏi Quiz</span>
+                                        <span className="truncate">Ngân hàng bộ câu hỏi Quiz</span>
                                     </CardTitle>
                                     <p className="text-xs text-slate-500 mt-1">
                                         Chọn bộ câu hỏi Quiz để tạo bài kiểm tra định thời cho sinh viên trong lớp.
@@ -1460,9 +1461,12 @@ export const ClassDetailPage: React.FC = () => {
                                     variant="outline"
                                     onClick={() => void fetchAvailableQuizzes()}
                                     disabled={isLoadingQuizzes}
-                                    className="h-8 text-xs shrink-0"
+                                    className="h-8 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                                 >
-                                    Làm mới
+                                    <RefreshCw
+                                        className={`w-3.5 h-3.5 shrink-0 ${isLoadingQuizzes ? "animate-spin" : ""}`}
+                                    />
+                                    <span>Làm mới</span>
                                 </Button>
                             </div>
                         </CardHeader>
@@ -1476,18 +1480,29 @@ export const ClassDetailPage: React.FC = () => {
                                     description="Hãy chọn tài liệu lớp ở khung bên trái để AI tự động tạo bộ câu hỏi Quiz đầu tiên."
                                 />
                             ) : (
-                                <div className="space-y-3">
+                                <div className="flex flex-col gap-3">
                                     {availableQuizzes.map((quiz) => (
                                         <div
                                             key={quiz.id}
-                                            className="p-4 rounded-xl border border-slate-200 hover:border-primary/40 bg-white transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                            className="p-4 rounded-xl border border-slate-200 hover:border-primary/40 hover:shadow-sm bg-white transition-all"
                                         >
-                                            <div className="space-y-1 min-w-0 flex-1">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <h4 className="font-bold text-sm text-slate-900 truncate min-w-0">
-                                                        {quiz.title}
-                                                    </h4>
-                                                    <Badge variant="outline" className="text-[11px] font-semibold whitespace-nowrap shrink-0">
+                                            <div className="flex items-baseline justify-between gap-3">
+                                                <h4
+                                                    title={quiz.title}
+                                                    className="font-bold text-sm text-slate-900 truncate min-w-0 flex-1"
+                                                >
+                                                    {quiz.title}
+                                                </h4>
+                                                <span className="text-xs text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
+                                                    Tạo ngày {formatDate(quiz.createdAt)}
+                                                </span>
+                                            </div>
+                                            <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-slate-100">
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                                    >
                                                         {quiz.questionCount} câu
                                                     </Badge>
                                                     <Badge
@@ -1507,51 +1522,54 @@ export const ClassDetailPage: React.FC = () => {
                                                             : "Khó"}
                                                     </Badge>
                                                 </div>
-                                                <p className="text-xs text-slate-500">
-                                                    Tạo ngày {formatDate(quiz.createdAt)}
-                                                </p>
-                                            </div>
-                                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => void handleOpenPreviewQuiz(quiz)}
-                                                    className="h-8 text-xs gap-1"
-                                                >
-                                                    <Eye className="w-3.5 h-3.5 shrink-0" />
-                                                    <span>Xem</span>
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => handleOpenEditQuiz(quiz)}
-                                                    className="h-8 text-xs gap-1"
-                                                >
-                                                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                                                    <span>Sửa</span>
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => void handleDeleteQuiz(quiz)}
-                                                    disabled={deletingQuizId === quiz.id}
-                                                    className="h-8 text-xs gap-1 text-rose-600 hover:bg-rose-50"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                                    {deletingQuizId === quiz.id ? "Đang xóa..." : "Xóa"}
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    onClick={() => void handleOpenCreateTestWithQuiz(quiz)}
-                                                    className="h-8 text-xs gap-1.5"
-                                                >
-                                                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                                                    Tạo bài kiểm tra
-                                                </Button>
+                                                <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto shrink-0 max-w-full">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        title="Xem chi tiết bộ câu hỏi"
+                                                        onClick={() => void handleOpenPreviewQuiz(quiz)}
+                                                        className="h-8 px-2.5 text-xs font-medium rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Xem</span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        title="Chỉnh sửa bộ câu hỏi"
+                                                        onClick={() => handleOpenEditQuiz(quiz)}
+                                                        className="h-8 px-2.5 text-xs font-medium rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
+                                                    >
+                                                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Sửa</span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        title="Xóa bộ câu hỏi"
+                                                        onClick={() => void handleDeleteQuiz(quiz)}
+                                                        disabled={deletingQuizId === quiz.id}
+                                                        className="h-8 px-2.5 text-xs font-medium rounded-lg inline-flex items-center gap-1 whitespace-nowrap text-rose-600/90 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200/70"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>
+                                                            {deletingQuizId === quiz.id ? "Đang xóa..." : "Xóa"}
+                                                        </span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        title="Tạo bài kiểm tra từ bộ câu hỏi này"
+                                                        onClick={() => void handleOpenCreateTestWithQuiz(quiz)}
+                                                        className="h-8 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                                                    >
+                                                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Tạo bài kiểm tra</span>
+                                                    </Button>
+                                                </div>
                                             </div>
                                         </div>
                                     ))}
