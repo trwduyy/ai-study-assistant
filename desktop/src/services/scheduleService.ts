@@ -7,6 +7,7 @@ import {
     ConfirmCalendarImportResponse,
     CreateClassEventRequest,
     CreatePersonalEventRequest,
+    GoogleAuthorizeMode,
     GoogleAuthorizeResponse,
     GoogleIntegrationStatus,
     GoogleSyncRequest,
@@ -186,11 +187,21 @@ export const scheduleService = {
     },
 
     // -------------------------------------------------------------
-    // Google Calendar Read-Only Integration
+    // Google Calendar & Google Meet Integration
     // -------------------------------------------------------------
-    async authorizeGoogle(): Promise<GoogleAuthorizeResponse> {
+    async getGoogleStatus(): Promise<GoogleIntegrationStatus> {
+        const response = await apiClient.get<ApiResponse<GoogleIntegrationStatus>>(
+            "/integrations/google/status"
+        );
+        return response.data.data;
+    },
+
+    async authorizeGoogle(mode?: GoogleAuthorizeMode): Promise<GoogleAuthorizeResponse> {
         const response = await apiClient.get<ApiResponse<GoogleAuthorizeResponse>>(
-            "/integrations/google/authorize"
+            "/integrations/google/authorize",
+            {
+                params: mode ? { mode } : undefined
+            }
         );
         return response.data.data;
     },
@@ -208,32 +219,29 @@ export const scheduleService = {
     },
 
     getStoredGoogleStatus(userId?: number | null): GoogleIntegrationStatus {
+        const emptyStatus: GoogleIntegrationStatus = {
+            provider: "GOOGLE",
+            connected: false,
+            googleEmail: null,
+            canCreateGoogleMeet: false,
+            scopes: [],
+            connectedAt: null,
+            lastSyncedAt: null
+        };
         if (!userId) {
-            return {
-                provider: "GOOGLE",
-                connected: false,
-                connectedAt: null,
-                lastSyncedAt: null
-            };
+            return emptyStatus;
         }
         try {
             const raw = localStorage.getItem(`${GOOGLE_STATUS_STORAGE_PREFIX}${userId}`);
             if (!raw) {
-                return {
-                    provider: "GOOGLE",
-                    connected: false,
-                    connectedAt: null,
-                    lastSyncedAt: null
-                };
+                return emptyStatus;
             }
-            return JSON.parse(raw) as GoogleIntegrationStatus;
-        } catch {
             return {
-                provider: "GOOGLE",
-                connected: false,
-                connectedAt: null,
-                lastSyncedAt: null
+                ...emptyStatus,
+                ...(JSON.parse(raw) as Partial<GoogleIntegrationStatus>)
             };
+        } catch {
+            return emptyStatus;
         }
     },
 

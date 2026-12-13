@@ -2,8 +2,10 @@ package com.aistudy.assistant.meeting.mapper;
 
 import com.aistudy.assistant.meeting.dto.ClassEventResponse;
 import com.aistudy.assistant.schedule.entity.Event;
+import com.aistudy.assistant.schedule.entity.EventSource;
 import com.aistudy.assistant.schedule.service.EventValidationSupport;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 
@@ -11,6 +13,10 @@ import java.time.Instant;
 public class ClassEventMapper {
 
     public ClassEventResponse toResponse(Event event, Instant now) {
+        boolean googleMeetGenerated = (event.getSource() == null || event.getSource() == EventSource.MANUAL)
+                && StringUtils.hasText(event.getExternalId())
+                && StringUtils.hasText(event.getMeetingUrl());
+
         return new ClassEventResponse(
                 event.getId(),
                 event.getOwner().getId(),
@@ -27,7 +33,8 @@ public class ClassEventMapper {
                 event.getSource(),
                 event.getVersion(),
                 event.getCreatedAt(),
-                event.getUpdatedAt()
+                event.getUpdatedAt(),
+                googleMeetGenerated
         );
     }
 }

@@ -23,6 +23,7 @@ export interface CalendarEvent {
     version: number;
     createdAt: string;
     updatedAt: string;
+    googleMeetGenerated?: boolean;
 }
 
 export interface CreateClassEventRequest {
@@ -33,6 +34,7 @@ export interface CreateClassEventRequest {
     endAt: string;
     timezone: string;
     meetingUrl?: string | null;
+    autoCreateGoogleMeet?: boolean;
 }
 
 export interface UpdateClassEventRequest {
@@ -112,6 +114,8 @@ export interface ConfirmCalendarImportResponse {
     createdEventIds: number[];
 }
 
+export type GoogleAuthorizeMode = "read" | "meet";
+
 export interface GoogleAuthorizeResponse {
     authorizeUrl: string;
     scopes: string[];
@@ -120,6 +124,9 @@ export interface GoogleAuthorizeResponse {
 export interface GoogleIntegrationStatus {
     provider: "GOOGLE";
     connected: boolean;
+    googleEmail?: string | null;
+    canCreateGoogleMeet?: boolean;
+    scopes?: string[];
     connectedAt: string | null;
     lastSyncedAt: string | null;
 }

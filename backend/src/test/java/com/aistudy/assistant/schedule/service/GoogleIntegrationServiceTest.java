@@ -10,6 +10,7 @@ import com.aistudy.assistant.identity.entity.UserStatus;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.UserPrincipal;
 import com.aistudy.assistant.schedule.dto.GoogleAuthorizeResponse;
+import com.aistudy.assistant.schedule.dto.GoogleConnectionResponse;
 import com.aistudy.assistant.schedule.dto.GoogleSyncRequest;
 import com.aistudy.assistant.schedule.dto.GoogleSyncResponse;
 import com.aistudy.assistant.schedule.entity.Event;
@@ -19,6 +20,7 @@ import com.aistudy.assistant.schedule.entity.EventType;
 import com.aistudy.assistant.schedule.entity.ExternalAccount;
 import com.aistudy.assistant.schedule.integration.GoogleCalendarClient;
 import com.aistudy.assistant.schedule.integration.GoogleCalendarEventItem;
+import com.aistudy.assistant.schedule.integration.GoogleTokenResponse;
 import com.aistudy.assistant.schedule.repository.EventRepository;
 import com.aistudy.assistant.schedule.repository.ExternalAccountRepository;
 import com.aistudy.assistant.schedule.service.impl.GoogleIntegrationServiceImpl;
@@ -44,12 +46,16 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -257,6 +263,174 @@ class GoogleIntegrationServiceTest {
 
         GoogleAuthorizeResponse response = googleIntegrationService.authorize();
         assertTrue(response.authorizeUrl().startsWith("https://accounts.google.com/"));
+    }
+
+    @Test
+    @DisplayName("authorize for TEACHER defaults to readonly + calendar.events Meet scope unless mode=read")
+    void authorize_TeacherDefaultAndReadMode_ResolvesScopesCorrectly() {
+        User teacherUser = User.builder()
+                .id(20L)
+                .email("gv01@actvn.edu.vn")
+                .fullName("TS. Lê Văn T")
+                .passwordHash("hash")
+                .role(UserRole.TEACHER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        authenticateAs(teacherUser);
+        when(userRepository.findById(20L)).thenReturn(Optional.of(teacherUser));
+        when(googleCalendarClient.buildAuthorizeUrl(any(), anyList())).thenReturn("https://accounts.google.com/o/oauth2/v2/auth?meet=1");
+        when(googleCalendarClient.buildAuthorizeUrl(any())).thenReturn("https://accounts.google.com/o/oauth2/v2/auth?read=1");
+
+        GoogleAuthorizeResponse meetRes = googleIntegrationService.authorize(null, null);
+        assertEquals(
+                List.of(GoogleCalendarClient.READONLY_SCOPE, GoogleCalendarClient.EVENTS_WRITE_SCOPE),
+                meetRes.scopes()
+        );
+
+        GoogleAuthorizeResponse readRes = googleIntegrationService.authorize("read", null);
+        assertEquals(List.of(GoogleCalendarClient.READONLY_SCOPE), readRes.scopes());
+    }
+
+    @Test
+    @DisplayName("authorize with mode=meet rejects STUDENT with 403 FORBIDDEN")
+    void authorize_StudentMeetMode_ThrowsForbidden() {
+        when(userRepository.findById(11L)).thenReturn(Optional.of(orgUser));
+
+        AppException ex = assertThrows(AppException.class, () -> googleIntegrationService.authorize("meet", true));
+        assertEquals(ErrorCode.FORBIDDEN, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("handleCallback stores granted scopes and email, and status returns canCreateGoogleMeet=true")
+    void handleCallback_StoresScopesAndEmail_AndStatusReportsMeetReady() {
+        when(transactionTemplate.execute(any())).thenAnswer(inv -> {
+            TransactionCallback<?> callback = inv.getArgument(0);
+            return callback.doInTransaction(mock(TransactionStatus.class));
+        });
+
+        User teacherUser = User.builder()
+                .id(20L)
+                .email("gv01@actvn.edu.vn")
+                .fullName("TS. Lê Văn T")
+                .passwordHash("hash")
+                .role(UserRole.TEACHER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        authenticateAs(teacherUser);
+        String state = stateService.createState(20L);
+
+        when(userRepository.findById(20L)).thenReturn(Optional.of(teacherUser));
+        when(userRepository.getReferenceById(20L)).thenReturn(teacherUser);
+        when(googleCalendarClient.exchangeAuthorizationCode("oauth-code-1")).thenReturn(new GoogleTokenResponse(
+                "ya29.access",
+                "1//new-refresh-token",
+                GoogleCalendarClient.READONLY_SCOPE + " " + GoogleCalendarClient.EVENTS_WRITE_SCOPE,
+                3600L
+        ));
+        when(googleCalendarClient.fetchAccountEmail("ya29.access")).thenReturn("gv01@actvn.edu.vn");
+        when(externalAccountRepository.findByUserIdAndProvider(20L, "GOOGLE")).thenReturn(Optional.empty());
+        when(externalAccountRepository.save(any(ExternalAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GoogleConnectionResponse callbackRes = googleIntegrationService.handleCallback("oauth-code-1", state);
+
+        assertTrue(callbackRes.connected());
+        assertTrue(callbackRes.canCreateGoogleMeet());
+        assertEquals("gv01@actvn.edu.vn", callbackRes.googleEmail());
+        assertEquals(
+                List.of(GoogleCalendarClient.READONLY_SCOPE, GoogleCalendarClient.EVENTS_WRITE_SCOPE),
+                callbackRes.scopes()
+        );
+    }
+
+    @Test
+    @DisplayName("getConnectionStatus returns disconnected when no external account exists")
+    void getConnectionStatus_NotConnected_ReturnsDisconnected() {
+        when(externalAccountRepository.findByUserIdAndProvider(11L, "GOOGLE")).thenReturn(Optional.empty());
+
+        GoogleConnectionResponse status = googleIntegrationService.getConnectionStatus();
+
+        assertFalse(status.connected());
+        assertFalse(status.canCreateGoogleMeet());
+        assertNull(status.googleEmail());
+    }
+
+    @Test
+    @DisplayName("syncCalendar skips Google event IDs already owned by a classroom event to avoid duplicates")
+    void syncCalendar_SkipsClassEventExternalId_PreventsDuplicate() {
+        when(transactionTemplate.execute(any())).thenAnswer(inv -> {
+            TransactionCallback<?> callback = inv.getArgument(0);
+            return callback.doInTransaction(mock(TransactionStatus.class));
+        });
+
+        User teacherUser = User.builder()
+                .id(20L)
+                .email("gv01@actvn.edu.vn")
+                .fullName("TS. Lê Văn T")
+                .passwordHash("hash")
+                .role(UserRole.TEACHER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        authenticateAs(teacherUser);
+
+        String encryptedToken = tokenEncryptionService.encrypt("1//teacherRefresh");
+        ExternalAccount account = ExternalAccount.builder()
+                .id(9L)
+                .user(teacherUser)
+                .provider("GOOGLE")
+                .externalEmail("gv01@actvn.edu.vn")
+                .scopes(GoogleCalendarClient.READONLY_SCOPE + " " + GoogleCalendarClient.EVENTS_WRITE_SCOPE)
+                .refreshTokenEncrypted(encryptedToken)
+                .connectedAt(Instant.now())
+                .build();
+
+        when(externalAccountRepository.findByUserIdAndProvider(20L, "GOOGLE")).thenReturn(Optional.of(account));
+        when(googleCalendarClient.refreshAccessToken("1//teacherRefresh")).thenReturn("ya29.teacher");
+        when(userRepository.getReferenceById(20L)).thenReturn(teacherUser);
+
+        GoogleCalendarEventItem classMeetItem = new GoogleCalendarEventItem(
+                "gcal-class-meet-01",
+                "confirmed",
+                "Họp lớp Mạng",
+                null,
+                Instant.parse("2026-11-28T01:00:00Z"),
+                Instant.parse("2026-11-28T02:00:00Z"),
+                "Asia/Ho_Chi_Minh",
+                "https://meet.google.com/aaa-bbbb-ccc"
+        );
+        GoogleCalendarEventItem personalGoogleItem = new GoogleCalendarEventItem(
+                "gcal-personal-02",
+                "confirmed",
+                "Họp khoa",
+                null,
+                Instant.parse("2026-11-28T04:00:00Z"),
+                Instant.parse("2026-11-28T05:00:00Z"),
+                "Asia/Ho_Chi_Minh",
+                null
+        );
+
+        when(googleCalendarClient.fetchPrimaryEvents(any(), any(), any()))
+                .thenReturn(List.of(classMeetItem, personalGoogleItem));
+        when(eventRepository.findClassEventExternalIdsByOwnerIdAndExternalIdIn(
+                20L, List.of("gcal-class-meet-01", "gcal-personal-02")
+        )).thenReturn(List.of("gcal-class-meet-01"));
+        when(eventRepository.findByOwnerIdAndSourceAndExternalIdIn(
+                20L, EventSource.GOOGLE, List.of("gcal-class-meet-01", "gcal-personal-02")
+        )).thenReturn(List.of());
+        when(eventRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(externalAccountRepository.save(any(ExternalAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GoogleSyncResponse response = googleIntegrationService.syncCalendar(new GoogleSyncRequest(
+                Instant.parse("2026-11-25T00:00:00Z"),
+                Instant.parse("2026-12-25T00:00:00Z")
+        ));
+
+        assertEquals(1, response.createdCount());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Event>> captor = ArgumentCaptor.forClass(List.class);
+        verify(eventRepository).saveAll(captor.capture());
+        assertEquals(1, captor.getValue().size());
+        assertEquals("gcal-personal-02", captor.getValue().get(0).getExternalId());
     }
 
     private void authenticateAs(User user) {

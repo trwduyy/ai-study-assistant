@@ -98,6 +98,8 @@ public enum ErrorCode {
     ATTEMPT_EXPIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Đã quá thời gian làm bài."),
     MAX_ATTEMPTS_REACHED(HttpStatus.UNPROCESSABLE_ENTITY, "Bạn đã hết số lần làm bài cho phép."),
     TEST_WINDOW_CLOSED(HttpStatus.UNPROCESSABLE_ENTITY, "Hiện không nằm trong thời gian mở bài kiểm tra."),
+    GOOGLE_MEET_NOT_CONNECTED(HttpStatus.UNPROCESSABLE_ENTITY, "Bạn chưa kết nối tài khoản Google để tự động tạo phòng họp Google Meet."),
+    GOOGLE_MEET_PERMISSION_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Tài khoản Google chưa được cấp quyền tự động tạo phòng họp Google Meet."),
 
     // 429 Too Many Requests
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Bạn thao tác quá nhanh. Vui lòng thử lại sau."),

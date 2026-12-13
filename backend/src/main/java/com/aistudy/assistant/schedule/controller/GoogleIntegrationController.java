@@ -20,25 +20,35 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST endpoints for read-only Google Calendar OAuth and synchronization (FR-16, D-06).
+ * REST endpoints for Google Calendar OAuth, connection status, and read-sync (FR-16, D-06).
+ * Teachers/Admins may additionally grant calendar write permission ({@code mode=meet})
+ * strictly for creating Google Meet links on classroom events.
  */
 @RestController
 @RequestMapping("/api/v1/integrations/google")
 @RequiredArgsConstructor
-@Tag(name = "Google Calendar Integration V2", description = "Kết nối OAuth và đồng bộ đọc lịch Google Calendar (chỉ đọc)")
+@Tag(name = "Google Calendar Integration V2", description = "Kết nối OAuth, kiểm tra trạng thái và đồng bộ Google Calendar")
 @SecurityRequirement(name = "BearerAuth")
 public class GoogleIntegrationController {
 
     private final GoogleIntegrationService googleIntegrationService;
 
     @GetMapping("/authorize")
-    @Operation(summary = "Khởi tạo liên kết OAuth Google Calendar (scope chỉ đọc)")
-    public ResponseEntity<ApiResponse<GoogleAuthorizeResponse>> authorize() {
-        return ResponseEntity.ok(ApiResponse.success(googleIntegrationService.authorize()));
+    @Operation(summary = "Khởi tạo liên kết OAuth Google Calendar (mode=read mặc định chỉ đọc hoặc mode=meet để bật tạo Google Meet cho giảng viên)")
+    public ResponseEntity<ApiResponse<GoogleAuthorizeResponse>> authorize(
+            @RequestParam(value = "mode", required = false) String mode,
+            @RequestParam(value = "includeMeetWrite", required = false) Boolean includeMeetWrite) {
+        return ResponseEntity.ok(ApiResponse.success(googleIntegrationService.authorize(mode, includeMeetWrite)));
+    }
+
+    @GetMapping("/status")
+    @Operation(summary = "Kiểm tra trạng thái kết nối Google Calendar và quyền tạo Google Meet hiện tại")
+    public ResponseEntity<ApiResponse<GoogleConnectionResponse>> status() {
+        return ResponseEntity.ok(ApiResponse.success(googleIntegrationService.getConnectionStatus()));
     }
 
     @GetMapping("/callback")
-    @Operation(summary = "Callback nhận OAuth code và lưu refresh token mã hóa AES-256-GCM")
+    @Operation(summary = "Callback nhận OAuth code, lưu danh sách scope và refresh token mã hóa AES-256-GCM")
     public ResponseEntity<ApiResponse<GoogleConnectionResponse>> callback(
             @RequestParam("code") String code,
             @RequestParam("state") String state) {
@@ -46,7 +56,7 @@ public class GoogleIntegrationController {
     }
 
     @PostMapping("/sync")
-    @Operation(summary = "Đồng bộ đọc sự kiện từ Google Calendar (không ghi ngược)")
+    @Operation(summary = "Đồng bộ đọc sự kiện từ Google Calendar (bỏ qua sự kiện lớp đã gắn external_id)")
     public ResponseEntity<ApiResponse<GoogleSyncResponse>> sync(
             @RequestBody(required = false) GoogleSyncRequest request) {
         return ResponseEntity.ok(ApiResponse.success(googleIntegrationService.syncCalendar(request)));

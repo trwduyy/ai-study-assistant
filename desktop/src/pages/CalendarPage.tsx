@@ -3,6 +3,7 @@ import {
     AlertTriangle,
     BookOpen,
     Calendar as CalendarIcon,
+    CheckCircle2,
     CheckSquare,
     ChevronLeft,
     ChevronRight,
@@ -16,16 +17,22 @@ import {
     Pencil,
     Plus,
     RefreshCw,
+    Sparkles,
     Trash2,
     Unlink,
     UploadCloud,
     UserRound,
     Video
 } from "lucide-react";
+import axios from "axios";
 import { toast } from "sonner";
 import { useAuth } from "../contexts/AuthContext";
 import classroomService from "../services/classroomService";
 import scheduleService, { openExternalBrowserUrl } from "../services/scheduleService";
+import {
+    GeneratedMeetSummaryCard,
+    MeetingLinkModeSelector
+} from "../components/schedule/MeetingLinkModeSelector";
 import {
     CalendarEvent,
     CalendarImportPreview,
@@ -34,6 +41,7 @@ import {
     EventSource,
     EventStatus,
     EventType,
+    GoogleAuthorizeMode,
     GoogleIntegrationStatus
 } from "../types";
 import { Badge } from "../components/ui/badge";
@@ -238,6 +246,7 @@ export const CalendarPage: React.FC = () => {
     const [classEventStart, setClassEventStart] = useState<string>("");
     const [classEventEnd, setClassEventEnd] = useState<string>("");
     const [classEventMeetUrl, setClassEventMeetUrl] = useState<string>("");
+    const [classEventAutoCreateMeet, setClassEventAutoCreateMeet] = useState<boolean>(false);
     const [isSavingClassEvent, setIsSavingClassEvent] = useState<boolean>(false);
 
     // Import (.ics / .csv) Modal
@@ -253,15 +262,53 @@ export const CalendarPage: React.FC = () => {
     const [googleStatus, setGoogleStatus] = useState<GoogleIntegrationStatus>(() =>
         scheduleService.getStoredGoogleStatus(user?.id)
     );
+    const [isLoadingGoogleStatus, setIsLoadingGoogleStatus] = useState<boolean>(false);
     const [isGoogleModalOpen, setIsGoogleModalOpen] = useState<boolean>(false);
     const [isAuthorizingGoogle, setIsAuthorizingGoogle] = useState<boolean>(false);
     const [isWaitingOAuthConsent, setIsWaitingOAuthConsent] = useState<boolean>(false);
     const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
     const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState<boolean>(false);
 
+    const refreshGoogleStatus = useCallback(
+        async (showFeedback = false): Promise<GoogleIntegrationStatus | null> => {
+            try {
+                setIsLoadingGoogleStatus(true);
+                const status = await scheduleService.getGoogleStatus();
+                setGoogleStatus(status);
+                scheduleService.saveStoredGoogleStatus(user?.id, status);
+                if (status.connected) {
+                    setIsWaitingOAuthConsent(false);
+                }
+                if (showFeedback) {
+                    if (!status.connected) {
+                        toast.info(
+                            "Chưa thấy tài khoản Google được liên kết. Vui lòng hoàn tất xác nhận trên trình duyệt rồi kiểm tra lại."
+                        );
+                    } else if (status.canCreateGoogleMeet) {
+                        toast.success("Đã bật tạo Google Meet tự động từ tài khoản Google!");
+                    } else {
+                        toast.info("Tài khoản Google đang kết nối ở chế độ chỉ xem lịch.");
+                    }
+                }
+                return status;
+            } catch {
+                if (showFeedback) {
+                    toast.error("Không thể kiểm tra trạng thái kết nối Google lúc này.");
+                }
+                return null;
+            } finally {
+                setIsLoadingGoogleStatus(false);
+            }
+        },
+        [user?.id]
+    );
+
     useEffect(() => {
         setGoogleStatus(scheduleService.getStoredGoogleStatus(user?.id));
-    }, [user?.id]);
+        if (user?.id) {
+            void refreshGoogleStatus(false);
+        }
+    }, [user?.id, refreshGoogleStatus]);
 
     // Compute visible date range [from, to]
     const visibleRange = useMemo(() => {
@@ -303,6 +350,7 @@ export const CalendarPage: React.FC = () => {
                 setGoogleStatus((prev) => {
                     if (prev.connected) return prev;
                     const updated: GoogleIntegrationStatus = {
+                        ...prev,
                         provider: "GOOGLE",
                         connected: true,
                         connectedAt: prev.connectedAt || new Date().toISOString(),
@@ -495,7 +543,9 @@ export const CalendarPage: React.FC = () => {
         setClassEventStart(toDateTimeLocalValue(start.toISOString()));
         setClassEventEnd(toDateTimeLocalValue(end.toISOString()));
         setClassEventMeetUrl("");
+        setClassEventAutoCreateMeet(Boolean(googleStatus.connected && googleStatus.canCreateGoogleMeet));
         setIsClassEventModalOpen(true);
+        void refreshGoogleStatus(false);
     };
 
     const openEditClassEventModal = (ev: CalendarEvent) => {
@@ -512,6 +562,7 @@ export const CalendarPage: React.FC = () => {
         setClassEventStart(toDateTimeLocalValue(ev.startAt));
         setClassEventEnd(toDateTimeLocalValue(ev.endAt));
         setClassEventMeetUrl(ev.meetingUrl || "");
+        setClassEventAutoCreateMeet(false);
         setIsClassEventModalOpen(true);
     };
 
@@ -541,26 +592,60 @@ export const CalendarPage: React.FC = () => {
                     meetingUrl: classEventMeetUrl.trim() || null,
                     version: editingClassEvent.version
                 });
-                toast.success("Đã cập nhật sự kiện lớp học!");
+                toast.success(
+                    editingClassEvent.googleMeetGenerated
+                        ? "Đã cập nhật sự kiện lớp và đồng bộ sang lịch Google liên kết!"
+                        : "Đã cập nhật sự kiện lớp học!"
+                );
+                setIsClassEventModalOpen(false);
+                void fetchCalendarEvents();
             } else {
                 if (!classEventClassId) {
                     toast.error("Vui lòng chọn lớp học phần.");
                     return;
                 }
-                await scheduleService.createClassEvent(Number(classEventClassId), {
+
+                if (classEventAutoCreateMeet && (!googleStatus.connected || !googleStatus.canCreateGoogleMeet)) {
+                    const latest = await refreshGoogleStatus(false);
+                    if (!latest?.connected || !latest?.canCreateGoogleMeet) {
+                        toast.error(
+                            !latest?.connected
+                                ? "Vui lòng kết nối tài khoản Google trước khi tạo Google Meet tự động, hoặc chuyển sang dán link thủ công."
+                                : "Tài khoản Google chưa được cấp quyền tạo phòng họp Google Meet. Vui lòng cấp quyền hoặc dán link thủ công."
+                        );
+                        return;
+                    }
+                }
+
+                const created = await scheduleService.createClassEvent(Number(classEventClassId), {
                     type: classEventType,
                     title: classEventTitle.trim(),
                     description: classEventDesc.trim() || null,
                     startAt: startDate.toISOString(),
                     endAt: endDate.toISOString(),
                     timezone: defaultTimezone,
-                    meetingUrl: classEventMeetUrl.trim() || null
+                    meetingUrl: classEventAutoCreateMeet ? null : classEventMeetUrl.trim() || null,
+                    autoCreateGoogleMeet: classEventAutoCreateMeet
                 });
-                toast.success("Đã tạo sự kiện lớp học và thông báo cho sinh viên!");
+                toast.success(
+                    created.googleMeetGenerated
+                        ? "Đã tạo sự kiện kèm link Google Meet tự động và thông báo tới sinh viên!"
+                        : "Đã tạo sự kiện lớp học và thông báo cho sinh viên!"
+                );
+                setIsClassEventModalOpen(false);
+                if (created.googleMeetGenerated && created.meetingUrl) {
+                    setSelectedEvent(created);
+                }
+                void fetchCalendarEvents();
             }
-            setIsClassEventModalOpen(false);
-            void fetchCalendarEvents();
         } catch (err: unknown) {
+            const errorCode = axios.isAxiosError(err) ? err.response?.data?.error?.code : undefined;
+            if (
+                errorCode === "GOOGLE_MEET_NOT_CONNECTED" ||
+                errorCode === "GOOGLE_MEET_PERMISSION_REQUIRED"
+            ) {
+                void refreshGoogleStatus(false);
+            }
             toast.error(getFriendlyErrorMessage(err, "Lưu sự kiện lớp học thất bại."));
         } finally {
             setIsSavingClassEvent(false);
@@ -570,7 +655,9 @@ export const CalendarPage: React.FC = () => {
     const handleDeleteOrCancelEvent = async (ev: CalendarEvent) => {
         const isClass = ev.classId !== null;
         const confirmMsg = isClass
-            ? `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch đến sinh viên.`
+            ? ev.googleMeetGenerated
+                ? `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch tới sinh viên và đồng bộ hủy sự kiện trên lịch Google liên kết.`
+                : `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch đến sinh viên.`
             : `Bạn có chắc muốn xóa sự kiện cá nhân "${ev.title}" không?`;
         if (!window.confirm(confirmMsg)) return;
 
@@ -665,16 +752,19 @@ export const CalendarPage: React.FC = () => {
     };
 
     // -------------------------------------------------------------------------
-    // Google Calendar Read-Only Integration
+    // Google Calendar & Google Meet Integration
     // -------------------------------------------------------------------------
-    const handleAuthorizeGoogle = async () => {
+    const handleAuthorizeGoogle = async (requestedMode?: GoogleAuthorizeMode) => {
+        const mode: GoogleAuthorizeMode = requestedMode ?? (isTeacherOrAdmin ? "meet" : "read");
         try {
             setIsAuthorizingGoogle(true);
-            const res = await scheduleService.authorizeGoogle();
+            const res = await scheduleService.authorizeGoogle(mode);
             openExternalBrowserUrl(res.authorizeUrl);
             setIsWaitingOAuthConsent(true);
             toast.info(
-                "Đã mở trình duyệt để bạn cấp quyền chỉ đọc Google Calendar. Sau khi hoàn tất, hãy nhấn 'Đồng bộ ngay'."
+                mode === "meet"
+                    ? "Đã mở trình duyệt để bạn liên kết tài khoản Google và bật quyền tạo phòng họp Google Meet. Sau khi xác nhận xong, hãy nhấn 'Kiểm tra kết nối' hoặc 'Đồng bộ ngay'."
+                    : "Đã mở trình duyệt để bạn cấp quyền xem lịch Google Calendar. Sau khi hoàn tất, hãy nhấn 'Kiểm tra kết nối' hoặc 'Đồng bộ ngay'."
             );
         } catch (err: unknown) {
             toast.error(
@@ -692,14 +782,18 @@ export const CalendarPage: React.FC = () => {
                 from: visibleRange.from.toISOString(),
                 to: visibleRange.to.toISOString()
             });
-            const updated: GoogleIntegrationStatus = {
-                provider: "GOOGLE",
-                connected: true,
-                connectedAt: googleStatus.connectedAt || res.lastSyncedAt,
-                lastSyncedAt: res.lastSyncedAt
-            };
-            setGoogleStatus(updated);
-            scheduleService.saveStoredGoogleStatus(user?.id, updated);
+            const latestStatus = await refreshGoogleStatus(false);
+            if (!latestStatus) {
+                const updated: GoogleIntegrationStatus = {
+                    ...googleStatus,
+                    provider: "GOOGLE",
+                    connected: true,
+                    connectedAt: googleStatus.connectedAt || res.lastSyncedAt,
+                    lastSyncedAt: res.lastSyncedAt
+                };
+                setGoogleStatus(updated);
+                scheduleService.saveStoredGoogleStatus(user?.id, updated);
+            }
             setIsWaitingOAuthConsent(false);
             toast.success(
                 `Đồng bộ thành công ${res.syncedCount} sự kiện (mới: ${res.createdCount}, cập nhật: ${res.updatedCount}).`
@@ -732,6 +826,9 @@ export const CalendarPage: React.FC = () => {
             const resetStatus: GoogleIntegrationStatus = {
                 provider: "GOOGLE",
                 connected: false,
+                googleEmail: null,
+                canCreateGoogleMeet: false,
+                scopes: [],
                 connectedAt: null,
                 lastSyncedAt: null
             };
@@ -809,15 +906,35 @@ export const CalendarPage: React.FC = () => {
                 }
             />
 
-            {/* Google Calendar Read-Only Status Bar */}
+            {/* Google Calendar Status Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-2.5 text-xs">
                 <div className="flex items-start sm:items-center gap-2.5 text-emerald-950 min-w-0 flex-1">
                     <Globe className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" />
                     <span className="min-w-0 flex-1">
-                        <strong>Google Calendar (chỉ đọc):</strong> Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn.
+                        {googleStatus.connected ? (
+                            googleStatus.canCreateGoogleMeet ? (
+                                <>
+                                    <strong>Google Calendar &amp; Meet:</strong> Đã kết nối
+                                    {googleStatus.googleEmail ? ` (${googleStatus.googleEmail})` : ""} — Đã bật tạo Google Meet tự động cho sự kiện lớp.
+                                </>
+                            ) : (
+                                <>
+                                    <strong>Google Calendar:</strong> Đã kết nối
+                                    {googleStatus.googleEmail ? ` (${googleStatus.googleEmail})` : ""} — Chế độ chỉ xem lịch
+                                    {isTeacherOrAdmin ? " (có thể cấp thêm quyền tạo Google Meet)." : "."}
+                                </>
+                            )
+                        ) : (
+                            <>
+                                <strong>Google Calendar:</strong>{" "}
+                                {isTeacherOrAdmin
+                                    ? "Kết nối tài khoản Google để xem lịch tổng hợp và tự động tạo phòng họp Google Meet khi lập lịch lớp."
+                                    : "Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn."}
+                            </>
+                        )}
                     </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {googleStatus.connected ? (
                         <>
                             {googleStatus.lastSyncedAt && (
@@ -825,6 +942,18 @@ export const CalendarPage: React.FC = () => {
                                     Đồng bộ lần cuối:{" "}
                                     {formatShortDateTime(googleStatus.lastSyncedAt)}
                                 </span>
+                            )}
+                            {isTeacherOrAdmin && !googleStatus.canCreateGoogleMeet && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => void handleAuthorizeGoogle("meet")}
+                                    disabled={isAuthorizingGoogle}
+                                    className="h-7 text-xs gap-1 border-amber-300 bg-white text-amber-800 hover:bg-amber-50"
+                                >
+                                    <Sparkles className="h-3 w-3 shrink-0" />
+                                    <span>Cấp quyền tạo Google Meet</span>
+                                </Button>
                             )}
                             <Button
                                 size="sm"
@@ -841,7 +970,10 @@ export const CalendarPage: React.FC = () => {
                         <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setIsGoogleModalOpen(true)}
+                            onClick={() => {
+                                setIsGoogleModalOpen(true);
+                                void refreshGoogleStatus(false);
+                            }}
                             className="h-7 text-xs border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
                         >
                             Kết nối ngay
@@ -1231,28 +1363,22 @@ export const CalendarPage: React.FC = () => {
                                 )}
 
                                 {selectedEvent.meetingUrl && (
-                                    <div className="p-3.5 rounded-xl border border-teal-200 bg-teal-50/60 flex items-center justify-between gap-3">
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-xs font-bold text-teal-900">
-                                                Phòng họp trực tuyến
-                                            </p>
-                                            <p className="text-xs text-teal-800 truncate">
-                                                {selectedEvent.meetingUrl}
-                                            </p>
-                                        </div>
-                                        <Button
-                                            size="sm"
-                                            variant="secondary"
-                                            onClick={() =>
-                                                openExternalBrowserUrl(selectedEvent.meetingUrl!)
-                                            }
-                                            className="gap-1.5 text-xs shrink-0"
-                                        >
-                                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                            <span>Mở Google Meet</span>
-                                        </Button>
-                                    </div>
+                                    <GeneratedMeetSummaryCard
+                                        meetingUrl={selectedEvent.meetingUrl}
+                                        googleMeetGenerated={Boolean(selectedEvent.googleMeetGenerated)}
+                                    />
                                 )}
+
+                                {selectedEvent.googleMeetGenerated &&
+                                    !selectedEvent.readOnly &&
+                                    selectedEvent.classId !== null && (
+                                        <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 text-xs text-blue-900 flex items-start gap-2">
+                                            <Globe className="h-4 w-4 shrink-0 text-[#2563EB] mt-0.5" />
+                                            <span className="min-w-0 flex-1">
+                                                Lịch này được đồng bộ với Google Calendar của bạn; khi đổi giờ, sửa nội dung hoặc hủy lịch, thay đổi sẽ tự động cập nhật sang lịch Google liên kết.
+                                            </span>
+                                        </div>
+                                    )}
 
                                 {(selectedEvent.readOnly || selectedEvent.source === "GOOGLE") && (
                                     <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
@@ -1497,18 +1623,47 @@ export const CalendarPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700">
-                                Dán đường dẫn Google Meet (thủ công)
-                            </label>
-                            <Input
-                                type="url"
-                                value={classEventMeetUrl}
-                                onChange={(e) => setClassEventMeetUrl(e.target.value)}
-                                placeholder="https://meet.google.com/abc-defg-hij"
+                        {!editingClassEvent ? (
+                            <MeetingLinkModeSelector
+                                autoCreateGoogleMeet={classEventAutoCreateMeet}
+                                onChangeAutoCreate={setClassEventAutoCreateMeet}
+                                meetingUrl={classEventMeetUrl}
+                                onChangeMeetingUrl={setClassEventMeetUrl}
+                                googleStatus={googleStatus}
+                                isLoadingGoogleStatus={isLoadingGoogleStatus}
+                                isAuthorizingGoogle={isAuthorizingGoogle}
+                                isWaitingOAuthConsent={isWaitingOAuthConsent}
+                                onAuthorizeGoogleMeet={() => void handleAuthorizeGoogle("meet")}
+                                onRefreshGoogleStatus={() => void refreshGoogleStatus(true)}
                                 disabled={isSavingClassEvent}
                             />
-                        </div>
+                        ) : editingClassEvent.googleMeetGenerated ? (
+                            <div className="space-y-2">
+                                {editingClassEvent.meetingUrl && (
+                                    <GeneratedMeetSummaryCard
+                                        meetingUrl={editingClassEvent.meetingUrl}
+                                        googleMeetGenerated
+                                        compact
+                                    />
+                                )}
+                                <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                                    Sự kiện này đã gắn link Google Meet tạo tự động. Khi bạn đổi giờ hoặc sửa nội dung, thông tin sẽ tự động cập nhật sang lịch Google liên kết.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Dán đường dẫn Google Meet (thủ công)
+                                </label>
+                                <Input
+                                    type="url"
+                                    value={classEventMeetUrl}
+                                    onChange={(e) => setClassEventMeetUrl(e.target.value)}
+                                    placeholder="https://meet.google.com/abc-defg-hij"
+                                    disabled={isSavingClassEvent}
+                                />
+                            </div>
+                        )}
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">Mô tả chi tiết</label>
@@ -1739,74 +1894,146 @@ export const CalendarPage: React.FC = () => {
             </Dialog>
 
             {/* GOOGLE CALENDAR MODAL */}
-            <Dialog open={isGoogleModalOpen} onOpenChange={setIsGoogleModalOpen}>
+            <Dialog
+                open={isGoogleModalOpen}
+                onOpenChange={(open) => {
+                    setIsGoogleModalOpen(open);
+                    if (open) {
+                        void refreshGoogleStatus(false);
+                    }
+                }}
+            >
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Globe className="h-5 w-5 text-emerald-600 shrink-0" />
-                            <span>Kết nối Google Calendar (Chỉ đọc)</span>
+                            <span>Kết nối Google Calendar</span>
                         </DialogTitle>
                         <DialogDescription>
-                            Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn.
+                            {isTeacherOrAdmin
+                                ? "Đồng bộ lịch cá nhân về ứng dụng (chỉ xem) và bật tính năng tự động tạo link Google Meet khi tạo lịch lớp."
+                                : "Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn."}
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="space-y-4 py-2 text-sm">
-                        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5">
-                            <p className="font-semibold">Quyền truy cập sử dụng:</p>
-                            <p>
-                                • Chỉ xem — hệ thống không tạo, chỉnh sửa hay xóa sự kiện trên Google Calendar của bạn.
-                            </p>
-                            <p>
-                                • Các sự kiện đồng bộ từ Google sẽ hiển thị ở chế độ chỉ đọc trên lịch học.
-                            </p>
-                        </div>
-
-                        {googleStatus.connected ? (
-                            <div className="p-3.5 rounded-xl bg-slate-50 border border-border space-y-2 text-xs">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-semibold text-slate-700">Trạng thái:</span>
-                                    <Badge variant="success">Đã kết nối</Badge>
-                                </div>
-                                {googleStatus.lastSyncedAt && (
-                                    <div className="flex items-center justify-between text-slate-600">
-                                        <span>Đồng bộ gần nhất:</span>
-                                        <strong>
-                                            {formatDateTime(googleStatus.lastSyncedAt)}
-                                        </strong>
-                                    </div>
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-border space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-slate-700">Trạng thái:</span>
+                                {googleStatus.connected ? (
+                                    googleStatus.canCreateGoogleMeet ? (
+                                        <Badge variant="success">
+                                            Đã kết nối — Đã bật tạo Google Meet tự động
+                                        </Badge>
+                                    ) : (
+                                        <Badge variant="info">Đã kết nối — Chỉ xem lịch</Badge>
+                                    )
+                                ) : (
+                                    <Badge variant="outline">Chưa kết nối</Badge>
                                 )}
                             </div>
-                        ) : isWaitingOAuthConsent ? (
-                            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-2">
-                                <p className="font-semibold">Bước tiếp theo:</p>
+                            {googleStatus.googleEmail && (
+                                <div className="flex items-center justify-between gap-2 text-slate-600">
+                                    <span>Tài khoản Google:</span>
+                                    <strong className="truncate">{googleStatus.googleEmail}</strong>
+                                </div>
+                            )}
+                            {googleStatus.lastSyncedAt && (
+                                <div className="flex items-center justify-between gap-2 text-slate-600">
+                                    <span>Đồng bộ gần nhất:</span>
+                                    <strong>{formatDateTime(googleStatus.lastSyncedAt)}</strong>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5">
+                            <p className="font-semibold">Phạm vi hoạt động:</p>
+                            <p>
+                                • Lịch cá nhân và công việc cá nhân luôn ở chế độ chỉ đọc từ Google.
+                            </p>
+                            {isTeacherOrAdmin && (
                                 <p>
-                                    Sau khi bạn đăng nhập và cấp quyền trên trình duyệt mặc định, hãy bấm nút <strong>Đồng bộ ngay</strong> bên dưới để tải sự kiện về lịch.
+                                    • Khi bật quyền tạo Google Meet, giảng viên có thể sinh link phòng họp tự động và đồng bộ chỉnh sửa/hủy đối với sự kiện lớp.
+                                </p>
+                            )}
+                        </div>
+
+                        {isTeacherOrAdmin &&
+                            googleStatus.connected &&
+                            !googleStatus.canCreateGoogleMeet && (
+                                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
+                                    <p className="font-semibold flex items-center gap-1.5">
+                                        <Sparkles className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                                        <span>Nâng cấp để tự động tạo Google Meet</span>
+                                    </p>
+                                    <p>
+                                        Tài khoản của bạn hiện mới bật chế độ chỉ xem. Hãy bấm{" "}
+                                        <strong>Cấp quyền tạo Google Meet</strong> bên dưới để tạo phòng họp tự động cho sinh viên.
+                                    </p>
+                                </div>
+                            )}
+
+                        {isWaitingOAuthConsent && (
+                            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1.5">
+                                <p className="font-semibold">Đang chờ xác nhận trên trình duyệt:</p>
+                                <p>
+                                    Sau khi bạn đăng nhập và bấm đồng ý trên trình duyệt mặc định, hãy nhấn{" "}
+                                    <strong>Kiểm tra kết nối</strong> hoặc <strong>Đồng bộ ngay</strong> bên dưới.
                                 </p>
                             </div>
-                        ) : null}
+                        )}
                     </div>
 
-                    <DialogFooter className="gap-2">
+                    <DialogFooter className="flex-wrap gap-2">
                         {googleStatus.connected ? (
                             <>
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={isDisconnectingGoogle || isSyncingGoogle}
+                                    disabled={isDisconnectingGoogle || isSyncingGoogle || isAuthorizingGoogle}
                                     onClick={() => void handleDisconnectGoogle()}
                                     className="text-rose-600 border-rose-200 hover:bg-rose-50 gap-1.5"
                                 >
                                     <Unlink className="h-3.5 w-3.5 shrink-0" />
                                     <span>{isDisconnectingGoogle ? "Đang ngắt..." : "Ngắt kết nối"}</span>
                                 </Button>
+                                {isTeacherOrAdmin && !googleStatus.canCreateGoogleMeet && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={isAuthorizingGoogle || isSyncingGoogle}
+                                        onClick={() => void handleAuthorizeGoogle("meet")}
+                                        className="gap-1.5 border-amber-300 text-amber-900 hover:bg-amber-50"
+                                    >
+                                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                                        <span>
+                                            {isAuthorizingGoogle ? "Đang mở..." : "Cấp quyền tạo Google Meet"}
+                                        </span>
+                                    </Button>
+                                )}
+                                {isWaitingOAuthConsent && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={isLoadingGoogleStatus}
+                                        onClick={() => void refreshGoogleStatus(true)}
+                                        className="gap-1.5"
+                                    >
+                                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                        <span>Kiểm tra kết nối</span>
+                                    </Button>
+                                )}
                                 <Button
                                     type="button"
                                     disabled={isSyncingGoogle || isDisconnectingGoogle}
                                     onClick={() => void handleSyncGoogle()}
                                     className="gap-1.5"
                                 >
-                                    <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${isSyncingGoogle ? "animate-spin" : ""}`} />
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 shrink-0 ${
+                                            isSyncingGoogle ? "animate-spin" : ""
+                                        }`}
+                                    />
                                     <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
                                 </Button>
                             </>
@@ -1815,7 +2042,7 @@ export const CalendarPage: React.FC = () => {
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    onClick={() => void handleAuthorizeGoogle()}
+                                    onClick={() => void handleAuthorizeGoogle(isTeacherOrAdmin ? "meet" : "read")}
                                     disabled={isAuthorizingGoogle || isSyncingGoogle}
                                     className="gap-1.5"
                                 >
@@ -1825,19 +2052,41 @@ export const CalendarPage: React.FC = () => {
                                             ? "Đang mở..."
                                             : isWaitingOAuthConsent
                                             ? "Mở lại trang cấp quyền"
+                                            : isTeacherOrAdmin
+                                            ? "Kết nối Google để tạo Meet"
                                             : "Kết nối Google Calendar"}
                                     </span>
                                 </Button>
                                 {isWaitingOAuthConsent && (
-                                    <Button
-                                        type="button"
-                                        onClick={() => void handleSyncGoogle()}
-                                        disabled={isSyncingGoogle}
-                                        className="gap-1.5"
-                                    >
-                                        <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${isSyncingGoogle ? "animate-spin" : ""}`} />
-                                        <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
-                                    </Button>
+                                    <>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => void refreshGoogleStatus(true)}
+                                            disabled={isLoadingGoogleStatus}
+                                            className="gap-1.5"
+                                        >
+                                            <RefreshCw
+                                                className={`h-3.5 w-3.5 shrink-0 ${
+                                                    isLoadingGoogleStatus ? "animate-spin" : ""
+                                                }`}
+                                            />
+                                            <span>Kiểm tra kết nối</span>
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            onClick={() => void handleSyncGoogle()}
+                                            disabled={isSyncingGoogle}
+                                            className="gap-1.5"
+                                        >
+                                            <RefreshCw
+                                                className={`h-3.5 w-3.5 shrink-0 ${
+                                                    isSyncingGoogle ? "animate-spin" : ""
+                                                }`}
+                                            />
+                                            <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
+                                        </Button>
+                                    </>
                                 )}
                             </>
                         )}

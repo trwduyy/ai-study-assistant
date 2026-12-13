@@ -25,6 +25,7 @@ public record CalendarEventResponse(
         boolean readOnly,
         Integer version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        boolean googleMeetGenerated
 ) {
 }

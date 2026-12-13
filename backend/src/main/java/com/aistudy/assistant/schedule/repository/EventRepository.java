@@ -30,6 +30,18 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             Collection<String> externalIds
     );
 
+    @Query("""
+            SELECT DISTINCT e.externalId
+            FROM Event e
+            WHERE e.owner.id = :ownerId
+              AND e.classroom IS NOT NULL
+              AND e.externalId IN :externalIds
+            """)
+    List<String> findClassEventExternalIdsByOwnerIdAndExternalIdIn(
+            @Param("ownerId") Long ownerId,
+            @Param("externalIds") Collection<String> externalIds
+    );
+
     void deleteByOwnerIdAndSource(Long ownerId, EventSource source);
 
     @EntityGraph(attributePaths = {"owner", "classroom"})

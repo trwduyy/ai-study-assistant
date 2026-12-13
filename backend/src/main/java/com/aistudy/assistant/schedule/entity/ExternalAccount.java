@@ -18,7 +18,7 @@ import lombok.experimental.SuperBuilder;
 import java.time.Instant;
 
 /**
- * External calendar OAuth account link mapped to {@code external_accounts} (read-only Google Calendar).
+ * External calendar OAuth account link mapped to {@code external_accounts}.
  */
 @Entity
 @Table(name = "external_accounts")
@@ -35,6 +35,9 @@ public class ExternalAccount extends BaseEntity {
 
     @Column(name = "provider", nullable = false, length = 32)
     private String provider;
+
+    @Column(name = "external_email", length = 255)
+    private String externalEmail;
 
     @Column(name = "scopes", length = 500)
     private String scopes;
