@@ -25,8 +25,9 @@ import com.aistudy.assistant.learning.entity.QuestionType;
 import com.aistudy.assistant.learning.entity.QuizDifficulty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -41,6 +42,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import java.util.stream.Collectors;
 
 /**
@@ -49,7 +55,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class AiJobWorker {
 
     public static final String PROMPT_VERSION_SUMMARY = "summary-v2.0";
@@ -58,6 +63,9 @@ public class AiJobWorker {
     public static final String PROMPT_VERSION_PLAN = "plan-v2.0";
     private static final String NOT_ENOUGH_INFO_MESSAGE = "Tài liệu hiện tại chưa có thông tin để kết luận";
     private static final int MAX_CONTEXT_CHARS = 14000;
+    private static final int SUMMARY_SINGLE_PASS_MAX_CHARS = 12000;
+    private static final int SUMMARY_BATCH_MAX_CHARS = 8000;
+    private static final int MAX_SUMMARY_BATCHES = 12;
     private static final int MAX_QUIZ_VALIDATION_RETRIES = 2;
 
     private final AiJobRepository aiJobRepository;
@@ -69,6 +77,55 @@ public class AiJobWorker {
     private final AiStudyPlanValidator aiStudyPlanValidator;
     private final ObjectMapper objectMapper;
     private final SimpMessagingTemplate messagingTemplate;
+    private final Executor summaryChunkExecutor;
+
+    @Autowired
+    public AiJobWorker(
+            AiJobRepository aiJobRepository,
+            AiJobTxService aiJobTxService,
+            GeminiClientService geminiClientService,
+            ChunkRetrieverService chunkRetrieverService,
+            AiQuizValidator aiQuizValidator,
+            AiFlashcardValidator aiFlashcardValidator,
+            AiStudyPlanValidator aiStudyPlanValidator,
+            ObjectMapper objectMapper,
+            SimpMessagingTemplate messagingTemplate,
+            @Qualifier("summaryChunkExecutor") Executor summaryChunkExecutor) {
+        this.aiJobRepository = aiJobRepository;
+        this.aiJobTxService = aiJobTxService;
+        this.geminiClientService = geminiClientService;
+        this.chunkRetrieverService = chunkRetrieverService;
+        this.aiQuizValidator = aiQuizValidator;
+        this.aiFlashcardValidator = aiFlashcardValidator;
+        this.aiStudyPlanValidator = aiStudyPlanValidator;
+        this.objectMapper = objectMapper;
+        this.messagingTemplate = messagingTemplate;
+        this.summaryChunkExecutor = summaryChunkExecutor;
+    }
+
+    AiJobWorker(
+            AiJobRepository aiJobRepository,
+            AiJobTxService aiJobTxService,
+            GeminiClientService geminiClientService,
+            ChunkRetrieverService chunkRetrieverService,
+            AiQuizValidator aiQuizValidator,
+            AiFlashcardValidator aiFlashcardValidator,
+            AiStudyPlanValidator aiStudyPlanValidator,
+            ObjectMapper objectMapper,
+            SimpMessagingTemplate messagingTemplate) {
+        this(
+                aiJobRepository,
+                aiJobTxService,
+                geminiClientService,
+                chunkRetrieverService,
+                aiQuizValidator,
+                aiFlashcardValidator,
+                aiStudyPlanValidator,
+                objectMapper,
+                messagingTemplate,
+                ForkJoinPool.commonPool()
+        );
+    }
 
     @Async("aiJobExecutor")
     public void processJobAsync(String jobId) {
@@ -91,6 +148,9 @@ public class AiJobWorker {
         ClaimedJobSnapshot job = claimedOpt.get();
 
         try {
+            if (aiJobTxService.isJobCancelled(job.jobId())) {
+                return;
+            }
             switch (job.type()) {
                 case SUMMARY -> handleSummaryJob(job);
                 case EXPLAIN -> handleExplainJob(job);
@@ -103,6 +163,8 @@ public class AiJobWorker {
                         "Loại tác vụ AI '" + job.type() + "' chưa được hỗ trợ ở giai đoạn hiện tại."
                 );
             }
+        } catch (CancellationException ex) {
+            log.info("AI job {} stopped early due to cancellation", job.jobId());
         } catch (AppException ex) {
             log.warn("AI job {} failed with code {}: {}", job.jobId(), ex.getErrorCode().name(), ex.getMessage());
             aiJobTxService.failJob(job.jobId(), ex.getErrorCode().name(), ex.getMessage());
@@ -145,22 +207,46 @@ public class AiJobWorker {
         if (chunks.isEmpty()) {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
+        }
 
-        String contextText = buildContextText(chunks);
         String lengthInstruction = switch (length) {
-            case SHORT -> "Tóm tắt súc tích (150-250 từ) bằng các gạch đầu dòng nêu các ý cốt lõi nhất.";
-            case DETAILED -> "Tóm tắt chi tiết có phân chia theo từng đề mục Markdown rõ ràng, giữ lại các định nghĩa và công thức quan trọng.";
+            case SHORT -> "Tóm tắt súc tích (150-250 từ) bằng gạch đầu dòng nêu các ý cốt lõi nhất.";
+            case DETAILED -> "Tóm tắt chi tiết chia theo từng đề mục Markdown rõ ràng, giữ lại định nghĩa và công thức quan trọng.";
             case MEDIUM -> "Tóm tắt mức trung bình (300-500 từ) theo cấu trúc Markdown gồm: Khái niệm cốt lõi, Nội dung chính, và Điểm cần lưu ý.";
         };
 
         String systemPrompt = """
-                Bạn là trợ lý học tập AI. Hãy tóm tắt tài liệu hoàn toàn bằng tiếng Việt phổ thông rõ ràng, chính xác,
-                chỉ dựa trên nội dung tài liệu được cung cấp và không tự bịa thêm thông tin ngoài tài liệu.
+                Bạn là trợ lý học tập AI. Tóm tắt tài liệu hoàn toàn bằng tiếng Việt phổ thông rõ ràng, chính xác,
+                chỉ dựa trên nội dung tài liệu được cung cấp, không bịa đặt thông tin ngoài tài liệu.
                 Định dạng đầu ra bằng Markdown chuẩn.
                 """;
-        String userPrompt = lengthInstruction + "\n\nNội dung tài liệu:\n" + contextText;
 
-        String summaryContent = geminiClientService.generateText(systemPrompt, userPrompt);
+        String fastModel = resolveFastModel();
+        String finalModel = length == SummaryLength.SHORT ? fastModel : resolveReasoningModel();
+
+        int totalChars = chunks.stream().mapToInt(c -> c.content() != null ? c.content().length() : 0).sum();
+        String summaryContent;
+
+        if (totalChars <= SUMMARY_SINGLE_PASS_MAX_CHARS || chunks.size() <= 1) {
+            String contextText = buildContextText(chunks);
+            String userPrompt = lengthInstruction + "\n\nNội dung tài liệu:\n" + contextText;
+            summaryContent = callGeminiText(finalModel, systemPrompt, userPrompt);
+        } else {
+            summaryContent = summarizeLongMaterialInParallel(
+                    job.jobId(),
+                    chunks,
+                    lengthInstruction,
+                    systemPrompt,
+                    fastModel,
+                    finalModel
+            );
+        }
+
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
+        }
         if (!StringUtils.hasText(summaryContent)) {
             throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "AI trả về bản tóm tắt rỗng.");
         }
@@ -170,9 +256,111 @@ public class AiJobWorker {
                 materialId,
                 length,
                 summaryContent.trim(),
-                geminiClientService.getModel(),
+                finalModel,
                 PROMPT_VERSION_SUMMARY
         );
+    }
+
+    private String summarizeLongMaterialInParallel(
+            String jobId,
+            List<ChunkCandidate> chunks,
+            String lengthInstruction,
+            String systemPrompt,
+            String mapModel,
+            String reduceModel) {
+        List<String> batches = partitionSummaryBatches(chunks);
+        if (batches.size() <= 1) {
+            String singleText = batches.isEmpty() ? buildContextText(chunks) : batches.get(0);
+            return callGeminiText(reduceModel, systemPrompt, lengthInstruction + "\n\nNội dung tài liệu:\n" + singleText);
+        }
+
+        String mapSystemPrompt = """
+                Bạn là trợ lý học tập AI. Hãy tóm tắt ngắn gọn các ý chính, định nghĩa và công thức quan trọng
+                trong phần tài liệu này bằng tiếng Việt dạng gạch đầu dòng Markdown. Không thêm thông tin ngoài văn bản.
+                """;
+
+        List<CompletableFuture<String>> futures = new ArrayList<>(batches.size());
+        for (int i = 0; i < batches.size(); i++) {
+            final int batchNumber = i + 1;
+            final String batchContent = batches.get(i);
+            futures.add(CompletableFuture.supplyAsync(() -> {
+                if (aiJobTxService.isJobCancelled(jobId)) {
+                    throw new CancellationException("Job cancelled before chunk summary");
+                }
+                String mapPrompt = String.format(
+                        "Tóm tắt phần %d/%d (ngắn gọn 100-180 từ, giữ lại thuật ngữ chính):\n\n%s",
+                        batchNumber,
+                        batches.size(),
+                        batchContent
+                );
+                return callGeminiText(mapModel, mapSystemPrompt, mapPrompt);
+            }, summaryChunkExecutor));
+        }
+
+        List<String> partialSummaries = new ArrayList<>(batches.size());
+        try {
+            CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+            for (CompletableFuture<String> future : futures) {
+                String part = future.join();
+                if (StringUtils.hasText(part)) {
+                    partialSummaries.add(part.trim());
+                }
+            }
+        } catch (CompletionException ex) {
+            futures.forEach(f -> f.cancel(true));
+            Throwable cause = ex.getCause();
+            if (cause instanceof CancellationException ce) {
+                throw ce;
+            }
+            if (cause instanceof AppException ae) {
+                throw ae;
+            }
+            throw new AppException(ErrorCode.AI_PROVIDER_ERROR, "Không thể tóm tắt song song các đoạn tài liệu.");
+        }
+
+        if (aiJobTxService.isJobCancelled(jobId)) {
+            throw new CancellationException("Job cancelled before final summary merge");
+        }
+        if (partialSummaries.isEmpty()) {
+            throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "AI trả về bản tóm tắt từng đoạn rỗng.");
+        }
+
+        StringBuilder mergedInput = new StringBuilder();
+        for (int i = 0; i < partialSummaries.size(); i++) {
+            mergedInput.append("### Tóm tắt đoạn ").append(i + 1).append("\n")
+                    .append(partialSummaries.get(i)).append("\n\n");
+        }
+
+        String reducePrompt = lengthInstruction
+                + "\n\nHãy tổng hợp, loại bỏ trùng lặp và biên tập lại mạch lạc từ các bản tóm tắt từng đoạn dưới đây:\n\n"
+                + mergedInput;
+        return callGeminiText(reduceModel, systemPrompt, reducePrompt);
+    }
+
+    private List<String> partitionSummaryBatches(List<ChunkCandidate> chunks) {
+        List<String> batches = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+
+        for (ChunkCandidate chunk : chunks) {
+            String pageLabel = chunk.pageFrom() != null ? " (Trang " + chunk.pageFrom() + ")" : "";
+            String block = "[Phần " + (chunk.chunkIndex() + 1) + pageLabel + "]\n" + chunk.content() + "\n\n";
+            if (!current.isEmpty() && current.length() + block.length() > SUMMARY_BATCH_MAX_CHARS) {
+                batches.add(current.toString());
+                current.setLength(0);
+                if (batches.size() >= MAX_SUMMARY_BATCHES) {
+                    break;
+                }
+            }
+            if (block.length() > SUMMARY_BATCH_MAX_CHARS) {
+                current.append(block, 0, SUMMARY_BATCH_MAX_CHARS);
+            } else {
+                current.append(block);
+            }
+        }
+        if (!current.isEmpty() && batches.size() < MAX_SUMMARY_BATCHES) {
+            batches.add(current.toString());
+        }
+        return batches;
     }
 
     private void handleExplainJob(ClaimedJobSnapshot job) {
@@ -193,6 +381,8 @@ public class AiJobWorker {
         String query = StringUtils.hasText(contextSnippet) ? concept + " " + contextSnippet : concept;
         List<ChunkCandidate> matched = chunkRetrieverService.retrieveRelevantChunks(query, allChunks, 5);
 
+        String explainModel = resolveFastModel();
+
         if (matched.isEmpty() && !allowExternal) {
             Map<String, Object> output = new LinkedHashMap<>();
             output.put("concept", concept);
@@ -200,7 +390,7 @@ public class AiJobWorker {
             output.put("grounded", false);
             output.put("sources", List.of());
             output.put("aiAddedNote", "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng.");
-            output.put("model", geminiClientService.getModel());
+            output.put("model", explainModel);
             output.put("promptVersion", PROMPT_VERSION_EXPLAIN);
             aiJobTxService.completeExplainJob(job.jobId(), materialId, output);
             return;
@@ -211,11 +401,11 @@ public class AiJobWorker {
                 : matched;
 
         String systemPrompt = """
-                Bạn là trợ lý học tập AI. Giải thích khái niệm bằng tiếng Việt phổ thông dễ hiểu.
-                Trả về đúng định dạng JSON theo schema yêu cầu:
-                - explanation: giải thích bám sát đoạn tài liệu được cung cấp. Nếu tài liệu không đề cập và allowExternalKnowledge=false thì đặt explanation = "Tài liệu hiện tại chưa có thông tin để kết luận" và grounded = false.
-                - aiAddedNote: nếu allowExternalKnowledge=true và có kiến thức mở rộng ngoài tài liệu, hãy tách riêng hoàn toàn vào trường aiAddedNote bắt đầu bằng "Phần giải thích thêm của AI: ".
-                - citedChunkIds: danh sách chunkId thực sự đã trích dẫn.
+                Giải thích khái niệm bằng tiếng Việt phổ thông dễ hiểu.
+                Trả về JSON theo schema:
+                - explanation: giải thích bám sát đoạn tài liệu. Nếu tài liệu không đề cập và allowExternalKnowledge=false thì đặt explanation="Tài liệu hiện tại chưa có thông tin để kết luận" và grounded=false.
+                - aiAddedNote: nếu allowExternalKnowledge=true và có kiến thức mở rộng, đặt riêng vào trường này bắt đầu bằng "Phần giải thích thêm của AI: ".
+                - citedChunkIds: danh sách chunkId đã trích dẫn.
                 """;
 
         String userPrompt = String.format(
@@ -226,8 +416,8 @@ public class AiJobWorker {
                 formatGroundedChunks(promptChunks)
         );
 
-        String rawJson = geminiClientService.generateStructuredJson(systemPrompt, userPrompt, buildExplainSchema());
-        Map<String, Object> parsedOutput = parseExplainOutput(rawJson, concept, promptChunks, allowExternal);
+        String rawJson = callGeminiStructuredJson(explainModel, systemPrompt, userPrompt, buildExplainSchema());
+        Map<String, Object> parsedOutput = parseExplainOutput(rawJson, concept, promptChunks, allowExternal, explainModel);
         aiJobTxService.completeExplainJob(job.jobId(), materialId, parsedOutput);
     }
 
@@ -282,16 +472,20 @@ public class AiJobWorker {
                 contextText
         );
 
+        String reasoningModel = resolveReasoningModel();
         Map<String, Object> schema = aiQuizValidator.buildQuizJsonSchema();
         List<GeneratedQuestion> validatedQuestions = null;
         AppException lastValidationError = null;
 
         for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
+            if (aiJobTxService.isJobCancelled(job.jobId())) {
+                return;
+            }
             try {
                 String prompt = attempt == 0
                         ? userPrompt
-                        : userPrompt + "\n\nLƯU Ý SỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
-                String rawJson = geminiClientService.generateStructuredJson(systemPrompt, prompt, schema);
+                        : userPrompt + "\n\nSỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
+                String rawJson = callGeminiStructuredJson(reasoningModel, systemPrompt, prompt, schema);
                 validatedQuestions = aiQuizValidator.parseAndValidate(rawJson, questionType, allowedChunkIds);
                 break;
             } catch (AppException ex) {
@@ -320,7 +514,7 @@ public class AiJobWorker {
                 difficulty,
                 questionType,
                 validatedQuestions,
-                geminiClientService.getModel(),
+                reasoningModel,
                 PROMPT_VERSION_QUIZ
         );
     }
@@ -356,16 +550,20 @@ public class AiJobWorker {
                 contextText
         );
 
+        String fastModel = resolveFastModel();
         Map<String, Object> schema = aiFlashcardValidator.buildFlashcardJsonSchema();
         List<GeneratedFlashcard> validatedCards = null;
         AppException lastValidationError = null;
 
         for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
+            if (aiJobTxService.isJobCancelled(job.jobId())) {
+                return;
+            }
             try {
                 String prompt = attempt == 0
                         ? userPrompt
-                        : userPrompt + "\n\nLƯU Ý SỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
-                String rawJson = geminiClientService.generateStructuredJson(systemPrompt, prompt, schema);
+                        : userPrompt + "\n\nSỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
+                String rawJson = callGeminiStructuredJson(fastModel, systemPrompt, prompt, schema);
                 validatedCards = aiFlashcardValidator.parseAndValidate(rawJson, allowedChunkIds);
                 break;
             } catch (AppException ex) {
@@ -494,16 +692,20 @@ public class AiJobWorker {
                 weakTopicsBuilder
         );
 
+        String reasoningModel = resolveReasoningModel();
         Map<String, Object> schema = aiStudyPlanValidator.buildStudyPlanJsonSchema();
         GeneratedStudyPlan validatedPlan = null;
         AppException lastValidationError = null;
 
         for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
+            if (aiJobTxService.isJobCancelled(job.jobId())) {
+                return;
+            }
             try {
                 String prompt = attempt == 0
                         ? userPrompt
-                        : userPrompt + "\n\nLƯU Ý SỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
-                String rawJson = geminiClientService.generateStructuredJson(systemPrompt, prompt, schema);
+                        : userPrompt + "\n\nSỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
+                String rawJson = callGeminiStructuredJson(reasoningModel, systemPrompt, prompt, schema);
                 validatedPlan = aiStudyPlanValidator.parseAndValidate(rawJson);
                 break;
             } catch (AppException ex) {
@@ -523,17 +725,46 @@ public class AiJobWorker {
                     : new AppException(ErrorCode.AI_OUTPUT_INVALID);
         }
 
-        String modelName = StringUtils.hasText(geminiClientService.getModel())
-                ? geminiClientService.getModel().trim()
-                : "gemini";
+        String modelName = StringUtils.hasText(reasoningModel) ? reasoningModel.trim() : "gemini";
         aiJobTxService.completeStudyPlanJob(job.jobId(), validatedPlan, modelName, PROMPT_VERSION_PLAN);
+    }
+
+    private String resolveFastModel() {
+        String fast = geminiClientService.getFastModel();
+        return StringUtils.hasText(fast) ? fast : geminiClientService.getModel();
+    }
+
+    private String resolveReasoningModel() {
+        String reasoning = geminiClientService.getReasoningModel();
+        return StringUtils.hasText(reasoning) ? reasoning : geminiClientService.getModel();
+    }
+
+    private String callGeminiText(String targetModel, String systemPrompt, String userPrompt) {
+        String defaultModel = geminiClientService.getModel();
+        if (!StringUtils.hasText(targetModel) || targetModel.equals(defaultModel)) {
+            return geminiClientService.generateText(systemPrompt, userPrompt);
+        }
+        return geminiClientService.generateText(targetModel, systemPrompt, userPrompt);
+    }
+
+    private String callGeminiStructuredJson(
+            String targetModel,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> schema) {
+        String defaultModel = geminiClientService.getModel();
+        if (!StringUtils.hasText(targetModel) || targetModel.equals(defaultModel)) {
+            return geminiClientService.generateStructuredJson(systemPrompt, userPrompt, schema);
+        }
+        return geminiClientService.generateStructuredJson(targetModel, systemPrompt, userPrompt, schema);
     }
 
     private Map<String, Object> parseExplainOutput(
             String rawJson,
             String concept,
             List<ChunkCandidate> promptChunks,
-            boolean allowExternal) {
+            boolean allowExternal,
+            String modelName) {
         try {
             JsonNode root = objectMapper.readTree(rawJson);
             boolean grounded = root.path("grounded").asBoolean(true);
@@ -577,7 +808,7 @@ public class AiJobWorker {
             output.put("grounded", grounded);
             output.put("sources", sources);
             output.put("aiAddedNote", StringUtils.hasText(aiAddedNote) ? aiAddedNote : null);
-            output.put("model", geminiClientService.getModel());
+            output.put("model", modelName);
             output.put("promptVersion", PROMPT_VERSION_EXPLAIN);
             return output;
         } catch (Exception ex) {

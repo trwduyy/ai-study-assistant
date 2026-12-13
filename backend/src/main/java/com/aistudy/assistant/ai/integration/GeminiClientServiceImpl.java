@@ -9,7 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.ResourceAccessException;
@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.net.SocketTimeoutException;
+import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -37,6 +38,8 @@ public class GeminiClientServiceImpl implements GeminiClientService {
 
     private final String apiKey;
     private final String model;
+    private final String fastModel;
+    private final String reasoningModel;
     private final String embeddingModel;
     private final long retryBackoffMs;
     private final RestClient restClient;
@@ -46,18 +49,26 @@ public class GeminiClientServiceImpl implements GeminiClientService {
     public GeminiClientServiceImpl(
             @Value("${app.gemini.api-key:}") String apiKey,
             @Value("${app.gemini.model:gemini-4-hydrogen}") String model,
+            @Value("${app.gemini.model-fast:}") String fastModel,
+            @Value("${app.gemini.model-reasoning:}") String reasoningModel,
             @Value("${app.gemini.embedding-model:text-embedding-004}") String embeddingModel,
             @Value("${app.gemini.timeout-seconds:60}") int timeoutSeconds,
-            @Value("${app.gemini.retry-backoff-ms:1500}") long retryBackoffMs,
+            @Value("${app.gemini.connect-timeout-seconds:15}") int connectTimeoutSeconds,
+            @Value("${app.gemini.retry-backoff-ms:1000}") long retryBackoffMs,
             ObjectMapper objectMapper) {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = StringUtils.hasText(model) ? model.trim() : "gemini-4-hydrogen";
+        this.fastModel = StringUtils.hasText(fastModel) ? fastModel.trim() : this.model;
+        this.reasoningModel = StringUtils.hasText(reasoningModel) ? reasoningModel.trim() : this.model;
         this.embeddingModel = StringUtils.hasText(embeddingModel) ? embeddingModel.trim() : "text-embedding-004";
         this.retryBackoffMs = Math.max(0L, retryBackoffMs);
         this.objectMapper = objectMapper;
 
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(15));
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_2)
+                .connectTimeout(Duration.ofSeconds(Math.max(3, connectTimeoutSeconds)))
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(Math.max(5, timeoutSeconds)));
 
         this.restClient = RestClient.builder()
@@ -84,6 +95,8 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             ObjectMapper objectMapper) {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = StringUtils.hasText(model) ? model.trim() : "gemini-4-hydrogen";
+        this.fastModel = this.model;
+        this.reasoningModel = this.model;
         this.embeddingModel = StringUtils.hasText(embeddingModel) ? embeddingModel.trim() : "text-embedding-004";
         this.retryBackoffMs = Math.max(0L, retryBackoffMs);
         this.restClient = restClient;
@@ -101,23 +114,49 @@ public class GeminiClientServiceImpl implements GeminiClientService {
     }
 
     @Override
+    public String getFastModel() {
+        return fastModel;
+    }
+
+    @Override
+    public String getReasoningModel() {
+        return reasoningModel;
+    }
+
+    @Override
     public String getEmbeddingModel() {
         return embeddingModel;
     }
 
     @Override
     public String generateText(String systemPrompt, String userPrompt) {
+        return generateText(model, systemPrompt, userPrompt);
+    }
+
+    @Override
+    public String generateText(String modelOverride, String systemPrompt, String userPrompt) {
+        String targetModel = StringUtils.hasText(modelOverride) ? modelOverride.trim() : model;
         Map<String, Object> requestPayload = buildRequestPayload(systemPrompt, userPrompt, false, null);
-        String url = String.format("%s/%s:generateContent?key=%s", GEMINI_API_BASE_URL, model, apiKey);
-        String responseBody = executePostWithRetry(url, model, requestPayload);
+        String url = String.format("%s/%s:generateContent?key=%s", GEMINI_API_BASE_URL, targetModel, apiKey);
+        String responseBody = executePostWithRetry(url, targetModel, requestPayload);
         return extractTextFromResponse(responseBody);
     }
 
     @Override
     public String generateStructuredJson(String systemPrompt, String userPrompt, Map<String, Object> jsonSchema) {
+        return generateStructuredJson(model, systemPrompt, userPrompt, jsonSchema);
+    }
+
+    @Override
+    public String generateStructuredJson(
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> jsonSchema) {
+        String targetModel = StringUtils.hasText(modelOverride) ? modelOverride.trim() : model;
         Map<String, Object> requestPayload = buildRequestPayload(systemPrompt, userPrompt, true, jsonSchema);
-        String url = String.format("%s/%s:generateContent?key=%s", GEMINI_API_BASE_URL, model, apiKey);
-        String responseBody = executePostWithRetry(url, model, requestPayload);
+        String url = String.format("%s/%s:generateContent?key=%s", GEMINI_API_BASE_URL, targetModel, apiKey);
+        String responseBody = executePostWithRetry(url, targetModel, requestPayload);
         return cleanJsonOutput(extractTextFromResponse(responseBody));
     }
 
@@ -212,7 +251,8 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                 String errorSummary = extractErrorMessage(ex.getResponseBodyAsString());
                 log.warn("Gemini API returned HTTP {} on attempt {}: {}", statusCode, attempts, errorSummary);
 
-                boolean retryable = statusCode >= 500 || statusCode == 429;
+                // Retry only transient 5xx responses; never retry 400-level or 429 rate-limit responses.
+                boolean retryable = statusCode >= 500;
                 if (retryable && attempts <= MAX_RETRIES) {
                     sleepBackoff(attempts);
                     continue;
@@ -223,7 +263,7 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                 }
                 if (statusCode == 429) {
                     throw new AppException(
-                            ErrorCode.AI_PROVIDER_ERROR,
+                            ErrorCode.RATE_LIMITED,
                             "Hệ thống AI đang quá tải. Vui lòng thử lại sau."
                     );
                 }

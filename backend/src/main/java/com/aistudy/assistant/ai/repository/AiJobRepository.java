@@ -21,6 +21,8 @@ public interface AiJobRepository extends JpaRepository<AiJob, String> {
 
     Optional<AiJob> findByIdAndUserId(String id, Long userId);
 
+    boolean existsByIdAndStatus(String id, AiJobStatus status);
+
     List<AiJob> findTop20ByStatusOrderByCreatedAtAsc(AiJobStatus status);
 
     long countByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(

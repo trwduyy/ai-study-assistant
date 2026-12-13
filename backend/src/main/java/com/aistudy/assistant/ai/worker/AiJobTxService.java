@@ -128,21 +128,16 @@ public class AiJobTxService {
     }
 
     @Transactional(readOnly = true)
+    public boolean isJobCancelled(String jobId) {
+        return aiJobRepository.existsByIdAndStatus(jobId, AiJobStatus.CANCELLED);
+    }
+
+    @Transactional(readOnly = true)
     public List<ChunkCandidate> loadChunks(List<Long> materialIds) {
         if (materialIds == null || materialIds.isEmpty()) {
             return List.of();
         }
-        return materialChunkRepository.findWithMaterialByMaterialIdIn(materialIds).stream()
-                .map(chunk -> new ChunkCandidate(
-                        chunk.getId(),
-                        chunk.getMaterial().getId(),
-                        chunk.getMaterial().getFileName(),
-                        chunk.getPageFrom(),
-                        chunk.getPageTo(),
-                        chunk.getContent(),
-                        chunk.getChunkIndex()
-                ))
-                .toList();
+        return materialChunkRepository.findChunkCandidatesByMaterialIdIn(materialIds);
     }
 
     @Transactional
@@ -265,14 +260,14 @@ public class AiJobTxService {
                 : materialChunkRepository.findAllById(chunkIds).stream()
                         .collect(Collectors.toMap(MaterialChunk::getId, Function.identity()));
 
-        List<QuestionOption> allOptions = new ArrayList<>();
+        List<Question> questionsToSave = new ArrayList<>(generatedQuestions.size());
         for (int index = 0; index < generatedQuestions.size(); index++) {
             AiQuizValidator.GeneratedQuestion generated = generatedQuestions.get(index);
             MaterialChunk sourceChunk = generated.sourceChunkId() != null
                     ? chunkMap.get(generated.sourceChunkId())
                     : null;
 
-            Question question = Question.builder()
+            questionsToSave.add(Question.builder()
                     .quiz(quiz)
                     .topic(topic)
                     .position(index + 1)
@@ -280,10 +275,14 @@ public class AiJobTxService {
                     .type(questionType != null ? questionType : QuestionType.SINGLE_CHOICE)
                     .explanation(generated.explanation())
                     .sourceChunk(sourceChunk)
-                    .build();
-            question = questionRepository.save(question);
+                    .build());
+        }
+        List<Question> savedQuestions = questionRepository.saveAll(questionsToSave);
 
-            for (AiQuizValidator.GeneratedOption opt : generated.options()) {
+        List<QuestionOption> allOptions = new ArrayList<>();
+        for (int index = 0; index < generatedQuestions.size(); index++) {
+            Question question = savedQuestions.get(index);
+            for (AiQuizValidator.GeneratedOption opt : generatedQuestions.get(index).options()) {
                 allOptions.add(QuestionOption.builder()
                         .question(question)
                         .label(opt.label())

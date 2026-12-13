@@ -18,6 +18,7 @@ import com.aistudy.assistant.ai.entity.SummaryLength;
 import com.aistudy.assistant.ai.mapper.AiMapper;
 import com.aistudy.assistant.ai.repository.AiJobRepository;
 import com.aistudy.assistant.ai.repository.AiSummaryRepository;
+import com.aistudy.assistant.ai.worker.AiJobCompletedEvent;
 import com.aistudy.assistant.ai.worker.AiJobCreatedEvent;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
@@ -42,6 +43,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -100,7 +102,43 @@ public class AiJobServiceImpl implements AiJobService {
         input.put("materialId", material.getId());
         input.put("length", length.name());
 
+        if (!Boolean.TRUE.equals(request.forceRefresh())) {
+            AiSummary cached = aiSummaryRepository
+                    .findFirstByMaterialIdAndUserIdAndLengthOrderByCreatedAtDescIdDesc(material.getId(), userId, length)
+                    .orElse(null);
+            if (isReusableSummary(cached, material)) {
+                aiQuotaService.checkAndEnforceDailyQuota(userId);
+                User user = userRepository.getReferenceById(userId);
+                Instant now = Instant.now();
+                AiJob cachedJob = AiJob.builder()
+                        .id(UUID.randomUUID().toString())
+                        .user(user)
+                        .type(AiJobType.SUMMARY)
+                        .status(AiJobStatus.SUCCEEDED)
+                        .inputJson(input)
+                        .resultType("SUMMARY")
+                        .resultId(cached.getId())
+                        .attempts(0)
+                        .finishedAt(now)
+                        .build();
+                cachedJob = aiJobRepository.save(cachedJob);
+                eventPublisher.publishEvent(new AiJobCompletedEvent(userId, aiMapper.toJobResponse(cachedJob)));
+                return new AiJobAcceptedResponse(cachedJob.getId(), cachedJob.getStatus());
+            }
+        }
+
         return queueJob(userId, AiJobType.SUMMARY, input);
+    }
+
+    private boolean isReusableSummary(AiSummary cached, Material material) {
+        if (cached == null || !StringUtils.hasText(cached.getContent())) {
+            return false;
+        }
+        if (material.getUpdatedAt() != null && cached.getCreatedAt() != null
+                && cached.getCreatedAt().isBefore(material.getUpdatedAt())) {
+            return false;
+        }
+        return true;
     }
 
     @Override

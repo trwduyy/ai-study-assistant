@@ -309,10 +309,25 @@ export interface QuizDetail {
     questions: QuizQuestion[];
 }
 
+export interface UpdateQuizOptionInput {
+    id?: number;
+    label: string;
+    content: string;
+    correct: boolean;
+}
+
+export interface UpdateQuizQuestionInput {
+    id?: number;
+    content: string;
+    explanation?: string | null;
+    options: UpdateQuizOptionInput[];
+}
+
 export interface UpdateQuizRequest {
     title: string;
-    difficulty?: QuizDifficulty;
+    difficulty: QuizDifficulty;
     version: number;
+    questions?: UpdateQuizQuestionInput[];
 }
 
 export interface StartAttemptResponse {

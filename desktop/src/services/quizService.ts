@@ -46,14 +46,15 @@ export const quizService = {
         return response.data.data;
     },
 
-    async previewQuiz(id: number): Promise<QuizDetail> {
+    async previewQuiz(id: number): Promise<{ detail: QuizDetail; answersAvailable: boolean }> {
         try {
             const response = await apiClient.get<ApiResponse<QuizDetail>>(`/quizzes/${id}/preview`);
-            return response.data.data;
+            return { detail: response.data.data, answersAvailable: true };
         } catch (err: unknown) {
             // Fall back to GET /quizzes/{id} if the running backend does not expose /preview yet
             if (err instanceof ApiRequestError && (err.status === 404 || err.status === 405)) {
-                return this.getQuiz(id);
+                const detail = await this.getQuiz(id);
+                return { detail, answersAvailable: false };
             }
             throw err;
         }

@@ -1,6 +1,7 @@
 package com.aistudy.assistant.ai.worker;
 
 import com.aistudy.assistant.ai.entity.AiJobType;
+import com.aistudy.assistant.ai.entity.SummaryLength;
 import com.aistudy.assistant.ai.integration.GeminiClientService;
 import com.aistudy.assistant.ai.repository.AiJobRepository;
 import com.aistudy.assistant.ai.repository.MaterialChunkEmbeddingRepository;
@@ -31,6 +32,7 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -201,5 +203,64 @@ class AiJobWorkerTest {
                 eq("gemini-4-hydrogen"),
                 eq(AiJobWorker.PROMPT_VERSION_PLAN)
         );
+    }
+
+    @Test
+    @DisplayName("processJob summarizes long multi-batch documents in parallel then merges final summary")
+    void processJob_Summary_LongDocumentRunsMapReduce() {
+        String jobId = "job-uuid-sum-long";
+        ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
+                jobId,
+                10L,
+                AiJobType.SUMMARY,
+                Map.of("materialId", 401L, "length", "DETAILED")
+        );
+        String longBlock1 = "A".repeat(7500);
+        String longBlock2 = "B".repeat(7500);
+        ChunkCandidate c1 = new ChunkCandidate(881L, 401L, "Book.pdf", 1, 5, longBlock1, 0);
+        ChunkCandidate c2 = new ChunkCandidate(882L, 401L, "Book.pdf", 6, 10, longBlock2, 1);
+
+        when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
+        when(aiJobTxService.loadChunks(List.of(401L))).thenReturn(List.of(c1, c2));
+        when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
+        when(geminiClientService.getModel()).thenReturn("gemini-4-hydrogen");
+        when(geminiClientService.generateText(anyString(), anyString()))
+                .thenReturn("- Ý chính đoạn 1")
+                .thenReturn("- Ý chính đoạn 2")
+                .thenReturn("# Tóm tắt tổng hợp\n\n- Nội dung đầy đủ");
+
+        worker.processJob(jobId);
+
+        verify(geminiClientService, times(3)).generateText(anyString(), anyString());
+        verify(aiJobTxService).completeSummaryJob(
+                eq(jobId),
+                eq(401L),
+                eq(SummaryLength.DETAILED),
+                eq("# Tóm tắt tổng hợp\n\n- Nội dung đầy đủ"),
+                eq("gemini-4-hydrogen"),
+                eq(AiJobWorker.PROMPT_VERSION_SUMMARY)
+        );
+    }
+
+    @Test
+    @DisplayName("processJob stops summary early when job is already cancelled")
+    void processJob_Summary_StopsEarlyWhenCancelled() {
+        String jobId = "job-uuid-sum-cancel";
+        ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
+                jobId,
+                10L,
+                AiJobType.SUMMARY,
+                Map.of("materialId", 401L, "length", "MEDIUM")
+        );
+        ChunkCandidate c1 = new ChunkCandidate(881L, 401L, "Book.pdf", 1, 2, "Nội dung bài học", 0);
+
+        when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
+        when(aiJobTxService.loadChunks(List.of(401L))).thenReturn(List.of(c1));
+        when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false, true);
+
+        worker.processJob(jobId);
+
+        verify(geminiClientService, never()).generateText(anyString(), anyString());
+        verify(aiJobTxService, never()).completeSummaryJob(anyString(), any(), any(), anyString(), anyString(), anyString());
     }
 }

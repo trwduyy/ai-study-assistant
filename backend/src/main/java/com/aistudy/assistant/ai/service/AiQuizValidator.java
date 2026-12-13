@@ -45,10 +45,17 @@ public class AiQuizValidator {
     }
 
     public Map<String, Object> buildQuizJsonSchema() {
+        Map<String, Object> labelSchema = new LinkedHashMap<>();
+        labelSchema.put("type", "STRING");
+        labelSchema.put("enum", List.of("A", "B", "C", "D"));
+
         Map<String, Object> optionProperties = new LinkedHashMap<>();
-        optionProperties.put("label", Map.of("type", "STRING"));
+        optionProperties.put("label", labelSchema);
         optionProperties.put("content", Map.of("type", "STRING"));
-        optionProperties.put("isCorrect", Map.of("type", "BOOLEAN"));
+        optionProperties.put("isCorrect", Map.of(
+                "type", "BOOLEAN",
+                "description", "true nếu là đáp án đúng, false nếu là đáp án nhiễu"
+        ));
 
         Map<String, Object> optionSchema = Map.of(
                 "type", "OBJECT",
@@ -58,8 +65,14 @@ public class AiQuizValidator {
 
         Map<String, Object> questionProperties = new LinkedHashMap<>();
         questionProperties.put("content", Map.of("type", "STRING"));
-        questionProperties.put("explanation", Map.of("type", "STRING"));
-        questionProperties.put("sourceChunkId", Map.of("type", "INTEGER"));
+        questionProperties.put("explanation", Map.of(
+                "type", "STRING",
+                "description", "Giải thích ngắn gọn lý do đáp án đúng dựa trên tài liệu"
+        ));
+        questionProperties.put("sourceChunkId", Map.of(
+                "type", "INTEGER",
+                "description", "chunkId tham chiếu từ tài liệu"
+        ));
         questionProperties.put("options", Map.of("type", "ARRAY", "items", optionSchema));
 
         Map<String, Object> questionSchema = Map.of(

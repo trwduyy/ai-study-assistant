@@ -1,5 +1,6 @@
 package com.aistudy.assistant.learning.repository;
 
+import com.aistudy.assistant.ai.service.ChunkGroundingService.ChunkCandidate;
 import com.aistudy.assistant.learning.dto.MaterialChunkResponse;
 import com.aistudy.assistant.learning.entity.MaterialChunk;
 import org.springframework.data.domain.Page;
@@ -17,6 +18,24 @@ import java.util.List;
 public interface MaterialChunkRepository extends JpaRepository<MaterialChunk, Long> {
 
     List<MaterialChunk> findByMaterialIdOrderByChunkIndexAsc(Long materialId);
+
+    @Query("""
+            SELECT new com.aistudy.assistant.ai.service.ChunkGroundingService$ChunkCandidate(
+                mc.id,
+                m.id,
+                m.fileName,
+                mc.pageFrom,
+                mc.pageTo,
+                mc.content,
+                mc.chunkIndex
+            )
+            FROM MaterialChunk mc
+            JOIN mc.material m
+            WHERE m.id IN :materialIds
+              AND m.deletedAt IS NULL
+            ORDER BY m.id ASC, mc.chunkIndex ASC
+            """)
+    List<ChunkCandidate> findChunkCandidatesByMaterialIdIn(@Param("materialIds") Collection<Long> materialIds);
 
     @Query("""
             SELECT mc

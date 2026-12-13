@@ -28,8 +28,9 @@ import com.aistudy.assistant.learning.entity.Course;
 import com.aistudy.assistant.learning.repository.CourseRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -48,12 +49,14 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiChatServiceImpl implements AiChatService {
 
     public static final String NOT_ENOUGH_INFO_ANSWER = "Tài liệu hiện tại chưa có thông tin để kết luận";
     public static final String PROMPT_VERSION_CHAT = "grounded-chat-v2.0";
-    private static final int TOP_K_CHUNKS = 5;
+    private static final int DEFAULT_TOP_K_CHUNKS = 5;
+    private static final int DEFAULT_MAX_CONTEXT_CHARS = 10000;
+    private static final int DEFAULT_MAX_HISTORY_CHARS = 1600;
+    private static final int MAX_SINGLE_HISTORY_TURN_CHARS = 400;
 
     private final AiChatRepository aiChatRepository;
     private final AiChatMessageRepository aiChatMessageRepository;
@@ -66,6 +69,71 @@ public class AiChatServiceImpl implements AiChatService {
     private final AiMapper aiMapper;
     private final ObjectMapper objectMapper;
     private final AiQuotaService aiQuotaService;
+    private final int topKChunks;
+    private final int maxContextChars;
+    private final int maxHistoryChars;
+
+    @Autowired
+    public AiChatServiceImpl(
+            AiChatRepository aiChatRepository,
+            AiChatMessageRepository aiChatMessageRepository,
+            AiMessageSourceRepository aiMessageSourceRepository,
+            UserRepository userRepository,
+            CourseRepository courseRepository,
+            AiChatTxService aiChatTxService,
+            ChunkRetrieverService chunkRetrieverService,
+            GeminiClientService geminiClientService,
+            AiMapper aiMapper,
+            ObjectMapper objectMapper,
+            AiQuotaService aiQuotaService,
+            @Value("${app.rag.top-k:5}") int topKChunks,
+            @Value("${app.rag.max-context-chars:10000}") int maxContextChars,
+            @Value("${app.rag.max-history-chars:1600}") int maxHistoryChars) {
+        this.aiChatRepository = aiChatRepository;
+        this.aiChatMessageRepository = aiChatMessageRepository;
+        this.aiMessageSourceRepository = aiMessageSourceRepository;
+        this.userRepository = userRepository;
+        this.courseRepository = courseRepository;
+        this.aiChatTxService = aiChatTxService;
+        this.chunkRetrieverService = chunkRetrieverService;
+        this.geminiClientService = geminiClientService;
+        this.aiMapper = aiMapper;
+        this.objectMapper = objectMapper;
+        this.aiQuotaService = aiQuotaService;
+        this.topKChunks = Math.min(Math.max(topKChunks, 1), 10);
+        this.maxContextChars = Math.max(maxContextChars, 2000);
+        this.maxHistoryChars = Math.max(maxHistoryChars, 400);
+    }
+
+    AiChatServiceImpl(
+            AiChatRepository aiChatRepository,
+            AiChatMessageRepository aiChatMessageRepository,
+            AiMessageSourceRepository aiMessageSourceRepository,
+            UserRepository userRepository,
+            CourseRepository courseRepository,
+            AiChatTxService aiChatTxService,
+            ChunkRetrieverService chunkRetrieverService,
+            GeminiClientService geminiClientService,
+            AiMapper aiMapper,
+            ObjectMapper objectMapper,
+            AiQuotaService aiQuotaService) {
+        this(
+                aiChatRepository,
+                aiChatMessageRepository,
+                aiMessageSourceRepository,
+                userRepository,
+                courseRepository,
+                aiChatTxService,
+                chunkRetrieverService,
+                geminiClientService,
+                aiMapper,
+                objectMapper,
+                aiQuotaService,
+                DEFAULT_TOP_K_CHUNKS,
+                DEFAULT_MAX_CONTEXT_CHARS,
+                DEFAULT_MAX_HISTORY_CHARS
+        );
+    }
 
     @Override
     @Transactional
@@ -165,8 +233,10 @@ public class AiChatServiceImpl implements AiChatService {
         List<ChunkCandidate> topChunks = chunkRetrieverService.retrieveRelevantChunks(
                 question,
                 prepared.candidateChunks(),
-                TOP_K_CHUNKS
+                topKChunks
         );
+
+        String chatModel = resolveFastModel();
 
         if (topChunks.isEmpty() && !allowExternal) {
             return aiChatTxService.saveAssistantTurn(
@@ -175,7 +245,7 @@ public class AiChatServiceImpl implements AiChatService {
                     false,
                     List.of(),
                     "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng.",
-                    geminiClientService.getModel(),
+                    chatModel,
                     PROMPT_VERSION_CHAT
             );
         }
@@ -184,7 +254,8 @@ public class AiChatServiceImpl implements AiChatService {
                 ? prepared.candidateChunks().stream().limit(3).toList()
                 : topChunks;
 
-        String rawJson = geminiClientService.generateStructuredJson(
+        String rawJson = callGeminiStructuredJson(
+                chatModel,
                 buildChatSystemPrompt(allowExternal),
                 buildChatUserPrompt(question, allowExternal, prepared.recentHistory(), promptChunks),
                 buildChatResponseSchema()
@@ -197,9 +268,26 @@ public class AiChatServiceImpl implements AiChatService {
                 parsed.grounded(),
                 parsed.citedChunks(),
                 parsed.aiAddedNote(),
-                geminiClientService.getModel(),
+                chatModel,
                 PROMPT_VERSION_CHAT
         );
+    }
+
+    private String resolveFastModel() {
+        String fast = geminiClientService.getFastModel();
+        return StringUtils.hasText(fast) ? fast : geminiClientService.getModel();
+    }
+
+    private String callGeminiStructuredJson(
+            String targetModel,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> schema) {
+        String defaultModel = geminiClientService.getModel();
+        if (!StringUtils.hasText(targetModel) || targetModel.equals(defaultModel)) {
+            return geminiClientService.generateStructuredJson(systemPrompt, userPrompt, schema);
+        }
+        return geminiClientService.generateStructuredJson(targetModel, systemPrompt, userPrompt, schema);
     }
 
     private ParsedChatOutput parseChatResponse(
@@ -291,13 +379,29 @@ public class AiChatServiceImpl implements AiChatService {
             List<ChunkCandidate> chunks) {
         StringBuilder sb = new StringBuilder();
         if (!history.isEmpty()) {
-            sb.append("Lịch sử hội thoại gần nhất:\n");
-            for (ChatHistoryTurn turn : history) {
-                sb.append(turn.role() == AiMessageRole.USER ? "Người học: " : "AI: ")
-                        .append(turn.content())
-                        .append("\n");
+            List<String> selectedHistoryLines = new ArrayList<>();
+            int historyChars = 0;
+            for (int i = history.size() - 1; i >= 0; i--) {
+                ChatHistoryTurn turn = history.get(i);
+                String turnText = turn.content() != null ? turn.content().trim() : "";
+                if (turnText.length() > MAX_SINGLE_HISTORY_TURN_CHARS) {
+                    turnText = turnText.substring(0, MAX_SINGLE_HISTORY_TURN_CHARS) + "...";
+                }
+                String line = (turn.role() == AiMessageRole.USER ? "Người học: " : "AI: ") + turnText + "\n";
+                if (!selectedHistoryLines.isEmpty() && historyChars + line.length() > maxHistoryChars) {
+                    break;
+                }
+                selectedHistoryLines.add(line);
+                historyChars += line.length();
             }
-            sb.append("\n");
+            if (!selectedHistoryLines.isEmpty()) {
+                Collections.reverse(selectedHistoryLines);
+                sb.append("Lịch sử hội thoại gần nhất:\n");
+                for (String line : selectedHistoryLines) {
+                    sb.append(line);
+                }
+                sb.append("\n");
+            }
         }
 
         sb.append("allowExternalKnowledge: ").append(allowExternal).append("\n");
@@ -306,15 +410,22 @@ public class AiChatServiceImpl implements AiChatService {
         if (chunks.isEmpty()) {
             sb.append("(Không tìm thấy đoạn tài liệu phù hợp)\n");
         } else {
-            for (ChunkCandidate chunk : chunks) {
-                sb.append(String.format(
+            int contextChars = 0;
+            for (int i = 0; i < chunks.size(); i++) {
+                ChunkCandidate chunk = chunks.get(i);
+                String block = String.format(
                         "[chunkId=%d | materialId=%d | file=%s | page=%s]\n%s\n\n",
                         chunk.chunkId(),
                         chunk.materialId(),
                         chunk.fileName(),
                         chunk.pageFrom() != null ? chunk.pageFrom() : "N/A",
                         chunk.content()
-                ));
+                );
+                if (i > 0 && contextChars + block.length() > maxContextChars) {
+                    break;
+                }
+                sb.append(block);
+                contextChars += block.length();
             }
         }
         return sb.toString();

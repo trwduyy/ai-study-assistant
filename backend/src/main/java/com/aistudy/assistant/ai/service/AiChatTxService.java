@@ -17,7 +17,10 @@ import com.aistudy.assistant.learning.entity.MaterialChunk;
 import com.aistudy.assistant.learning.entity.MaterialStatus;
 import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
 import com.aistudy.assistant.learning.repository.MaterialRepository;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,15 +36,50 @@ import java.util.stream.Collectors;
  * Short-lived transactional persistence helper for grounded AI chat turns.
  * Ensures DB connections are never kept open while calling Gemini.
  */
+@Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiChatTxService {
+
+    private static final int DEFAULT_MAX_HISTORY_TURNS = 4;
 
     private final AiChatRepository aiChatRepository;
     private final AiChatMessageRepository aiChatMessageRepository;
     private final AiMessageSourceRepository aiMessageSourceRepository;
     private final MaterialRepository materialRepository;
     private final MaterialChunkRepository materialChunkRepository;
+    private final int maxHistoryTurns;
+
+    @Autowired
+    public AiChatTxService(
+            AiChatRepository aiChatRepository,
+            AiChatMessageRepository aiChatMessageRepository,
+            AiMessageSourceRepository aiMessageSourceRepository,
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            @Value("${app.rag.max-history-turns:4}") int maxHistoryTurns) {
+        this.aiChatRepository = aiChatRepository;
+        this.aiChatMessageRepository = aiChatMessageRepository;
+        this.aiMessageSourceRepository = aiMessageSourceRepository;
+        this.materialRepository = materialRepository;
+        this.materialChunkRepository = materialChunkRepository;
+        this.maxHistoryTurns = Math.min(Math.max(maxHistoryTurns, 1), 10);
+    }
+
+    AiChatTxService(
+            AiChatRepository aiChatRepository,
+            AiChatMessageRepository aiChatMessageRepository,
+            AiMessageSourceRepository aiMessageSourceRepository,
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository) {
+        this(
+                aiChatRepository,
+                aiChatMessageRepository,
+                aiMessageSourceRepository,
+                materialRepository,
+                materialChunkRepository,
+                DEFAULT_MAX_HISTORY_TURNS
+        );
+    }
 
     public record ChatHistoryTurn(AiMessageRole role, String content) {
     }
@@ -68,19 +106,13 @@ public class AiChatTxService {
         List<Long> targetMaterialIds = resolveTargetMaterialIds(chat, userId, requestedMaterialIds);
         List<ChunkCandidate> candidateChunks = targetMaterialIds.isEmpty()
                 ? List.of()
-                : materialChunkRepository.findWithMaterialByMaterialIdIn(targetMaterialIds).stream()
-                        .map(chunk -> new ChunkCandidate(
-                                chunk.getId(),
-                                chunk.getMaterial().getId(),
-                                chunk.getMaterial().getFileName(),
-                                chunk.getPageFrom(),
-                                chunk.getPageTo(),
-                                chunk.getContent(),
-                                chunk.getChunkIndex()
-                        ))
-                        .toList();
+                : materialChunkRepository.findChunkCandidatesByMaterialIdIn(targetMaterialIds);
 
-        List<AiChatMessage> recent = aiChatMessageRepository.findTop6ByChatIdOrderByIdDesc(chatId);
+        List<AiChatMessage> recent = aiChatMessageRepository.findRecentMessages(
+                chatId,
+                null,
+                PageRequest.of(0, maxHistoryTurns)
+        );
         List<ChatHistoryTurn> history = new ArrayList<>(recent.stream()
                 .map(msg -> new ChatHistoryTurn(msg.getRole(), msg.getContent()))
                 .toList());
@@ -191,6 +223,6 @@ public class AiChatTxService {
         return materialRepository.findByOwnerIdAndStatusAndDeletedAtIsNullOrderByUpdatedAtDesc(
                 userId,
                 MaterialStatus.EXTRACTED
-        ).stream().map(Material::getId).toList();
+        ).stream().limit(10).map(Material::getId).toList();
     }
 }

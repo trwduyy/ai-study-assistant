@@ -72,10 +72,21 @@ app:
     gemini:
         api-key: ${GEMINI_API_KEY:}
         model: ${GEMINI_MODEL:gemini-4-hydrogen}
+        model-fast: ${GEMINI_MODEL_FAST:${GEMINI_MODEL:gemini-4-hydrogen}}
+        model-reasoning: ${GEMINI_MODEL_REASONING:${GEMINI_MODEL:gemini-4-hydrogen}}
         embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
-        timeout-seconds: 60
+        timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:60}
+        connect-timeout-seconds: ${GEMINI_CONNECT_TIMEOUT_SECONDS:15}
+        retry-backoff-ms: ${GEMINI_RETRY_BACKOFF_MS:1000}
     rag:
         min-score: ${RAG_MIN_SCORE:0.45}
+        top-k: ${RAG_TOP_K:5}
+        max-context-chars: ${RAG_MAX_CONTEXT_CHARS:10000}
+        max-history-turns: ${RAG_MAX_HISTORY_TURNS:4}
+        max-history-chars: ${RAG_MAX_HISTORY_CHARS:1600}
+    ai:
+        worker-poll-ms: ${AI_WORKER_POLL_MS:3000}
+        summary-parallelism: ${AI_SUMMARY_PARALLELISM:4}
     upload:
         dir: ${UPLOAD_DIR:uploads}
     mail:

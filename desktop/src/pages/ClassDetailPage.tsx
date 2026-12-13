@@ -67,6 +67,7 @@ import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { InstructionEditor } from "../components/common/InstructionEditor";
+import { QuizEditModal } from "../components/classroom/QuizEditModal";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
@@ -201,8 +202,11 @@ export const ClassDetailPage: React.FC = () => {
     const [isPreviewQuizOpen, setIsPreviewQuizOpen] = useState<boolean>(false);
     const [previewQuizSummary, setPreviewQuizSummary] = useState<QuizSummary | null>(null);
     const [previewQuizDetail, setPreviewQuizDetail] = useState<QuizDetail | null>(null);
+    const [previewQuizHasAnswers, setPreviewQuizHasAnswers] = useState<boolean>(true);
     const [isLoadingPreviewQuiz, setIsLoadingPreviewQuiz] = useState<boolean>(false);
     const [previewQuizError, setPreviewQuizError] = useState<string | null>(null);
+    const [isEditQuizOpen, setIsEditQuizOpen] = useState<boolean>(false);
+    const [editingQuizSummary, setEditingQuizSummary] = useState<QuizSummary | null>(null);
     const lastAutoQuickQuizTitleRef = useRef<string>("");
     const quickQuizTitleRef = useRef<string>(quickQuizTitle);
     quickQuizTitleRef.current = quickQuizTitle;
@@ -671,18 +675,37 @@ export const ClassDetailPage: React.FC = () => {
     const handleOpenPreviewQuiz = async (quiz: QuizSummary) => {
         setPreviewQuizSummary(quiz);
         setPreviewQuizDetail(null);
+        setPreviewQuizHasAnswers(true);
         setPreviewQuizError(null);
         setIsPreviewQuizOpen(true);
         try {
             setIsLoadingPreviewQuiz(true);
-            const detail = await quizService.previewQuiz(quiz.id);
+            const { detail, answersAvailable } = await quizService.previewQuiz(quiz.id);
             setPreviewQuizDetail(detail);
+            setPreviewQuizHasAnswers(answersAvailable);
         } catch (err: unknown) {
             setPreviewQuizError(
                 getFriendlyErrorMessage(err, "Không thể tải nội dung bộ câu hỏi Quiz.")
             );
         } finally {
             setIsLoadingPreviewQuiz(false);
+        }
+    };
+
+    const handleOpenEditQuiz = (quiz: QuizSummary) => {
+        setEditingQuizSummary(quiz);
+        setIsEditQuizOpen(true);
+    };
+
+    const handleQuizUpdated = (updated: QuizSummary) => {
+        setAvailableQuizzes((prev) =>
+            prev.map((q) => (q.id === updated.id ? { ...q, ...updated } : q))
+        );
+        if (previewQuizSummary?.id === updated.id) {
+            setPreviewQuizSummary(updated);
+            if (isPreviewQuizOpen) {
+                void handleOpenPreviewQuiz(updated);
+            }
         }
     };
 
@@ -1498,6 +1521,16 @@ export const ClassDetailPage: React.FC = () => {
                                                 >
                                                     <Eye className="w-3.5 h-3.5 shrink-0" />
                                                     <span>Xem</span>
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => handleOpenEditQuiz(quiz)}
+                                                    className="h-8 text-xs gap-1"
+                                                >
+                                                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                                                    <span>Sửa</span>
                                                 </Button>
                                                 <Button
                                                     type="button"
@@ -2858,7 +2891,21 @@ export const ClassDetailPage: React.FC = () => {
                                 description="Không tìm thấy câu hỏi nào trong bộ Quiz này."
                             />
                         ) : (
-                            previewQuizDetail.questions.map((question, idx) => (
+                            <>
+                                {!previewQuizHasAnswers && (
+                                    <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                                        <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                                        <div className="space-y-0.5">
+                                            <p className="font-semibold">
+                                                Backend đang chạy phiên bản cũ nên chưa hiển thị đáp án đúng và giải thích.
+                                            </p>
+                                            <p className="text-amber-800">
+                                                Vui lòng khởi động lại tiến trình Backend để kích hoạt API xem trước đáp án (/quizzes/&#123;id&#125;/preview).
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                                {previewQuizDetail.questions.map((question, idx) => (
                                 <div
                                     key={question.id}
                                     className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
@@ -2912,7 +2959,8 @@ export const ClassDetailPage: React.FC = () => {
                                         </div>
                                     )}
                                 </div>
-                            ))
+                            ))}
+                            </>
                         )}
                     </div>
 
@@ -2925,22 +2973,45 @@ export const ClassDetailPage: React.FC = () => {
                             Đóng
                         </Button>
                         {previewQuizSummary && (
-                            <Button
-                                type="button"
-                                onClick={() => {
-                                    const targetQuiz = previewQuizSummary;
-                                    setIsPreviewQuizOpen(false);
-                                    void handleOpenCreateTestWithQuiz(targetQuiz);
-                                }}
-                                className="gap-1.5"
-                            >
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                                <span>Tạo bài kiểm tra từ bộ này</span>
-                            </Button>
+                            <>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        const targetQuiz = previewQuizSummary;
+                                        setIsPreviewQuizOpen(false);
+                                        handleOpenEditQuiz(targetQuiz);
+                                    }}
+                                    className="gap-1.5"
+                                >
+                                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Chỉnh sửa</span>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={() => {
+                                        const targetQuiz = previewQuizSummary;
+                                        setIsPreviewQuizOpen(false);
+                                        void handleOpenCreateTestWithQuiz(targetQuiz);
+                                    }}
+                                    className="gap-1.5"
+                                >
+                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Tạo bài kiểm tra từ bộ này</span>
+                                </Button>
+                            </>
                         )}
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Quiz Edit Modal */}
+            <QuizEditModal
+                open={isEditQuizOpen}
+                onOpenChange={setIsEditQuizOpen}
+                quiz={editingQuizSummary}
+                onSaved={handleQuizUpdated}
+            />
         </div>
     );
 };
