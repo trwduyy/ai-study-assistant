@@ -298,7 +298,7 @@ export const AdminClassesPage: React.FC = () => {
             return;
         }
         if (!selectedOwnerId) {
-            toast.error("Vui lòng chọn giảng viên chủ nhiệm.");
+            toast.error("Vui lòng chọn giảng viên phụ trách.");
             return;
         }
         if (startDate && endDate && endDate < startDate) {
@@ -347,7 +347,7 @@ export const AdminClassesPage: React.FC = () => {
                         <span className="min-w-0">Quản lý Lớp học toàn hệ thống</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Tạo lớp, phân công chủ nhiệm/đồng giảng dạy, quản lý thành viên và trạng thái lớp ({totalElements} lớp).
+                        Tạo lớp, gán giảng viên phụ trách hoặc hỗ trợ, quản lý thành viên và trạng thái lớp ({totalElements} lớp).
                     </p>
                 </div>
 
@@ -417,7 +417,7 @@ export const AdminClassesPage: React.FC = () => {
                             setOwnerFilter(e.target.value);
                             setPage(0);
                         }}
-                        aria-label="Lọc theo giảng viên chủ nhiệm"
+                        aria-label="Lọc theo giảng viên phụ trách"
                         className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium max-w-[220px]"
                     >
                         <option value="">Tất cả giảng viên</option>
@@ -470,8 +470,8 @@ export const AdminClassesPage: React.FC = () => {
             ) : classes.length === 0 ? (
                 <EmptyState
                     icon={<BookOpen className="h-12 w-12 text-slate-300" />}
-                    title="Không có lớp học nào"
-                    description="Chưa có lớp học nào khớp với từ khóa hoặc bộ lọc đã chọn."
+                    title="Chưa có lớp học nào phù hợp"
+                    description="Không tìm thấy lớp học nào khớp với từ khóa hoặc bộ lọc hiện tại."
                 />
             ) : (
                 <div className="space-y-4">
@@ -482,7 +482,7 @@ export const AdminClassesPage: React.FC = () => {
                                     <tr>
                                         <th className="py-3.5 px-4">Tên lớp &amp; Môn học</th>
                                         <th className="py-3.5 px-4 whitespace-nowrap">Mã lớp</th>
-                                        <th className="py-3.5 px-4">Giảng viên chủ nhiệm</th>
+                                        <th className="py-3.5 px-4">Giảng viên phụ trách</th>
                                         <th className="py-3.5 px-4 text-center whitespace-nowrap">Thành viên</th>
                                         <th className="py-3.5 px-4 whitespace-nowrap">Trạng thái</th>
                                         <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
@@ -594,10 +594,10 @@ export const AdminClassesPage: React.FC = () => {
             <Dialog open={!!selectedClass} onOpenChange={(open) => !open && !isUpdating && setSelectedClass(null)}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Cập nhật trạng thái lớp học</DialogTitle>
+                        <DialogTitle>Xác nhận đổi trạng thái lớp</DialogTitle>
                         <DialogDescription>
-                            Thay đổi trạng thái hoạt động cho lớp{" "}
-                            <strong>{selectedClass?.name}</strong> (Mã: {selectedClass?.code}).
+                            Chọn trạng thái hoạt động mới cho lớp{" "}
+                            <strong>{selectedClass?.name}</strong> (Mã lớp: {selectedClass?.code}).
                         </DialogDescription>
                     </DialogHeader>
 
@@ -609,9 +609,9 @@ export const AdminClassesPage: React.FC = () => {
                             disabled={isUpdating}
                             className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20"
                         >
-                            <option value="OPEN">Đang mở — Cho phép tham gia &amp; hoạt động</option>
-                            <option value="CLOSED">Đã đóng — Khóa nhận thành viên mới</option>
-                            <option value="ARCHIVED">Lưu trữ — Kết thúc học phần</option>
+                            <option value="OPEN">Đang mở — Cho phép tham gia và hoạt động bình thường</option>
+                            <option value="CLOSED">Đã đóng — Tạm khóa nhận thành viên mới</option>
+                            <option value="ARCHIVED">Lưu trữ — Kết thúc học phần, chỉ lưu để tra cứu</option>
                         </select>
                     </div>
 
@@ -651,7 +651,7 @@ export const AdminClassesPage: React.FC = () => {
                         </DialogTitle>
                         <DialogDescription>
                             {createdClass
-                                ? "Lớp học mới đã được khởi tạo, đồng bộ phòng chat và ghi nhận vào nhật ký hệ thống."
+                                ? "Lớp học mới đã được tạo, sẵn sàng hoạt động và đã ghi nhận vào nhật ký hệ thống."
                                 : "Chọn giảng viên phụ trách để khởi tạo lớp học mới và cấp mã tham gia."}
                         </DialogDescription>
                     </DialogHeader>
@@ -669,7 +669,7 @@ export const AdminClassesPage: React.FC = () => {
                                 <div className="flex items-center justify-center gap-2 pt-1">
                                     {getClassStatusBadge(createdClass.status)}
                                     <span className="text-xs text-slate-600">
-                                        Chủ nhiệm: <strong>{createdClass.ownerName}</strong>
+                                        Phụ trách: <strong>{createdClass.ownerName}</strong>
                                     </span>
                                 </div>
                             </div>
@@ -734,7 +734,7 @@ export const AdminClassesPage: React.FC = () => {
 
                             <div className="space-y-1.5">
                                 <label className="text-xs font-semibold text-slate-700">
-                                    Giảng viên chủ nhiệm <span className="text-rose-500">*</span>
+                                    Giảng viên phụ trách <span className="text-rose-500">*</span>
                                 </label>
                                 <select
                                     value={selectedOwnerId}
@@ -746,7 +746,7 @@ export const AdminClassesPage: React.FC = () => {
                                     <option value="" disabled>
                                         {isLoadingTeachers
                                             ? "Đang tải danh sách giảng viên..."
-                                            : "-- Chọn giảng viên chủ nhiệm --"}
+                                            : "-- Chọn giảng viên phụ trách --"}
                                     </option>
                                     {teachers.map((teacher) => (
                                         <option key={teacher.id} value={String(teacher.id)}>
@@ -756,7 +756,7 @@ export const AdminClassesPage: React.FC = () => {
                                 </select>
                                 {!isLoadingTeachers && teachers.length === 0 && (
                                     <p className="text-[11px] text-amber-600">
-                                        Chưa có tài khoản giảng viên đang hoạt động để chỉ định.
+                                        Hiện chưa có tài khoản giảng viên nào đang hoạt động.
                                     </p>
                                 )}
                             </div>

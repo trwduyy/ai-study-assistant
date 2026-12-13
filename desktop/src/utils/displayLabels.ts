@@ -40,7 +40,7 @@ export function getRoleLabel(role?: string | null): string {
 
 export const CLASS_ROLE_LABELS: Record<string, string> = {
     OWNER_TEACHER: "Giảng viên phụ trách",
-    CO_TEACHER: "Giảng viên đồng giảng dạy",
+    CO_TEACHER: "Giảng viên hỗ trợ",
     STUDENT: "Sinh viên"
 };
 
@@ -82,9 +82,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
     CLASSROOM_STATUS_UPDATED: "Cập nhật trạng thái lớp học",
     ADMIN_CLASSROOM_CREATED: "Quản trị viên tạo lớp học mới",
     ADMIN_CLASSROOM_UPDATED: "Quản trị viên cập nhật lớp học",
-    ADMIN_CLASSROOM_OWNER_UPDATED: "Quản trị viên chuyển chủ nhiệm lớp",
+    ADMIN_CLASSROOM_OWNER_UPDATED: "Quản trị viên đổi giảng viên phụ trách",
     ADMIN_CLASSROOM_STATUS_UPDATED: "Cập nhật trạng thái lớp học",
-    ADMIN_CLASSROOM_CO_TEACHER_ADDED: "Quản trị viên thêm đồng giảng dạy",
+    ADMIN_CLASSROOM_CO_TEACHER_ADDED: "Quản trị viên thêm giảng viên hỗ trợ",
     ADMIN_CLASSROOM_MEMBER_REMOVED: "Quản trị viên gỡ thành viên khỏi lớp",
     TIMETABLE_IMPORTED: "Nhập thời khóa biểu từ Excel",
     REPORT_CREATED: "Gửi báo cáo vi phạm",
@@ -127,15 +127,15 @@ const METADATA_KEY_LABELS: Record<string, string> = {
     fullName: "Họ và tên",
     className: "Tên lớp",
     classCode: "Mã lớp",
-    ownerId: "ID giảng viên chủ nhiệm",
-    ownerEmail: "Email giảng viên",
-    oldOwnerId: "ID chủ nhiệm cũ",
-    oldOwnerEmail: "Email chủ nhiệm cũ",
-    newOwnerId: "ID chủ nhiệm mới",
-    newOwnerEmail: "Email chủ nhiệm mới",
-    targetUserId: "ID giảng viên được thêm",
-    targetEmail: "Email giảng viên được thêm",
-    removedUserId: "ID thành viên bị gỡ",
+    ownerId: "Mã số giảng viên phụ trách",
+    ownerEmail: "Email giảng viên phụ trách",
+    oldOwnerId: "Mã số giảng viên phụ trách cũ",
+    oldOwnerEmail: "Email giảng viên phụ trách cũ",
+    newOwnerId: "Mã số giảng viên phụ trách mới",
+    newOwnerEmail: "Email giảng viên phụ trách mới",
+    targetUserId: "Mã số giảng viên hỗ trợ",
+    targetEmail: "Email giảng viên hỗ trợ",
+    removedUserId: "Mã số thành viên bị gỡ",
     removedUserEmail: "Email thành viên bị gỡ",
     removedClassRole: "Vai trò trước khi gỡ",
     reason: "Lý do",
@@ -155,6 +155,7 @@ function formatMetadataValue(value: unknown): string {
         if (value === "true") return "Bật";
         if (value === "false") return "Tắt";
         if (ROLE_LABELS[value]) return ROLE_LABELS[value];
+        if (CLASS_ROLE_LABELS[value]) return CLASS_ROLE_LABELS[value];
         if (CLASS_STATUS_LABELS[value]) return CLASS_STATUS_LABELS[value];
         if (REPORT_TYPE_LABELS[value]) return REPORT_TYPE_LABELS[value];
         if (value === "ACTIVE") return "Đang hoạt động";

@@ -255,13 +255,13 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
             setDetail(updated);
             syncEditForm(updated);
             setConfirmTransferOpen(false);
-            toast.success("Đã chuyển quyền giảng viên chủ nhiệm thành công!");
+            toast.success("Đã cập nhật giảng viên phụ trách lớp!");
             onClassUpdated();
             if (activeTab === "members") {
                 void fetchMembers();
             }
         } catch (err: unknown) {
-            toast.error(getFriendlyErrorMessage(err, "Không thể chuyển giảng viên chủ nhiệm."));
+            toast.error(getFriendlyErrorMessage(err, "Không thể đổi giảng viên phụ trách."));
             void fetchDetail();
         } finally {
             setIsTransferring(false);
@@ -273,12 +273,12 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
         try {
             setIsAddingCoTeacher(true);
             await adminService.addClassroomCoTeacher(detail.id, Number(selectedCoTeacherId));
-            toast.success("Đã thêm giảng viên đồng giảng dạy và cấp quyền phòng chat lớp!");
+            toast.success("Đã thêm giảng viên hỗ trợ và cập nhật quyền phòng trò chuyện lớp.");
             setSelectedCoTeacherId("");
             await Promise.all([fetchDetail(), fetchMembers()]);
             onClassUpdated();
         } catch (err: unknown) {
-            toast.error(getFriendlyErrorMessage(err, "Không thể thêm giảng viên đồng giảng dạy."));
+            toast.error(getFriendlyErrorMessage(err, "Không thể thêm giảng viên hỗ trợ."));
         } finally {
             setIsAddingCoTeacher(false);
         }
@@ -289,7 +289,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
         try {
             setIsRemovingMember(true);
             await adminService.removeClassroomMember(detail.id, memberToRemove.userId);
-            toast.success(`Đã gỡ ${memberToRemove.fullName} khỏi lớp và thu hồi quyền phòng chat.`);
+            toast.success(`Đã gỡ ${memberToRemove.fullName} khỏi lớp và thu hồi quyền phòng trò chuyện.`);
             setMemberToRemove(null);
             await Promise.all([fetchDetail(), fetchMembers()]);
             onClassUpdated();
@@ -352,7 +352,11 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                 )}
                                             </button>
                                             <span>•</span>
-                                            <span>Phiên bản v{detail.version}</span>
+                                            <span>
+                                                {detail.version === 0
+                                                    ? "Mới tạo"
+                                                    : `Cập nhật lúc ${formatDateTime(detail.updatedAt)}`}
+                                            </span>
                                         </DialogDescription>
                                     </div>
 
@@ -396,7 +400,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                 <TabsList className="w-full justify-start flex-wrap h-auto">
                                     <TabsTrigger value="overview" className="text-xs gap-1.5">
                                         <BookOpen className="h-3.5 w-3.5" />
-                                        <span>Tổng quan &amp; Chủ nhiệm</span>
+                                        <span>Tổng quan &amp; Phụ trách</span>
                                     </TabsTrigger>
                                     <TabsTrigger value="members" className="text-xs gap-1.5">
                                         <Users className="h-3.5 w-3.5" />
@@ -429,12 +433,12 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                         <div className="rounded-xl border border-border bg-slate-50/70 p-3">
                                             <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
                                                 <GraduationCap className="h-3.5 w-3.5 text-teal-600" />
-                                                <span>Đồng giảng dạy</span>
+                                                <span>Giảng viên hỗ trợ</span>
                                             </p>
                                             <p className="mt-1 text-lg font-bold text-slate-900">
                                                 {detail.stats.coTeacherCount}
                                             </p>
-                                            <p className="text-[11px] text-slate-500">Giảng viên phụ</p>
+                                            <p className="text-[11px] text-slate-500">Cùng giảng dạy</p>
                                         </div>
                                         <div className="rounded-xl border border-border bg-slate-50/70 p-3">
                                             <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
@@ -467,7 +471,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                         <div className="flex items-center justify-between gap-2">
                                             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                                                 <UserCheck className="h-4 w-4 text-primary" />
-                                                <span>Giảng viên chủ nhiệm (OWNER_TEACHER)</span>
+                                                <span>Giảng viên phụ trách</span>
                                             </h4>
                                         </div>
 
@@ -499,7 +503,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                 className="flex-1 h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium"
                                             >
                                                 <option value="" disabled>
-                                                    -- Chọn giảng viên chủ nhiệm --
+                                                    -- Chọn giảng viên phụ trách --
                                                 </option>
                                                 {detail.owner &&
                                                     !teachers.some((t) => t.id === detail.owner?.id) && (
@@ -522,7 +526,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                 className="h-9 text-xs gap-1.5 shrink-0"
                                             >
                                                 <UserCheck className="h-3.5 w-3.5 shrink-0" />
-                                                <span>Chuyển chủ nhiệm</span>
+                                                <span>Gán giảng viên phụ trách</span>
                                             </Button>
                                         </div>
                                     </div>
@@ -627,7 +631,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                     <div className="rounded-xl border border-border bg-slate-50/70 p-3.5 space-y-2">
                                         <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                                             <UserPlus className="h-3.5 w-3.5 text-primary" />
-                                            <span>Thêm giảng viên đồng giảng dạy (CO_TEACHER)</span>
+                                            <span>Thêm giảng viên hỗ trợ</span>
                                         </label>
                                         <div className="flex flex-col sm:flex-row gap-2">
                                             <select
@@ -638,8 +642,8 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                             >
                                                 <option value="">
                                                     {availableCoTeachers.length === 0
-                                                        ? "Không còn giảng viên khả dụng để thêm"
-                                                        : "-- Chọn giảng viên đồng giảng dạy --"}
+                                                        ? "Hiện không còn giảng viên nào để thêm"
+                                                        : "-- Chọn giảng viên hỗ trợ --"}
                                                 </option>
                                                 {availableCoTeachers.map((t) => (
                                                     <option key={t.id} value={String(t.id)}>
@@ -655,7 +659,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                 className="h-9 text-xs gap-1.5 shrink-0"
                                             >
                                                 <UserPlus className="h-3.5 w-3.5 shrink-0" />
-                                                <span>{isAddingCoTeacher ? "Đang thêm..." : "Thêm đồng giảng dạy"}</span>
+                                                <span>{isAddingCoTeacher ? "Đang thêm..." : "Thêm giảng viên hỗ trợ"}</span>
                                             </Button>
                                         </div>
                                     </div>
@@ -663,7 +667,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                     {/* Role Filter */}
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="text-xs font-semibold text-slate-700">
-                                            Danh sách thành viên hoạt động
+                                            Danh sách thành viên đang hoạt động
                                         </span>
                                         <select
                                             value={memberRoleFilter}
@@ -675,7 +679,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                         >
                                             <option value="ALL">Tất cả vai trò</option>
                                             <option value="OWNER_TEACHER">Giảng viên phụ trách</option>
-                                            <option value="CO_TEACHER">Đồng giảng dạy</option>
+                                            <option value="CO_TEACHER">Giảng viên hỗ trợ</option>
                                             <option value="STUDENT">Sinh viên</option>
                                         </select>
                                     </div>
@@ -745,7 +749,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
                                                                     {m.classRole === "OWNER_TEACHER" ? (
                                                                         <span className="text-[11px] text-slate-400">
-                                                                            Chủ nhiệm
+                                                                            Phụ trách
                                                                         </span>
                                                                     ) : (
                                                                         <Button
@@ -853,13 +857,13 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
-                            <span>Xác nhận chuyển giảng viên chủ nhiệm</span>
+                            <span>Xác nhận đổi giảng viên phụ trách</span>
                         </DialogTitle>
                         <DialogDescription>
-                            Lớp <strong>{detail?.name}</strong> sẽ được chuyển quyền chủ nhiệm sang{" "}
-                            <strong>{selectedNewOwner?.fullName}</strong> ({selectedNewOwner?.email}).
-                            Giảng viên chủ nhiệm cũ sẽ trở thành giảng viên đồng giảng dạy và quyền phòng chat
-                            sẽ được đồng bộ tự động.
+                            Lớp <strong>{detail?.name}</strong> sẽ được gán cho{" "}
+                            <strong>{selectedNewOwner?.fullName}</strong> ({selectedNewOwner?.email}) phụ
+                            trách chính. Giảng viên phụ trách trước đó sẽ chuyển sang vai trò giảng viên hỗ trợ
+                            và quyền phòng trò chuyện của lớp sẽ được cập nhật tự động.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
@@ -876,7 +880,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                             onClick={() => void handleConfirmTransferOwner()}
                             disabled={isTransferring}
                         >
-                            {isTransferring ? "Đang chuyển..." : "Xác nhận chuyển quyền"}
+                            {isTransferring ? "Đang cập nhật..." : "Xác nhận thay đổi"}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -896,8 +900,8 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                         <DialogDescription>
                             Bạn có chắc chắn muốn gỡ <strong>{memberToRemove?.fullName}</strong> (
                             {memberToRemove ? getClassRoleLabel(memberToRemove.classRole) : ""}) khỏi lớp{" "}
-                            <strong>{detail?.name}</strong>? Quyền truy cập vào lớp học và phòng chat lớp sẽ bị
-                            thu hồi ngay lập tức.
+                            <strong>{detail?.name}</strong>? Quyền truy cập lớp học và phòng trò chuyện lớp sẽ
+                            được thu hồi ngay sau khi xác nhận.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
