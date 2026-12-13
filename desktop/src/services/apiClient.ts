@@ -11,7 +11,7 @@ import savedAccountsService from "./savedAccountsService";
 
 export { extractFriendlyErrorMessage };
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
     _retry?: boolean;
@@ -122,6 +122,63 @@ function isAuthEndpoint(url?: string): boolean {
     );
 }
 
+export async function refreshSessionAccessToken(): Promise<string> {
+    const refreshToken = tokenStorage.getRefreshToken();
+    if (!refreshToken) {
+        tokenStorage.clear();
+        redirectToLogin();
+        throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+    }
+
+    if (isRefreshing) {
+        return new Promise<string>((resolve, reject) => {
+            failedQueue.push({ resolve, reject });
+        });
+    }
+
+    isRefreshing = true;
+    try {
+        const refreshResponse = await axios.post<ApiResponse<TokenRefreshResponse>>(
+            `${API_BASE_URL}/auth/refresh`,
+            { refreshToken },
+            {
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                timeout: 15000
+            }
+        );
+
+        const tokenPayload = refreshResponse.data?.data;
+        if (!tokenPayload?.accessToken || !tokenPayload?.refreshToken) {
+            throw new Error("Không nhận được phiên làm việc mới.");
+        }
+
+        const activeUserId = tokenStorage.getUser()?.id;
+        tokenStorage.setTokens(tokenPayload.accessToken, tokenPayload.refreshToken);
+        if (activeUserId !== undefined) {
+            // Keep the vault in sync with refresh-token rotation (no-op if not saved).
+            await savedAccountsService.updateTokens(
+                activeUserId,
+                tokenPayload.accessToken,
+                tokenPayload.refreshToken
+            );
+        }
+        processQueue(null, tokenPayload.accessToken);
+        return tokenPayload.accessToken;
+    } catch {
+        const sessionExpiredError = new Error(
+            "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+        );
+        processQueue(sessionExpiredError, null);
+        tokenStorage.clear();
+        redirectToLogin();
+        throw sessionExpiredError;
+    } finally {
+        isRefreshing = false;
+    }
+}
+
 // Response interceptor: Single-flight Auto-Refresh Token & normalized Vietnamese errors
 apiClient.interceptors.response.use(
     (response) => response,
@@ -138,69 +195,14 @@ apiClient.interceptors.response.use(
             errorCode === "TOKEN_EXPIRED";
 
         if (shouldAttemptRefresh) {
-            const refreshToken = tokenStorage.getRefreshToken();
-            if (!refreshToken) {
-                tokenStorage.clear();
-                redirectToLogin();
-                return Promise.reject(buildApiRequestError(error));
-            }
-
-            if (isRefreshing) {
-                return new Promise<string>((resolve, reject) => {
-                    failedQueue.push({ resolve, reject });
-                }).then((newAccessToken) => {
-                    originalRequest._retry = true;
-                    originalRequest.headers = AxiosHeaders.from(originalRequest.headers);
-                    originalRequest.headers.set("Authorization", `Bearer ${newAccessToken}`);
-                    return apiClient(originalRequest);
-                });
-            }
-
             originalRequest._retry = true;
-            isRefreshing = true;
-
             try {
-                const refreshResponse = await axios.post<ApiResponse<TokenRefreshResponse>>(
-                    `${API_BASE_URL}/auth/refresh`,
-                    { refreshToken },
-                    {
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
-                        timeout: 15000
-                    }
-                );
-
-                const tokenPayload = refreshResponse.data?.data;
-                if (!tokenPayload?.accessToken || !tokenPayload?.refreshToken) {
-                    throw new Error("Không nhận được phiên làm việc mới.");
-                }
-
-                const activeUserId = tokenStorage.getUser()?.id;
-                tokenStorage.setTokens(tokenPayload.accessToken, tokenPayload.refreshToken);
-                if (activeUserId !== undefined) {
-                    // Keep the vault in sync with refresh-token rotation (no-op if not saved).
-                    await savedAccountsService.updateTokens(
-                        activeUserId,
-                        tokenPayload.accessToken,
-                        tokenPayload.refreshToken
-                    );
-                }
-                processQueue(null, tokenPayload.accessToken);
-
+                const newAccessToken = await refreshSessionAccessToken();
                 originalRequest.headers = AxiosHeaders.from(originalRequest.headers);
-                originalRequest.headers.set("Authorization", `Bearer ${tokenPayload.accessToken}`);
+                originalRequest.headers.set("Authorization", `Bearer ${newAccessToken}`);
                 return apiClient(originalRequest);
-            } catch {
-                const sessionExpiredError = new Error(
-                    "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
-                );
-                processQueue(sessionExpiredError, null);
-                tokenStorage.clear();
-                redirectToLogin();
-                return Promise.reject(sessionExpiredError);
-            } finally {
-                isRefreshing = false;
+            } catch (refreshErr) {
+                return Promise.reject(refreshErr);
             }
         }
 

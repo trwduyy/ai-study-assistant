@@ -19,6 +19,7 @@ import {
     RefreshCw,
     Send,
     Sparkles,
+    Square,
     Trash2,
     User as UserIcon,
     X
@@ -26,7 +27,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import learningService from "../services/learningService";
-import aiService from "../services/aiService";
+import aiService, { isAbortError, shouldFallbackStreamError } from "../services/aiService";
 import {
     AiChatMessage,
     AiChatSession,
@@ -103,6 +104,7 @@ export const MaterialStudyPage: React.FC = () => {
     const [chatInput, setChatInput] = useState<string>("");
     const [allowExternalKnowledge, setAllowExternalKnowledge] = useState<boolean>(false);
     const [isSendingMessage, setIsSendingMessage] = useState<boolean>(false);
+    const [streamingMessageId, setStreamingMessageId] = useState<number | null>(null);
     const [isNewChatModalOpen, setIsNewChatModalOpen] = useState<boolean>(false);
     const [newChatTitle, setNewChatTitle] = useState<string>("");
 
@@ -112,6 +114,7 @@ export const MaterialStudyPage: React.FC = () => {
     const [isSubmittingFeedback, setIsSubmittingFeedback] = useState<boolean>(false);
 
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    const streamAbortControllerRef = useRef<AbortController | null>(null);
 
     // -------------------------------------------------------------
     // Tab 4: Concept Explanation
@@ -232,6 +235,12 @@ export const MaterialStudyPage: React.FC = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [chatMessages, isSendingMessage]);
 
+    useEffect(() => {
+        return () => {
+            streamAbortControllerRef.current?.abort();
+        };
+    }, []);
+
     // -------------------------------------------------------------
     // Summary Handlers
     // -------------------------------------------------------------
@@ -285,15 +294,23 @@ export const MaterialStudyPage: React.FC = () => {
         }
     };
 
+    const handleCancelStream = () => {
+        streamAbortControllerRef.current?.abort();
+    };
+
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!chatInput.trim() || !activeSessionId || isSendingMessage) return;
 
+        const sessionId = activeSessionId;
         const content = chatInput.trim();
         setChatInput("");
 
+        const userTempId = Date.now();
+        const assistantTempId = userTempId + 1;
+
         const optimisticUserMsg: AiChatMessage = {
-            id: Date.now(),
+            id: userTempId,
             role: "USER",
             content,
             grounded: true,
@@ -302,17 +319,25 @@ export const MaterialStudyPage: React.FC = () => {
             createdAt: new Date().toISOString()
         };
 
-        setChatMessages((prev) => [...prev, optimisticUserMsg]);
+        const streamingPlaceholder: AiChatMessage = {
+            id: assistantTempId,
+            role: "ASSISTANT",
+            content: "",
+            grounded: true,
+            sources: [],
+            aiAddedNote: null,
+            createdAt: new Date().toISOString()
+        };
+
+        setChatMessages((prev) => [...prev, optimisticUserMsg, streamingPlaceholder]);
+        setStreamingMessageId(assistantTempId);
         setIsSendingMessage(true);
 
-        try {
-            const answer = await aiService.sendMessage(activeSessionId, {
-                content,
-                materialIds: [id],
-                allowExternalKnowledge
-            });
+        const controller = new AbortController();
+        streamAbortControllerRef.current = controller;
 
-            const assistantMsg: AiChatMessage = {
+        const applyFinalAnswer = (answer: Awaited<ReturnType<typeof aiService.sendMessage>>) => {
+            const finalizedMsg: AiChatMessage = {
                 id: answer.messageId,
                 role: "ASSISTANT",
                 content: answer.answer,
@@ -323,11 +348,78 @@ export const MaterialStudyPage: React.FC = () => {
                 promptVersion: answer.promptVersion,
                 createdAt: answer.createdAt
             };
+            setChatMessages((prev) =>
+                prev.map((m) => (m.id === assistantTempId || m.id === answer.messageId ? finalizedMsg : m))
+            );
+            setStreamingMessageId((current) => (current === assistantTempId ? null : current));
+        };
 
-            setChatMessages((prev) => [...prev, assistantMsg]);
+        const removeOrKeepOnCancel = () => {
+            setChatMessages((prev) =>
+                prev.filter((m) => !(m.id === assistantTempId && !m.content.trim()))
+            );
+            setStreamingMessageId(null);
+        };
+
+        try {
+            const finalAnswer = await aiService.streamMessage(
+                sessionId,
+                {
+                    content,
+                    materialIds: [id],
+                    allowExternalKnowledge
+                },
+                {
+                    onSources: ({ grounded, sources }) => {
+                        setChatMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === assistantTempId ? { ...m, grounded, sources } : m
+                            )
+                        );
+                    },
+                    onDelta: (delta) => {
+                        setChatMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === assistantTempId ? { ...m, content: m.content + delta } : m
+                            )
+                        );
+                    },
+                    onDone: (answer) => {
+                        applyFinalAnswer(answer);
+                    }
+                },
+                controller.signal
+            );
+            applyFinalAnswer(finalAnswer);
         } catch (err: unknown) {
+            if (isAbortError(err) || controller.signal.aborted) {
+                removeOrKeepOnCancel();
+                return;
+            }
+            if (shouldFallbackStreamError(err)) {
+                try {
+                    const fallbackAnswer = await aiService.sendMessage(sessionId, {
+                        content,
+                        materialIds: [id],
+                        allowExternalKnowledge
+                    });
+                    applyFinalAnswer(fallbackAnswer);
+                    return;
+                } catch (fallbackErr: unknown) {
+                    setChatMessages((prev) => prev.filter((m) => m.id !== assistantTempId));
+                    setStreamingMessageId(null);
+                    toast.error(getFriendlyErrorMessage(fallbackErr, "Không nhận được phản hồi từ AI."));
+                    return;
+                }
+            }
+            setChatMessages((prev) => prev.filter((m) => m.id !== assistantTempId));
+            setStreamingMessageId(null);
             toast.error(getFriendlyErrorMessage(err, "Không nhận được phản hồi từ AI."));
         } finally {
+            if (streamAbortControllerRef.current === controller) {
+                streamAbortControllerRef.current = null;
+            }
+            setStreamingMessageId(null);
             setIsSendingMessage(false);
         }
     };
@@ -750,6 +842,7 @@ export const MaterialStudyPage: React.FC = () => {
                                                 <button
                                                     key={session.id}
                                                     onClick={() => {
+                                                        streamAbortControllerRef.current?.abort();
                                                         setActiveSessionId(session.id);
                                                         void loadChatMessages(session.id);
                                                     }}
@@ -838,21 +931,33 @@ export const MaterialStudyPage: React.FC = () => {
                                                     }`}
                                                 >
                                                     {/* Grounded Warning */}
-                                                    {msg.role === "ASSISTANT" && !msg.grounded && (
-                                                        <div className="mb-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-1.5">
-                                                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                                            <span className="min-w-0 flex-1">
-                                                                Tài liệu hiện tại chưa có thông tin rõ ràng về câu hỏi này.
-                                                            </span>
-                                                        </div>
-                                                    )}
+                                                    {msg.role === "ASSISTANT" &&
+                                                        !msg.grounded &&
+                                                        (msg.id !== streamingMessageId || msg.content.length > 0) && (
+                                                            <div className="mb-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-1.5">
+                                                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                                                <span className="min-w-0 flex-1">
+                                                                    Tài liệu hiện tại chưa có thông tin rõ ràng về câu hỏi này.
+                                                                </span>
+                                                            </div>
+                                                        )}
 
                                                     {/* Message Content */}
-                                                    <div className="prose prose-sm max-w-none">
-                                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                                            {msg.content}
-                                                        </ReactMarkdown>
-                                                    </div>
+                                                    {msg.role === "ASSISTANT" && msg.id === streamingMessageId && !msg.content ? (
+                                                        <div className="flex items-center gap-2 text-xs text-slate-500">
+                                                            <Sparkles className="w-3.5 h-3.5 text-primary animate-spin shrink-0" />
+                                                            <span>AI đang tra cứu tài liệu và trả lời...</span>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="prose prose-sm max-w-none">
+                                                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                                {msg.content}
+                                                            </ReactMarkdown>
+                                                            {msg.role === "ASSISTANT" && msg.id === streamingMessageId && (
+                                                                <span className="inline-block w-1.5 h-3.5 bg-primary/70 animate-pulse align-middle ml-1 rounded-sm" />
+                                                            )}
+                                                        </div>
+                                                    )}
 
                                                     {/* AI Added Note */}
                                                     {msg.aiAddedNote && (
@@ -877,14 +982,15 @@ export const MaterialStudyPage: React.FC = () => {
                                                                     variant="outline"
                                                                     className="text-[10px] bg-white py-0.5 px-2 whitespace-nowrap"
                                                                 >
-                                                                    {src.fileName} (Trang {src.page})
+                                                                    {src.fileName}
+                                                                    {src.page != null ? ` (Trang ${src.page})` : ""}
                                                                 </Badge>
                                                             ))}
                                                         </div>
                                                     )}
 
                                                     {/* Report inaccurate answer button */}
-                                                    {msg.role === "ASSISTANT" && (
+                                                    {msg.role === "ASSISTANT" && msg.id !== streamingMessageId && (
                                                         <div className="mt-2.5 pt-2 border-t border-slate-200/40 flex justify-end">
                                                             <button
                                                                 onClick={() => setFeedbackMessageId(msg.id)}
@@ -906,12 +1012,6 @@ export const MaterialStudyPage: React.FC = () => {
                                         ))
                                     )}
 
-                                    {isSendingMessage && (
-                                        <div className="flex items-center gap-2 text-xs text-slate-400 pl-11">
-                                            <Sparkles className="w-3.5 h-3.5 text-primary animate-spin shrink-0" />
-                                            <span>AI đang tra cứu tài liệu và trả lời...</span>
-                                        </div>
-                                    )}
                                     <div ref={messagesEndRef} />
                                 </div>
 
@@ -925,14 +1025,26 @@ export const MaterialStudyPage: React.FC = () => {
                                         disabled={isSendingMessage || !activeSessionId}
                                         className="min-w-0 flex-1"
                                     />
-                                    <Button
-                                        type="submit"
-                                        disabled={!chatInput.trim() || isSendingMessage || !activeSessionId}
-                                        className="gap-1.5 shrink-0"
-                                    >
-                                        <Send className="w-4 h-4 shrink-0" />
-                                        <span>Gửi</span>
-                                    </Button>
+                                    {isSendingMessage ? (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={handleCancelStream}
+                                            className="gap-1.5 shrink-0 border-rose-200 text-rose-600 hover:bg-rose-50"
+                                        >
+                                            <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                                            <span>Dừng</span>
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            type="submit"
+                                            disabled={!chatInput.trim() || !activeSessionId}
+                                            className="gap-1.5 shrink-0"
+                                        >
+                                            <Send className="w-4 h-4 shrink-0" />
+                                            <span>Gửi</span>
+                                        </Button>
+                                    )}
                                 </form>
                             </Card>
                         </div>

@@ -2,6 +2,8 @@ package com.aistudy.assistant.ai.integration;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * HTTP client abstraction for invoking the configured Gemini AI provider (generation and embeddings).
@@ -65,6 +67,29 @@ public interface GeminiClientService {
                 ? generateText(targetModel, systemPrompt, userPrompt)
                 : generateText(systemPrompt, userPrompt);
         return new GeminiGenerationResult(text, targetModel, TokenUsage.EMPTY);
+    }
+
+    default GeminiGenerationResult streamGenerateText(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            Consumer<String> deltaConsumer) {
+        return streamGenerateText(task, modelOverride, systemPrompt, userPrompt, deltaConsumer, () -> false);
+    }
+
+    default GeminiGenerationResult streamGenerateText(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            Consumer<String> deltaConsumer,
+            BooleanSupplier cancelledSupplier) {
+        GeminiGenerationResult result = generateTextWithMetadata(task, modelOverride, systemPrompt, userPrompt);
+        if (result != null && result.content() != null && !result.content().isEmpty() && deltaConsumer != null) {
+            deltaConsumer.accept(result.content());
+        }
+        return result;
     }
 
     String generateStructuredJson(String systemPrompt, String userPrompt, Map<String, Object> jsonSchema);

@@ -15,7 +15,13 @@ import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,6 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -280,5 +291,123 @@ class GeminiClientServiceImplTest {
         HttpClient c2 = GeminiHttpClientSupport.sharedClient(15);
         assertSame(c1, c2);
         assertEquals(HttpClient.Version.HTTP_2, c1.version());
+    }
+
+    @Test
+    @DisplayName("streamGenerateText reads SSE chunks, skips thought parts, emits deltas, and parses final usageMetadata")
+    @SuppressWarnings("unchecked")
+    void streamGenerateText_ReadsSseChunksAndParsesUsage() throws Exception {
+        HttpClient mockHttpClient = mock(HttpClient.class);
+        GeminiClientServiceImpl streamClient = new GeminiClientServiceImpl(
+                "test-key",
+                "gemini-4-hydrogen",
+                0L,
+                mockHttpClient,
+                RestClient.builder().build(),
+                new ObjectMapper()
+        );
+
+        String sseBody = """
+                data: {"candidates":[{"content":{"parts":[{"text":"Internal thinking","thought":true}]}}]}
+
+                data: {"candidates":[{"content":{"parts":[{"text":"Theo tài liệu, "}]}}],"usageMetadata":{"promptTokenCount":400,"candidatesTokenCount":5}}
+
+                data: {"candidates":[{"content":{"parts":[{"text":"TCP hướng kết nối."}]}}],"usageMetadata":{"promptTokenCount":400,"candidatesTokenCount":18,"thoughtsTokenCount":0,"cachedContentTokenCount":300}}
+
+                data: [DONE]
+
+                """;
+
+        HttpResponse<InputStream> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn(new ByteArrayInputStream(sseBody.getBytes(StandardCharsets.UTF_8)));
+        when(mockHttpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+
+        List<String> deltas = new ArrayList<>();
+        GeminiGenerationResult result = streamClient.streamGenerateText(
+                GeminiTask.CHAT,
+                null,
+                "sys",
+                "user",
+                deltas::add
+        );
+
+        assertEquals(List.of("Theo tài liệu, ", "TCP hướng kết nối."), deltas);
+        assertEquals("Theo tài liệu, TCP hướng kết nối.", result.content());
+        assertEquals(400, result.usage().promptTokens());
+        assertEquals(18, result.usage().outputTokens());
+        assertEquals(300, result.usage().cachedTokens());
+        verify(mockHttpClient, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("streamGenerateText falls back once on HTTP 400 thinkingConfig unsupported and disables for model")
+    @SuppressWarnings("unchecked")
+    void streamGenerateText_400ThinkingUnsupported_FallsBackOnce() throws Exception {
+        HttpClient mockHttpClient = mock(HttpClient.class);
+        GeminiClientServiceImpl streamClient = new GeminiClientServiceImpl(
+                "test-key",
+                "gemini-4-hydrogen",
+                0L,
+                mockHttpClient,
+                RestClient.builder().build(),
+                new ObjectMapper()
+        );
+
+        HttpResponse<InputStream> errorResp = mock(HttpResponse.class);
+        when(errorResp.statusCode()).thenReturn(400);
+        when(errorResp.body()).thenReturn(new ByteArrayInputStream(
+                "{\"error\":{\"message\":\"thinkingConfig is not supported\"}}".getBytes(StandardCharsets.UTF_8)
+        ));
+
+        HttpResponse<InputStream> okResp = mock(HttpResponse.class);
+        when(okResp.statusCode()).thenReturn(200);
+        when(okResp.body()).thenReturn(new ByteArrayInputStream(
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}]}}]}\n\n"
+                        .getBytes(StandardCharsets.UTF_8)
+        ));
+
+        when(mockHttpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(errorResp, okResp);
+
+        List<String> deltas = new ArrayList<>();
+        GeminiGenerationResult result = streamClient.streamGenerateText(
+                GeminiTask.CHAT, null, "sys", "user", deltas::add
+        );
+
+        assertEquals("OK", result.content());
+        assertEquals(List.of("OK"), deltas);
+        assertTrue(streamClient.isThinkingConfigDisabledForModel("gemini-4-hydrogen"));
+        verify(mockHttpClient, times(2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("streamGenerateText does not retry on HTTP 429 and throws RATE_LIMITED")
+    @SuppressWarnings("unchecked")
+    void streamGenerateText_429_DoesNotRetry() throws Exception {
+        HttpClient mockHttpClient = mock(HttpClient.class);
+        GeminiClientServiceImpl streamClient = new GeminiClientServiceImpl(
+                "test-key",
+                "gemini-4-hydrogen",
+                0L,
+                mockHttpClient,
+                RestClient.builder().build(),
+                new ObjectMapper()
+        );
+
+        HttpResponse<InputStream> rateLimitResp = mock(HttpResponse.class);
+        when(rateLimitResp.statusCode()).thenReturn(429);
+        when(rateLimitResp.body()).thenReturn(new ByteArrayInputStream(
+                "{\"error\":{\"message\":\"Quota exceeded\"}}".getBytes(StandardCharsets.UTF_8)
+        ));
+        when(mockHttpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(rateLimitResp);
+
+        AppException ex = assertThrows(AppException.class, () ->
+                streamClient.streamGenerateText(GeminiTask.CHAT, null, "sys", "user", d -> {})
+        );
+
+        assertEquals(ErrorCode.RATE_LIMITED, ex.getErrorCode());
+        verify(mockHttpClient, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 }

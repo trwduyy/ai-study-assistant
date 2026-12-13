@@ -5,6 +5,7 @@ import com.aistudy.assistant.ai.dto.AiChatAnswerResponse;
 import com.aistudy.assistant.ai.dto.AiChatDetailResponse;
 import com.aistudy.assistant.ai.dto.AiChatMessageDto;
 import com.aistudy.assistant.ai.dto.AiChatResponse;
+import com.aistudy.assistant.ai.dto.AiSourceCitationResponse;
 import com.aistudy.assistant.ai.dto.CreateAiChatRequest;
 import com.aistudy.assistant.ai.dto.SendAiChatMessageRequest;
 import com.aistudy.assistant.ai.entity.AiChat;
@@ -42,22 +43,29 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -66,6 +74,10 @@ public class AiChatServiceImpl implements AiChatService {
 
     public static final String NOT_ENOUGH_INFO_ANSWER = "Tài liệu hiện tại chưa có thông tin để kết luận";
     public static final String PROMPT_VERSION_CHAT = "grounded-chat-v2.0";
+    private static final String EXTERNAL_NOTE_PREFIX = "Phần giải thích thêm của AI:";
+    private static final Pattern EXTERNAL_NOTE_MARKER_PATTERN =
+            Pattern.compile("(?i)Phần\\s+giải\\s+thích\\s+thêm\\s+của\\s+AI\\s*:");
+    private static final long SSE_STREAM_TIMEOUT_MS = 120_000L;
     private static final int DEFAULT_TOP_K_CHUNKS = 5;
     private static final int DEFAULT_MAX_CONTEXT_CHARS = 10000;
     private static final int DEFAULT_MAX_HISTORY_CHARS = 1600;
@@ -235,6 +247,102 @@ public class AiChatServiceImpl implements AiChatService {
 
     @Override
     public AiChatAnswerResponse sendMessage(Long chatId, SendAiChatMessageRequest request) {
+        PreparedTurnContext ctx = prepareTurnAndRetrieve(chatId, request);
+
+        if (ctx.topChunks().isEmpty() && !ctx.allowExternal()) {
+            long dbWrite2StartNs = System.nanoTime();
+            AiChatAnswerResponse response = aiChatTxService.saveAssistantTurn(
+                    chatId,
+                    NOT_ENOUGH_INFO_ANSWER,
+                    false,
+                    List.of(),
+                    "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng.",
+                    ctx.chatModel(),
+                    PROMPT_VERSION_CHAT
+            );
+            long dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
+            AiTelemetryLogger.log(
+                    log,
+                    ctx.traceId(),
+                    "CHAT",
+                    ctx.chatModel(),
+                    ctx.cacheHit(),
+                    ctx.dbReadMs(),
+                    ctx.embeddingMs(),
+                    0L,
+                    ctx.dbWrite1Ms() + dbWrite2Ms,
+                    AiTelemetryLogger.elapsedMs(ctx.totalStartNs()),
+                    TokenUsage.EMPTY
+            );
+            return response;
+        }
+
+        List<ChunkCandidate> promptChunks = ctx.topChunks().isEmpty()
+                ? ctx.chatContext().candidateChunks().stream().limit(3).toList()
+                : ctx.topChunks();
+        Long fallbackChunkId = promptChunks.isEmpty() ? null : promptChunks.get(0).chunkId();
+
+        long geminiStartNs = System.nanoTime();
+        GeminiGenerationResult genResult = callGeminiStructuredJson(
+                ctx.chatModel(),
+                buildChatSystemPrompt(ctx.allowExternal()),
+                buildChatUserPrompt(ctx.question(), ctx.allowExternal(), ctx.chatContext().recentHistory(), promptChunks),
+                buildChatResponseSchema()
+        );
+        long geminiTotalMs = AiTelemetryLogger.elapsedMs(geminiStartNs);
+
+        ParsedChatOutput parsed = parseChatResponse(genResult.content(), promptChunks, fallbackChunkId, ctx.allowExternal());
+        long dbWrite2StartNs = System.nanoTime();
+        AiChatAnswerResponse response = aiChatTxService.saveAssistantTurn(
+                chatId,
+                parsed.answer(),
+                parsed.grounded(),
+                parsed.citedChunks(),
+                parsed.aiAddedNote(),
+                ctx.chatModel(),
+                PROMPT_VERSION_CHAT
+        );
+        long dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
+
+        AiTelemetryLogger.log(
+                log,
+                ctx.traceId(),
+                "CHAT",
+                ctx.chatModel(),
+                ctx.cacheHit(),
+                ctx.dbReadMs(),
+                ctx.embeddingMs(),
+                geminiTotalMs,
+                ctx.dbWrite1Ms() + dbWrite2Ms,
+                AiTelemetryLogger.elapsedMs(ctx.totalStartNs()),
+                genResult.usage()
+        );
+        return response;
+    }
+
+    @Override
+    public SseEmitter streamMessage(Long chatId, SendAiChatMessageRequest request) {
+        PreparedTurnContext ctx = prepareTurnAndRetrieve(chatId, request);
+        SseEmitter emitter = new SseEmitter(SSE_STREAM_TIMEOUT_MS);
+        AtomicBoolean disconnected = new AtomicBoolean(false);
+        emitter.onCompletion(() -> disconnected.set(true));
+        emitter.onTimeout(() -> {
+            disconnected.set(true);
+            emitter.complete();
+        });
+        emitter.onError(ex -> disconnected.set(true));
+
+        ChatStreamSink sink = new SseEmitterChatStreamSink(emitter, disconnected);
+        CompletableFuture.runAsync(() -> executeStreamTurn(chatId, ctx, sink), ragExecutor);
+        return emitter;
+    }
+
+    void streamMessageWithSink(Long chatId, SendAiChatMessageRequest request, ChatStreamSink sink) {
+        PreparedTurnContext ctx = prepareTurnAndRetrieve(chatId, request);
+        executeStreamTurn(chatId, ctx, sink);
+    }
+
+    private PreparedTurnContext prepareTurnAndRetrieve(Long chatId, SendAiChatMessageRequest request) {
         long totalStartNs = System.nanoTime();
         String traceId = TraceIdFilter.currentTraceId();
         Long userId = SecurityUtils.currentUserId();
@@ -285,83 +393,228 @@ public class AiChatServiceImpl implements AiChatService {
                 topKChunks,
                 embedOutcome
         );
-        List<ChunkCandidate> topChunks = retrieval.chunks();
 
         boolean cacheHit = chatContext.chunkCacheHit() || retrieval.anyCacheHit();
         long dbReadMs = chatContext.dbReadMs() + retrieval.dbReadMs();
         long embeddingMs = retrieval.embeddingMs();
-
         String chatModel = resolveFastModel();
 
-        if (topChunks.isEmpty() && !allowExternal) {
+        return new PreparedTurnContext(
+                totalStartNs,
+                traceId,
+                question,
+                allowExternal,
+                chatModel,
+                chatContext,
+                retrieval.chunks(),
+                dbWrite1Ms,
+                dbReadMs,
+                embeddingMs,
+                cacheHit
+        );
+    }
+
+    private void executeStreamTurn(Long chatId, PreparedTurnContext ctx, ChatStreamSink sink) {
+        long geminiTotalMs = 0L;
+        long dbWrite2Ms = 0L;
+        TokenUsage usage = TokenUsage.EMPTY;
+
+        try {
+            if (sink.isDisconnected()) {
+                return;
+            }
+            if (ctx.topChunks().isEmpty() && !ctx.allowExternal()) {
+                sink.onSources(false, List.of());
+                sink.onDelta(NOT_ENOUGH_INFO_ANSWER);
+
+                long dbWrite2StartNs = System.nanoTime();
+                AiChatAnswerResponse response = aiChatTxService.saveAssistantTurn(
+                        chatId,
+                        NOT_ENOUGH_INFO_ANSWER,
+                        false,
+                        List.of(),
+                        "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng.",
+                        ctx.chatModel(),
+                        PROMPT_VERSION_CHAT
+                );
+                dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
+                sink.onDone(response);
+                sink.complete();
+                return;
+            }
+
+            List<AiSourceCitationResponse> initialSources = ctx.topChunks().stream()
+                    .map(c -> new AiSourceCitationResponse(c.materialId(), c.fileName(), c.pageFrom(), c.chunkId()))
+                    .toList();
+            sink.onSources(!ctx.topChunks().isEmpty(), initialSources);
+
+            List<ChunkCandidate> promptChunks = ctx.topChunks().isEmpty()
+                    ? ctx.chatContext().candidateChunks().stream().limit(3).toList()
+                    : ctx.topChunks();
+
+            String systemPrompt = buildStreamChatSystemPrompt(ctx.allowExternal(), !ctx.topChunks().isEmpty());
+            String userPrompt = buildChatUserPrompt(
+                    ctx.question(),
+                    ctx.allowExternal(),
+                    ctx.chatContext().recentHistory(),
+                    promptChunks
+            );
+
+            long geminiStartNs = System.nanoTime();
+            GeminiGenerationResult genResult;
+            try {
+                genResult = geminiClientService.streamGenerateText(
+                        GeminiTask.CHAT,
+                        ctx.chatModel(),
+                        systemPrompt,
+                        userPrompt,
+                        delta -> sink.onDelta(delta),
+                        sink::isDisconnected
+                );
+            } finally {
+                geminiTotalMs = AiTelemetryLogger.elapsedMs(geminiStartNs);
+            }
+
+            if (sink.isDisconnected()) {
+                return;
+            }
+            usage = genResult != null && genResult.usage() != null ? genResult.usage() : TokenUsage.EMPTY;
+            String rawText = genResult != null ? genResult.content() : "";
+            ParsedChatOutput parsed = parseStreamedChatOutput(rawText, ctx.topChunks(), ctx.allowExternal());
+
             long dbWrite2StartNs = System.nanoTime();
-            AiChatAnswerResponse response = aiChatTxService.saveAssistantTurn(
+            AiChatAnswerResponse savedResponse = aiChatTxService.saveAssistantTurn(
                     chatId,
+                    parsed.answer(),
+                    parsed.grounded(),
+                    parsed.citedChunks(),
+                    parsed.aiAddedNote(),
+                    ctx.chatModel(),
+                    PROMPT_VERSION_CHAT
+            );
+            dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
+
+            sink.onDone(savedResponse);
+            sink.complete();
+        } catch (AppException ex) {
+            log.warn("SSE chat stream failed for chatId={} with {}: {}", chatId, ex.getErrorCode().name(), ex.getMessage());
+            if (!sink.isDisconnected()) {
+                sink.onError(ex.getErrorCode().name(), ex.getMessage(), ex.getErrorCode().getStatus().value());
+                sink.complete();
+            }
+        } catch (Exception ex) {
+            log.error("Unexpected SSE chat stream error for chatId={}: {}", chatId, ex.getMessage(), ex);
+            if (!sink.isDisconnected()) {
+                sink.onError(
+                        ErrorCode.AI_PROVIDER_ERROR.name(),
+                        "Không thể kết nối hoặc nhận phản hồi từ AI.",
+                        ErrorCode.AI_PROVIDER_ERROR.getStatus().value()
+                );
+                sink.complete();
+            }
+        } finally {
+            AiTelemetryLogger.log(
+                    log,
+                    ctx.traceId(),
+                    "CHAT_STREAM",
+                    ctx.chatModel(),
+                    ctx.cacheHit(),
+                    ctx.dbReadMs(),
+                    ctx.embeddingMs(),
+                    geminiTotalMs,
+                    ctx.dbWrite1Ms() + dbWrite2Ms,
+                    AiTelemetryLogger.elapsedMs(ctx.totalStartNs()),
+                    usage
+            );
+        }
+    }
+
+    private ParsedChatOutput parseStreamedChatOutput(
+            String rawText,
+            List<ChunkCandidate> topChunks,
+            boolean allowExternal) {
+        String trimmed = rawText != null ? rawText.trim() : "";
+        if (!StringUtils.hasText(trimmed)) {
+            throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "AI trả về câu trả lời rỗng.");
+        }
+
+        if (!allowExternal) {
+            if (isNotEnoughInfoText(trimmed)) {
+                return new ParsedChatOutput(
+                        NOT_ENOUGH_INFO_ANSWER,
+                        false,
+                        List.of(),
+                        "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng."
+                );
+            }
+            return new ParsedChatOutput(
+                    trimmed,
+                    !topChunks.isEmpty(),
+                    topChunks,
+                    null
+            );
+        }
+
+        Matcher markerMatcher = EXTERNAL_NOTE_MARKER_PATTERN.matcher(trimmed);
+        if (markerMatcher.find()) {
+            String mainPart = trimmed.substring(0, markerMatcher.start()).trim();
+            String extraPart = trimmed.substring(markerMatcher.end()).trim();
+            String aiAddedNote = StringUtils.hasText(extraPart) ? EXTERNAL_NOTE_PREFIX + " " + extraPart : null;
+
+            boolean hasEvidence = !topChunks.isEmpty() && StringUtils.hasText(mainPart) && !isNotEnoughInfoText(mainPart);
+            String answer = StringUtils.hasText(mainPart) ? mainPart : NOT_ENOUGH_INFO_ANSWER;
+            return new ParsedChatOutput(
+                    answer,
+                    hasEvidence,
+                    hasEvidence ? topChunks : List.of(),
+                    aiAddedNote
+            );
+        }
+
+        if (topChunks.isEmpty()) {
+            return new ParsedChatOutput(
                     NOT_ENOUGH_INFO_ANSWER,
                     false,
                     List.of(),
-                    "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng.",
-                    chatModel,
-                    PROMPT_VERSION_CHAT
+                    EXTERNAL_NOTE_PREFIX + " " + trimmed
             );
-            long dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
-            AiTelemetryLogger.log(
-                    log,
-                    traceId,
-                    "CHAT",
-                    chatModel,
-                    cacheHit,
-                    dbReadMs,
-                    embeddingMs,
-                    0L,
-                    dbWrite1Ms + dbWrite2Ms,
-                    AiTelemetryLogger.elapsedMs(totalStartNs),
-                    TokenUsage.EMPTY
-            );
-            return response;
         }
 
-        List<ChunkCandidate> promptChunks = topChunks.isEmpty()
-                ? chatContext.candidateChunks().stream().limit(3).toList()
-                : topChunks;
-        Long fallbackChunkId = promptChunks.isEmpty() ? null : promptChunks.get(0).chunkId();
-
-        long geminiStartNs = System.nanoTime();
-        GeminiGenerationResult genResult = callGeminiStructuredJson(
-                chatModel,
-                buildChatSystemPrompt(allowExternal),
-                buildChatUserPrompt(question, allowExternal, chatContext.recentHistory(), promptChunks),
-                buildChatResponseSchema()
+        boolean grounded = !isNotEnoughInfoText(trimmed);
+        return new ParsedChatOutput(
+                trimmed,
+                grounded,
+                grounded ? topChunks : List.of(),
+                null
         );
-        long geminiTotalMs = AiTelemetryLogger.elapsedMs(geminiStartNs);
+    }
 
-        ParsedChatOutput parsed = parseChatResponse(genResult.content(), promptChunks, fallbackChunkId, allowExternal);
-        long dbWrite2StartNs = System.nanoTime();
-        AiChatAnswerResponse response = aiChatTxService.saveAssistantTurn(
-                chatId,
-                parsed.answer(),
-                parsed.grounded(),
-                parsed.citedChunks(),
-                parsed.aiAddedNote(),
-                chatModel,
-                PROMPT_VERSION_CHAT
-        );
-        long dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
+    private boolean isNotEnoughInfoText(String text) {
+        if (!StringUtils.hasText(text)) {
+            return true;
+        }
+        String normalized = text.trim().replaceAll("[.。!]+$", "").toLowerCase(Locale.ROOT);
+        return normalized.equals(NOT_ENOUGH_INFO_ANSWER.toLowerCase(Locale.ROOT));
+    }
 
-        AiTelemetryLogger.log(
-                log,
-                traceId,
-                "CHAT",
-                chatModel,
-                cacheHit,
-                dbReadMs,
-                embeddingMs,
-                geminiTotalMs,
-                dbWrite1Ms + dbWrite2Ms,
-                AiTelemetryLogger.elapsedMs(totalStartNs),
-                genResult.usage()
-        );
-        return response;
+    private String buildStreamChatSystemPrompt(boolean allowExternal, boolean hasMatchedChunks) {
+        if (!allowExternal) {
+            return "Trợ lý học tập AI. Trả lời súc tích bằng tiếng Việt phổ thông (Markdown rõ ràng, KHÔNG bọc JSON).\n"
+                    + "- Chỉ trả lời thông tin được chứng minh từ các đoạn tài liệu đính kèm.\n"
+                    + "- Nếu tài liệu không có thông tin để kết luận câu hỏi, chỉ trả về đúng một câu: \""
+                    + NOT_ENOUGH_INFO_ANSWER + "\".";
+        }
+        if (!hasMatchedChunks) {
+            return "Trợ lý học tập AI. Trả lời bằng tiếng Việt phổ thông (Markdown rõ ràng, KHÔNG bọc JSON).\n"
+                    + "- Tài liệu hiện tại chưa có thông tin trực tiếp về câu hỏi này.\n"
+                    + "- Dòng đầu tiên ghi: \"" + NOT_ENOUGH_INFO_ANSWER + "\".\n"
+                    + "- Sau đó xuống 2 dòng và giải thích thêm kiến thức mở rộng bắt đầu bằng tiền tố chính xác: \""
+                    + EXTERNAL_NOTE_PREFIX + " \".";
+        }
+        return "Trợ lý học tập AI. Trả lời súc tích bằng tiếng Việt phổ thông (Markdown rõ ràng, KHÔNG bọc JSON).\n"
+                + "- Ưu tiên trả lời phần nội dung có trong tài liệu trước.\n"
+                + "- Nếu cần bổ sung kiến thức ngoài tài liệu, tách xuống 2 dòng ở cuối bắt đầu bằng tiền tố chính xác: \""
+                + EXTERNAL_NOTE_PREFIX + " \".";
     }
 
     private String resolveFastModel() {
@@ -552,5 +805,101 @@ public class AiChatServiceImpl implements AiChatService {
             List<ChunkCandidate> citedChunks,
             String aiAddedNote
     ) {
+    }
+
+    private record PreparedTurnContext(
+            long totalStartNs,
+            String traceId,
+            String question,
+            boolean allowExternal,
+            String chatModel,
+            LoadedChatContext chatContext,
+            List<ChunkCandidate> topChunks,
+            long dbWrite1Ms,
+            long dbReadMs,
+            long embeddingMs,
+            boolean cacheHit
+    ) {
+    }
+
+    interface ChatStreamSink {
+        void onSources(boolean grounded, List<AiSourceCitationResponse> sources);
+
+        void onDelta(String text);
+
+        void onDone(AiChatAnswerResponse response);
+
+        void onError(String code, String message, int status);
+
+        void complete();
+
+        boolean isDisconnected();
+    }
+
+    private static final class SseEmitterChatStreamSink implements ChatStreamSink {
+        private final SseEmitter emitter;
+        private final AtomicBoolean disconnected;
+
+        private SseEmitterChatStreamSink(SseEmitter emitter, AtomicBoolean disconnected) {
+            this.emitter = emitter;
+            this.disconnected = disconnected;
+        }
+
+        @Override
+        public void onSources(boolean grounded, List<AiSourceCitationResponse> sources) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("grounded", grounded);
+            payload.put("sources", sources != null ? sources : List.of());
+            send("sources", payload);
+        }
+
+        @Override
+        public void onDelta(String text) {
+            if (text != null && !text.isEmpty()) {
+                send("delta", Map.of("text", text));
+            }
+        }
+
+        @Override
+        public void onDone(AiChatAnswerResponse response) {
+            send("done", response);
+        }
+
+        @Override
+        public void onError(String code, String message, int status) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("code", code);
+            payload.put("message", message);
+            payload.put("status", status);
+            send("error", payload);
+        }
+
+        @Override
+        public void complete() {
+            if (disconnected.compareAndSet(false, true)) {
+                try {
+                    emitter.complete();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        @Override
+        public boolean isDisconnected() {
+            return disconnected.get();
+        }
+
+        private void send(String eventName, Object data) {
+            if (disconnected.get()) {
+                return;
+            }
+            try {
+                emitter.send(SseEmitter.event()
+                        .name(eventName)
+                        .data(data, MediaType.APPLICATION_JSON));
+            } catch (IOException | IllegalStateException ex) {
+                disconnected.set(true);
+            }
+        }
     }
 }
