@@ -32,6 +32,14 @@ const statusText = {
     ERROR: "Kết nối trực tiếp gặp lỗi"
 } as const;
 
+const shortStatusText = {
+    CONNECTED: "Trực tuyến",
+    CONNECTING: "Đang kết nối...",
+    RECONNECTING: "Kết nối lại...",
+    DISCONNECTED: "Ngoại tuyến",
+    ERROR: "Lỗi kết nối"
+} as const;
+
 function formatRelativeTime(isoDate: string): string {
     const time = new Date(isoDate).getTime();
     if (Number.isNaN(time)) {
@@ -96,10 +104,19 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                 <Badge
                     variant={connectionVariant}
-                    icon={<span className="h-2 w-2 shrink-0 rounded-full bg-current" />}
-                    className="hidden sm:inline-flex"
+                    title={statusText[status]}
+                    aria-label={statusText[status]}
+                    icon={
+                        <span className="relative flex h-2 w-2 shrink-0">
+                            {status === "CONNECTED" && (
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75" />
+                            )}
+                            <span className="relative inline-flex h-2 w-2 rounded-full bg-current" />
+                        </span>
+                    }
+                    className="hidden sm:inline-flex cursor-default"
                 >
-                    {statusText[status]}
+                    {shortStatusText[status]}
                 </Badge>
 
                 {/* Notification Bell Popover / Dropdown */}
