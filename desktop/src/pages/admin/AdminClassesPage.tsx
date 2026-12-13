@@ -157,8 +157,9 @@ export const AdminClassesPage: React.FC = () => {
                 size: 100
             });
             setTeachers(res.items);
-        } catch {
-            // Non-blocking: Admin can still create a class assigned to themselves
+        } catch (err: unknown) {
+            setTeachers([]);
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải danh sách giảng viên."));
         } finally {
             setIsLoadingTeachers(false);
         }
@@ -200,6 +201,10 @@ export const AdminClassesPage: React.FC = () => {
             toast.error("Vui lòng nhập tên lớp học.");
             return;
         }
+        if (!selectedOwnerId) {
+            toast.error("Vui lòng chọn giảng viên chủ nhiệm.");
+            return;
+        }
         if (startDate && endDate && endDate < startDate) {
             toast.error("Ngày kết thúc không được trước ngày bắt đầu.");
             return;
@@ -211,7 +216,7 @@ export const AdminClassesPage: React.FC = () => {
                 name: className.trim(),
                 subject: subject.trim() || undefined,
                 description: description.trim() || undefined,
-                ownerId: selectedOwnerId ? Number(selectedOwnerId) : undefined,
+                ownerId: Number(selectedOwnerId),
                 startAt: startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
                 endAt: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : undefined
             });
@@ -452,7 +457,7 @@ export const AdminClassesPage: React.FC = () => {
                         <DialogDescription>
                             {createdClass
                                 ? "Lớp học mới đã được khởi tạo, đồng bộ phòng chat và ghi nhận vào nhật ký hệ thống."
-                                : "Quản trị viên có thể tự làm chủ nhiệm hoặc chỉ định một giảng viên phụ trách lớp."}
+                                : "Chọn giảng viên phụ trách để khởi tạo lớp học mới và cấp mã tham gia."}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -534,16 +539,19 @@ export const AdminClassesPage: React.FC = () => {
 
                             <div className="space-y-1.5">
                                 <label className="text-xs font-semibold text-slate-700">
-                                    Giảng viên chủ nhiệm
+                                    Giảng viên chủ nhiệm <span className="text-rose-500">*</span>
                                 </label>
                                 <select
                                     value={selectedOwnerId}
                                     onChange={(e) => setSelectedOwnerId(e.target.value)}
+                                    required
                                     disabled={isCreating || isLoadingTeachers}
                                     className="w-full text-sm rounded-lg border border-border bg-surface p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
                                 >
-                                    <option value="">
-                                        Mặc định — Gán tài khoản Admin hiện tại làm chủ nhiệm
+                                    <option value="" disabled>
+                                        {isLoadingTeachers
+                                            ? "Đang tải danh sách giảng viên..."
+                                            : "-- Chọn giảng viên chủ nhiệm --"}
                                     </option>
                                     {teachers.map((teacher) => (
                                         <option key={teacher.id} value={String(teacher.id)}>
@@ -551,6 +559,11 @@ export const AdminClassesPage: React.FC = () => {
                                         </option>
                                     ))}
                                 </select>
+                                {!isLoadingTeachers && teachers.length === 0 && (
+                                    <p className="text-[11px] text-amber-600">
+                                        Chưa có tài khoản giảng viên đang hoạt động để chỉ định.
+                                    </p>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
@@ -602,7 +615,10 @@ export const AdminClassesPage: React.FC = () => {
                                 >
                                     Hủy
                                 </Button>
-                                <Button type="submit" disabled={isCreating || !className.trim()}>
+                                <Button
+                                    type="submit"
+                                    disabled={isCreating || !className.trim() || !selectedOwnerId}
+                                >
                                     {isCreating ? "Đang tạo..." : "Xác nhận tạo lớp"}
                                 </Button>
                             </DialogFooter>
