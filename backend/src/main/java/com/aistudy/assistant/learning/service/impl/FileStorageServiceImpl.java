@@ -34,7 +34,10 @@ import java.util.UUID;
 public class FileStorageServiceImpl implements FileStorageService {
 
     public static final long MAX_FILE_SIZE_BYTES = 20L * 1024L * 1024L;
+    public static final long MAX_IMAGE_SIZE_BYTES = 5L * 1024L * 1024L;
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("pdf", "docx", "txt");
+    private static final Set<String> ALLOWED_IMAGE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webp");
+    private static final String IMAGES_SUBDIR = "images";
     private static final int BUFFER_SIZE = 8192;
 
     private final Path rootLocation;
@@ -117,6 +120,92 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     @Override
+    public StoredFile storeImage(MultipartFile file, Long userId) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Tệp ảnh tải lên không được để trống.");
+        }
+        if (file.getSize() > MAX_IMAGE_SIZE_BYTES) {
+            throw new AppException(
+                    ErrorCode.FILE_TOO_LARGE,
+                    "Dung lượng ảnh vượt quá giới hạn cho phép (5MB)."
+            );
+        }
+
+        String normalizedRawName = validateOriginalFilename(file.getOriginalFilename());
+        String extension = extractExtension(normalizedRawName);
+        if (!ALLOWED_IMAGE_EXTENSIONS.contains(extension)) {
+            throw new AppException(
+                    ErrorCode.FILE_TYPE_NOT_ALLOWED,
+                    "Chỉ hỗ trợ định dạng ảnh PNG, JPG, JPEG hoặc WEBP."
+            );
+        }
+
+        String resolvedMimeType = validateAndResolveImageMimeType(file.getContentType(), extension);
+        validateImageSignature(file, extension);
+
+        String sanitizedName = sanitizeFilename(normalizedRawName, extension, "image");
+        String storedFileName = UUID.randomUUID() + "_" + sanitizedName;
+
+        try {
+            Path userImagesDir = rootLocation.resolve(IMAGES_SUBDIR).resolve(String.valueOf(userId)).normalize();
+            if (!userImagesDir.startsWith(rootLocation)) {
+                throw new AppException(ErrorCode.INVALID_FILE_NAME);
+            }
+            Files.createDirectories(userImagesDir);
+
+            Path destinationPath = userImagesDir.resolve(storedFileName).normalize();
+            if (!destinationPath.startsWith(userImagesDir)) {
+                throw new AppException(ErrorCode.INVALID_FILE_NAME);
+            }
+
+            String contentHash = writeAndHashFile(file, destinationPath);
+            String relativePath = IMAGES_SUBDIR + "/" + userId + "/" + storedFileName;
+
+            log.info("Stored image file for userId={} at {} ({} bytes)", userId, relativePath, file.getSize());
+            return new StoredFile(
+                    sanitizedName,
+                    resolvedMimeType,
+                    file.getSize(),
+                    relativePath,
+                    destinationPath,
+                    contentHash
+            );
+        } catch (AppException ex) {
+            throw ex;
+        } catch (IOException ex) {
+            log.error("Failed to store uploaded image for userId={}", userId, ex);
+            throw new AppException(ErrorCode.INTERNAL_ERROR, "Không thể lưu tệp ảnh tải lên.");
+        }
+    }
+
+    @Override
+    public StoredImageResource loadImageAsResource(Long userId, String fileName) {
+        if (userId == null || userId <= 0) {
+            throw new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy tệp ảnh.");
+        }
+        String normalizedName = validateOriginalFilename(fileName);
+        String extension = extractExtension(normalizedName);
+        if (!ALLOWED_IMAGE_EXTENSIONS.contains(extension)) {
+            throw new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy tệp ảnh.");
+        }
+
+        try {
+            Path imagesRoot = rootLocation.resolve(IMAGES_SUBDIR).normalize();
+            Path resolved = imagesRoot.resolve(String.valueOf(userId)).resolve(normalizedName).normalize();
+            if (!resolved.startsWith(imagesRoot)) {
+                throw new AppException(ErrorCode.INVALID_FILE_NAME);
+            }
+            Resource resource = new UrlResource(resolved.toUri());
+            if (!resource.exists() || !resource.isReadable()) {
+                throw new AppException(ErrorCode.NOT_FOUND, "Không tìm thấy tệp ảnh.");
+            }
+            return new StoredImageResource(resource, defaultImageMimeTypeForExtension(extension));
+        } catch (MalformedURLException ex) {
+            throw new AppException(ErrorCode.NOT_FOUND, "Đường dẫn tệp ảnh không hợp lệ.");
+        }
+    }
+
+    @Override
     public Resource loadFileAsResource(String storedPath) {
         try {
             Path resolved = resolvePath(storedPath);
@@ -189,6 +278,10 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     private String sanitizeFilename(String filename, String extension) {
+        return sanitizeFilename(filename, extension, "document");
+    }
+
+    private String sanitizeFilename(String filename, String extension, String fallbackBase) {
         int lastDot = filename.lastIndexOf('.');
         String baseName = lastDot > 0 ? filename.substring(0, lastDot) : filename;
         String cleanBase = baseName
@@ -196,12 +289,96 @@ public class FileStorageServiceImpl implements FileStorageService {
                 .replaceAll("_+", "_")
                 .replaceAll("^_+|_+$", "");
         if (!StringUtils.hasText(cleanBase)) {
-            cleanBase = "document";
+            cleanBase = fallbackBase;
         }
         if (cleanBase.length() > 160) {
             cleanBase = cleanBase.substring(0, 160);
         }
         return cleanBase + "." + extension;
+    }
+
+    private String validateOriginalFilename(String rawName) {
+        if (!StringUtils.hasText(rawName)) {
+            throw new AppException(ErrorCode.INVALID_FILE_NAME);
+        }
+        String normalizedRawName = StringUtils.cleanPath(rawName);
+        if (normalizedRawName.contains("..") || normalizedRawName.contains("/") || normalizedRawName.contains("\\")) {
+            throw new AppException(ErrorCode.INVALID_FILE_NAME);
+        }
+        return normalizedRawName;
+    }
+
+    private String validateAndResolveImageMimeType(String contentType, String extension) {
+        String defaultMime = defaultImageMimeTypeForExtension(extension);
+        if (!StringUtils.hasText(contentType)) {
+            return defaultMime;
+        }
+        String normalizedMime = contentType.trim().toLowerCase(Locale.ROOT);
+        int semicolonIdx = normalizedMime.indexOf(';');
+        if (semicolonIdx > 0) {
+            normalizedMime = normalizedMime.substring(0, semicolonIdx).trim();
+        }
+
+        boolean matches = switch (extension) {
+            case "png" -> normalizedMime.equals("image/png");
+            case "jpg", "jpeg" -> normalizedMime.equals("image/jpeg") || normalizedMime.equals("image/jpg");
+            case "webp" -> normalizedMime.equals("image/webp");
+            default -> false;
+        };
+
+        if (!matches) {
+            throw new AppException(
+                    ErrorCode.FILE_TYPE_NOT_ALLOWED,
+                    "Định dạng ảnh không hợp lệ. Chỉ hỗ trợ PNG, JPG, JPEG hoặc WEBP."
+            );
+        }
+        return defaultMime;
+    }
+
+    private void validateImageSignature(MultipartFile file, String extension) {
+        byte[] header = new byte[12];
+        int bytesRead;
+        try (InputStream is = file.getInputStream()) {
+            bytesRead = is.readNBytes(header, 0, header.length);
+        } catch (IOException ex) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Không thể đọc dữ liệu ảnh tải lên.");
+        }
+
+        boolean valid = switch (extension) {
+            case "png" -> bytesRead >= 8
+                    && (header[0] & 0xFF) == 0x89
+                    && header[1] == 0x50
+                    && header[2] == 0x4E
+                    && header[3] == 0x47
+                    && header[4] == 0x0D
+                    && header[5] == 0x0A
+                    && header[6] == 0x1A
+                    && header[7] == 0x0A;
+            case "jpg", "jpeg" -> bytesRead >= 3
+                    && (header[0] & 0xFF) == 0xFF
+                    && (header[1] & 0xFF) == 0xD8
+                    && (header[2] & 0xFF) == 0xFF;
+            case "webp" -> bytesRead >= 12
+                    && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                    && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
+            default -> false;
+        };
+
+        if (!valid) {
+            throw new AppException(
+                    ErrorCode.FILE_TYPE_NOT_ALLOWED,
+                    "Nội dung tệp không phải ảnh PNG, JPG hoặc WEBP hợp lệ."
+            );
+        }
+    }
+
+    private String defaultImageMimeTypeForExtension(String extension) {
+        return switch (extension) {
+            case "png" -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "webp" -> "image/webp";
+            default -> "application/octet-stream";
+        };
     }
 
     private String validateAndResolveMimeType(String contentType, String extension) {

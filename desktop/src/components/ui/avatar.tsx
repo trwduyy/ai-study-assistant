@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { cn } from "../../lib/utils";
+import { resolveMediaUrl } from "../../utils/mediaUrl";
 
 export const Avatar = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanElement>>(({ className, ...props }, ref) => (
     <span ref={ref} className={cn("relative flex h-9 w-9 shrink-0 overflow-hidden rounded-full", className)} {...props} />
@@ -9,19 +10,20 @@ Avatar.displayName = "Avatar";
 export const AvatarImage = React.forwardRef<HTMLImageElement, React.ImgHTMLAttributes<HTMLImageElement>>(
     ({ className, src, onError, ...props }, ref) => {
         const [hasError, setHasError] = useState(false);
+        const resolvedSrc = resolveMediaUrl(src);
 
         useEffect(() => {
             setHasError(false);
-        }, [src]);
+        }, [resolvedSrc]);
 
-        if (!src || hasError) {
+        if (!resolvedSrc || hasError) {
             return null;
         }
 
         return (
             <img
                 ref={ref}
-                src={src}
+                src={resolvedSrc}
                 onError={(event) => {
                     setHasError(true);
                     onError?.(event);

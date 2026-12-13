@@ -9,7 +9,11 @@ public interface FileStorageService {
 
     StoredFile storeFile(MultipartFile file, Long userId);
 
+    StoredFile storeImage(MultipartFile file, Long userId);
+
     Resource loadFileAsResource(String storedPath);
+
+    StoredImageResource loadImageAsResource(Long userId, String fileName);
 
     boolean deleteFile(String storedPath);
 
@@ -22,6 +26,12 @@ public interface FileStorageService {
             String relativeStoredPath,
             Path absolutePath,
             String contentHash
+    ) {
+    }
+
+    record StoredImageResource(
+            Resource resource,
+            String mimeType
     ) {
     }
 }

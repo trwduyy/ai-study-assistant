@@ -40,7 +40,11 @@ export const authService = {
     },
 
     async updateProfile(data: UpdateProfileRequest): Promise<User> {
-        const response = await apiClient.put<ApiResponse<User>>("/users/me", data);
+        const response = await apiClient.put<ApiResponse<User>>("/users/me", data, {
+            headers: {
+                "If-Match": `"${data.version}"`
+            }
+        });
         return response.data.data;
     },
 

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import adminService from "../../services/adminService";
+import uploadService from "../../services/uploadService";
 import {
     AdminClassroomDetail,
     AdminUserItem,
@@ -38,10 +39,12 @@ import { Input } from "../ui/input";
 import { Pagination } from "../ui/pagination";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { ErrorBanner } from "../common/ErrorBanner";
+import { ImagePickerField } from "../common/ImagePickerField";
 import { LoadingState } from "../common/LoadingState";
 import { formatDate, formatDateTime, toDateTimeInputValue } from "../../utils/dateFormat";
 import { getClassRoleLabel, getClassStatusLabel } from "../../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../../utils/errorMessages";
+import { resolveMediaUrl } from "../../utils/mediaUrl";
 
 interface AdminClassDetailModalProps {
     classId: number | null;
@@ -102,6 +105,8 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
     const [editDescription, setEditDescription] = useState<string>("");
     const [editStartDate, setEditStartDate] = useState<string>("");
     const [editEndDate, setEditEndDate] = useState<string>("");
+    const [editAvatarUrl, setEditAvatarUrl] = useState<string>("");
+    const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
     const [isSavingInfo, setIsSavingInfo] = useState<boolean>(false);
 
     // Transfer owner state
@@ -131,6 +136,8 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
         setEditDescription(data.description ?? "");
         setEditStartDate(toDateTimeInputValue(data.startAt).slice(0, 10));
         setEditEndDate(toDateTimeInputValue(data.endAt).slice(0, 10));
+        setEditAvatarUrl(data.avatarUrl ?? "");
+        setPendingAvatarFile(null);
         setTransferOwnerId(data.owner ? String(data.owner.id) : "");
     };
 
@@ -218,14 +225,21 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
 
         try {
             setIsSavingInfo(true);
+            let finalAvatarUrl = editAvatarUrl.trim() || undefined;
+            if (pendingAvatarFile) {
+                const uploaded = await uploadService.uploadImage(pendingAvatarFile);
+                finalAvatarUrl = uploaded.url;
+            }
             await adminService.updateClassroom(detail.id, {
                 name: editName.trim(),
                 subject: editSubject.trim() || undefined,
                 description: editDescription.trim() || undefined,
+                avatarUrl: finalAvatarUrl,
                 startAt: editStartDate ? new Date(`${editStartDate}T00:00:00`).toISOString() : undefined,
                 endAt: editEndDate ? new Date(`${editEndDate}T23:59:59`).toISOString() : undefined,
                 version: detail.version
             });
+            setPendingAvatarFile(null);
             toast.success("Đã lưu thông tin lớp học!");
             await fetchDetail();
             onClassUpdated();
@@ -323,12 +337,20 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                         <div className="space-y-5">
                             <DialogHeader>
                                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pr-6">
-                                    <div className="min-w-0 space-y-1">
-                                        <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2 flex-wrap">
-                                            <BookOpen className="h-5 w-5 text-primary shrink-0" />
-                                            <span className="truncate">{detail.name}</span>
-                                            {renderStatusBadge(detail.status)}
-                                        </DialogTitle>
+                                    <div className="flex items-start gap-3 min-w-0">
+                                        {resolveMediaUrl(detail.avatarUrl) ? (
+                                            <img
+                                                src={resolveMediaUrl(detail.avatarUrl)}
+                                                alt={detail.name}
+                                                className="h-11 w-11 rounded-xl border border-border object-cover shrink-0"
+                                            />
+                                        ) : null}
+                                        <div className="min-w-0 space-y-1">
+                                            <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+                                                <BookOpen className="h-5 w-5 text-primary shrink-0" />
+                                                <span className="truncate">{detail.name}</span>
+                                                {renderStatusBadge(detail.status)}
+                                            </DialogTitle>
                                         <DialogDescription className="flex flex-wrap items-center gap-2 text-xs">
                                             <span>Môn: <strong>{detail.subject || "Chưa cập nhật"}</strong></span>
                                             <span>•</span>
@@ -352,6 +374,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                     : `Cập nhật lúc ${formatDateTime(detail.updatedAt)}`}
                                             </span>
                                         </DialogDescription>
+                                        </div>
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -569,6 +592,16 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                 className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
                                             />
                                         </div>
+
+                                        <ImagePickerField
+                                            label="Ảnh lớp học"
+                                            currentUrl={editAvatarUrl || null}
+                                            selectedFile={pendingAvatarFile}
+                                            onFileChange={setPendingAvatarFile}
+                                            onClearExisting={() => setEditAvatarUrl("")}
+                                            shape="rounded"
+                                            disabled={isSavingInfo}
+                                        />
 
                                         <div className="flex items-center justify-between pt-1 text-[11px] text-muted-foreground">
                                             <span>
