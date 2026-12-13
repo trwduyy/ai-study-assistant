@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
     Archive,
     BookOpen,
@@ -7,7 +7,6 @@ import {
     Copy,
     DoorOpen,
     Eye,
-    FileClock,
     FileSpreadsheet,
     Lock,
     Plus,
@@ -73,7 +72,6 @@ function getClassStatusBadge(status: ClassroomStatus): React.ReactNode {
 }
 
 export const AdminClassesPage: React.FC = () => {
-    const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
 
     const [classes, setClasses] = useState<AdminClassItem[]>([]);
@@ -352,16 +350,6 @@ export const AdminClassesPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigate("/admin/audit-logs")}
-                        className="h-9 text-xs gap-1.5"
-                    >
-                        <FileClock className="h-3.5 w-3.5 shrink-0" />
-                        <span>Nhật ký quản trị</span>
-                    </Button>
                     <Button
                         type="button"
                         variant="outline"

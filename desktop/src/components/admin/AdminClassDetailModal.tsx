@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
     AlertTriangle,
     BookOpen,
     Check,
     ClipboardList,
     Copy,
-    ExternalLink,
-    FileClock,
-    Flag,
     GraduationCap,
     Save,
     Settings2,
@@ -44,7 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { ErrorBanner } from "../common/ErrorBanner";
 import { LoadingState } from "../common/LoadingState";
 import { formatDate, formatDateTime, toDateTimeInputValue } from "../../utils/dateFormat";
-import { getClassRoleLabel, getClassStatusLabel, getReportTypeLabel } from "../../utils/displayLabels";
+import { getClassRoleLabel, getClassStatusLabel } from "../../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
 interface AdminClassDetailModalProps {
@@ -94,8 +90,6 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
     onClassUpdated,
     onRequestStatusChange
 }) => {
-    const navigate = useNavigate();
-
     const [detail, setDetail] = useState<AdminClassroomDetail | null>(null);
     const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
     const [detailError, setDetailError] = useState<string | null>(null);
@@ -365,19 +359,6 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                             type="button"
                                             size="sm"
                                             variant="outline"
-                                            onClick={() => {
-                                                onClose();
-                                                navigate("/admin/audit-logs");
-                                            }}
-                                            className="h-8 text-xs gap-1.5"
-                                        >
-                                            <FileClock className="h-3.5 w-3.5 shrink-0" />
-                                            <span>Nhật ký</span>
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
                                             onClick={() =>
                                                 onRequestStatusChange({
                                                     id: detail.id,
@@ -406,18 +387,12 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                         <Users className="h-3.5 w-3.5" />
                                         <span>Thành viên ({detail.stats.totalActiveMembers})</span>
                                     </TabsTrigger>
-                                    <TabsTrigger value="reports" className="text-xs gap-1.5">
-                                        <Flag className="h-3.5 w-3.5" />
-                                        <span>
-                                            Báo cáo liên quan ({detail.stats.totalReportCount})
-                                        </span>
-                                    </TabsTrigger>
                                 </TabsList>
 
                                 {/* TAB 1: OVERVIEW & OWNER */}
                                 <TabsContent value="overview" className="space-y-5 pt-2">
                                     {/* Stats Grid */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                         <div className="rounded-xl border border-border bg-slate-50/70 p-3">
                                             <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
                                                 <Users className="h-3.5 w-3.5 text-primary" />
@@ -450,18 +425,6 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                             </p>
                                             <p className="text-[11px] text-slate-500">
                                                 {detail.stats.assignmentCount} bài tập • {detail.stats.testCount} kiểm tra
-                                            </p>
-                                        </div>
-                                        <div className="rounded-xl border border-border bg-slate-50/70 p-3">
-                                            <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-                                                <Flag className="h-3.5 w-3.5 text-amber-600" />
-                                                <span>Báo cáo chờ xử lý</span>
-                                            </p>
-                                            <p className="mt-1 text-lg font-bold text-slate-900">
-                                                {detail.stats.openReportCount}
-                                            </p>
-                                            <p className="text-[11px] text-slate-500">
-                                                Tổng {detail.stats.totalReportCount} báo cáo
                                             </p>
                                         </div>
                                     </div>
@@ -779,66 +742,6 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                     />
                                                 </div>
                                             )}
-                                        </div>
-                                    )}
-                                </TabsContent>
-
-                                {/* TAB 3: RELATED REPORTS */}
-                                <TabsContent value="reports" className="space-y-3 pt-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-semibold text-slate-700">
-                                            Báo cáo liên quan đến lớp học này
-                                        </span>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => {
-                                                onClose();
-                                                navigate("/admin/reports");
-                                            }}
-                                            className="h-8 text-xs gap-1.5"
-                                        >
-                                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                            <span>Mở trang Báo cáo</span>
-                                        </Button>
-                                    </div>
-
-                                    {detail.relatedReports.length === 0 ? (
-                                        <p className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
-                                            Chưa có báo cáo vi phạm nào gắn với lớp học này.
-                                        </p>
-                                    ) : (
-                                        <div className="space-y-2.5">
-                                            {detail.relatedReports.map((rep) => (
-                                                <div
-                                                    key={rep.id}
-                                                    className="rounded-xl border border-border bg-white p-3 space-y-1.5"
-                                                >
-                                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                                        <div className="flex items-center gap-2">
-                                                            <Badge variant="outline" className="text-[11px]">
-                                                                {getReportTypeLabel(rep.type)}
-                                                            </Badge>
-                                                            <Badge
-                                                                variant={rep.status === "RESOLVED" ? "success" : "warning"}
-                                                                className="text-[11px]"
-                                                            >
-                                                                {rep.status === "RESOLVED" ? "Đã xử lý" : "Chờ xử lý"}
-                                                            </Badge>
-                                                        </div>
-                                                        <span className="text-[11px] text-muted-foreground">
-                                                            {formatDateTime(rep.createdAt)}
-                                                        </span>
-                                                    </div>
-                                                    <p className="text-xs text-slate-800 whitespace-pre-line">
-                                                        {rep.detail}
-                                                    </p>
-                                                    <p className="text-[11px] text-muted-foreground">
-                                                        Người gửi: {rep.reporterName} ({rep.reporterEmail})
-                                                    </p>
-                                                </div>
-                                            ))}
                                         </div>
                                     )}
                                 </TabsContent>
