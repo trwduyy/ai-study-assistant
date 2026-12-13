@@ -29,7 +29,8 @@ import {
     UploadCloud,
     Paperclip,
     Sparkles,
-    BrainCircuit
+    BrainCircuit,
+    Eye
 } from "lucide-react";
 import { toast } from "sonner";
 import { classroomService } from "../services/classroomService";
@@ -47,6 +48,7 @@ import {
     ClassTest,
     ClassMember,
     ClassJoinRequest,
+    QuizDetail,
     QuizSummary
 } from "../types";
 import { useAuth } from "../contexts/AuthContext";
@@ -196,6 +198,11 @@ export const ClassDetailPage: React.FC = () => {
     const [quickQuizMaterialIds, setQuickQuizMaterialIds] = useState<number[]>([]);
     const [isGeneratingQuickQuiz, setIsGeneratingQuickQuiz] = useState<boolean>(false);
     const [deletingQuizId, setDeletingQuizId] = useState<number | null>(null);
+    const [isPreviewQuizOpen, setIsPreviewQuizOpen] = useState<boolean>(false);
+    const [previewQuizSummary, setPreviewQuizSummary] = useState<QuizSummary | null>(null);
+    const [previewQuizDetail, setPreviewQuizDetail] = useState<QuizDetail | null>(null);
+    const [isLoadingPreviewQuiz, setIsLoadingPreviewQuiz] = useState<boolean>(false);
+    const [previewQuizError, setPreviewQuizError] = useState<string | null>(null);
     const lastAutoQuickQuizTitleRef = useRef<string>("");
     const quickQuizTitleRef = useRef<string>(quickQuizTitle);
     quickQuizTitleRef.current = quickQuizTitle;
@@ -633,16 +640,49 @@ export const ClassDetailPage: React.FC = () => {
                     setAssignTitle(matched.title);
                 }
             }
-            toast.success("Đã tạo bộ câu hỏi Quiz từ tài liệu lớp!");
+            toast.success(
+                "Đã tạo bộ câu hỏi Quiz từ tài liệu lớp!",
+                matched
+                    ? {
+                          action: {
+                              label: "Xem câu hỏi",
+                              onClick: () => void handleOpenPreviewQuiz(matched)
+                          }
+                      }
+                    : undefined
+            );
+            const shouldAutoPreview =
+                Boolean(matched) && !isCreateAssignmentOpen && !isCreateTestOpen;
             setIsQuickQuizOpen(false);
             setQuickQuizTitle("");
             setQuickQuizTopic("");
             setQuickQuizMaterialIds([]);
             lastAutoQuickQuizTitleRef.current = "";
+            if (shouldAutoPreview && matched) {
+                void handleOpenPreviewQuiz(matched);
+            }
         } catch (err: unknown) {
             toast.error(getFriendlyErrorMessage(err, "Tạo Quiz từ tài liệu lớp thất bại."));
         } finally {
             setIsGeneratingQuickQuiz(false);
+        }
+    };
+
+    const handleOpenPreviewQuiz = async (quiz: QuizSummary) => {
+        setPreviewQuizSummary(quiz);
+        setPreviewQuizDetail(null);
+        setPreviewQuizError(null);
+        setIsPreviewQuizOpen(true);
+        try {
+            setIsLoadingPreviewQuiz(true);
+            const detail = await quizService.previewQuiz(quiz.id);
+            setPreviewQuizDetail(detail);
+        } catch (err: unknown) {
+            setPreviewQuizError(
+                getFriendlyErrorMessage(err, "Không thể tải nội dung bộ câu hỏi Quiz.")
+            );
+        } finally {
+            setIsLoadingPreviewQuiz(false);
         }
     };
 
@@ -1448,7 +1488,17 @@ export const ClassDetailPage: React.FC = () => {
                                                     Tạo ngày {formatDate(quiz.createdAt)}
                                                 </p>
                                             </div>
-                                            <div className="flex items-center gap-2 shrink-0">
+                                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => void handleOpenPreviewQuiz(quiz)}
+                                                    className="h-8 text-xs gap-1"
+                                                >
+                                                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                                                    <span>Xem</span>
+                                                </Button>
                                                 <Button
                                                     type="button"
                                                     size="sm"
@@ -2750,6 +2800,145 @@ export const ClassDetailPage: React.FC = () => {
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Quiz Preview Modal */}
+            <Dialog open={isPreviewQuizOpen} onOpenChange={setIsPreviewQuizOpen}>
+                <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col">
+                    <DialogHeader className="shrink-0 border-b border-slate-100 pb-3 mb-0">
+                        <DialogTitle className="text-lg font-bold text-slate-900 pr-6">
+                            {previewQuizDetail?.title || previewQuizSummary?.title || "Chi tiết bộ câu hỏi Quiz"}
+                        </DialogTitle>
+                        {(previewQuizDetail || previewQuizSummary) && (
+                            <div className="flex items-center gap-2 pt-1.5 flex-wrap">
+                                <Badge variant="outline" className="text-xs font-semibold">
+                                    {previewQuizDetail?.questions.length ?? previewQuizSummary?.questionCount ?? 0} câu hỏi
+                                </Badge>
+                                <Badge
+                                    variant={
+                                        (previewQuizDetail?.difficulty ?? previewQuizSummary?.difficulty) === "HARD"
+                                            ? "danger"
+                                            : (previewQuizDetail?.difficulty ?? previewQuizSummary?.difficulty) === "MEDIUM"
+                                            ? "warning"
+                                            : "success"
+                                    }
+                                    className="text-xs font-semibold"
+                                >
+                                    {getQuizDifficultyLabel(
+                                        previewQuizDetail?.difficulty ?? previewQuizSummary?.difficulty
+                                    )}
+                                </Badge>
+                                {previewQuizSummary?.createdAt && (
+                                    <span className="text-xs text-slate-500">
+                                        Tạo ngày {formatDate(previewQuizSummary.createdAt)}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </DialogHeader>
+
+                    <div className="flex-1 overflow-y-auto py-4 pr-1 space-y-4">
+                        {isLoadingPreviewQuiz ? (
+                            <LoadingState label="Đang tải danh sách câu hỏi Quiz..." />
+                        ) : previewQuizError ? (
+                            <ErrorBanner
+                                title="Không thể xem bộ câu hỏi Quiz"
+                                message={previewQuizError}
+                                onRetry={
+                                    previewQuizSummary
+                                        ? () => void handleOpenPreviewQuiz(previewQuizSummary)
+                                        : undefined
+                                }
+                            />
+                        ) : !previewQuizDetail || previewQuizDetail.questions.length === 0 ? (
+                            <EmptyState
+                                icon={<BrainCircuit className="w-10 h-10 text-slate-300" />}
+                                title="Bộ câu hỏi chưa có dữ liệu"
+                                description="Không tìm thấy câu hỏi nào trong bộ Quiz này."
+                            />
+                        ) : (
+                            previewQuizDetail.questions.map((question, idx) => (
+                                <div
+                                    key={question.id}
+                                    className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+                                >
+                                    <div className="flex items-start gap-2.5">
+                                        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-blue-50 px-1.5 text-xs font-bold text-primary shrink-0">
+                                            {question.position || idx + 1}
+                                        </span>
+                                        <p className="text-sm font-semibold text-slate-900 leading-relaxed">
+                                            {question.content}
+                                        </p>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-2 pl-8">
+                                        {question.options.map((opt) => {
+                                            const isCorrect = opt.correct === true;
+                                            return (
+                                                <div
+                                                    key={opt.id}
+                                                    className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                                                        isCorrect
+                                                            ? "border-emerald-300 bg-emerald-50/70 text-emerald-950 font-medium"
+                                                            : "border-slate-200 bg-slate-50/50 text-slate-700"
+                                                    }`}
+                                                >
+                                                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                                                        <span
+                                                            className={`font-bold shrink-0 ${
+                                                                isCorrect ? "text-emerald-700" : "text-slate-500"
+                                                            }`}
+                                                        >
+                                                            {opt.label}.
+                                                        </span>
+                                                        <span className="leading-relaxed">{opt.content}</span>
+                                                    </div>
+                                                    {isCorrect && (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
+                                                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                                            <span>Đáp án đúng</span>
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {question.explanation && (
+                                        <div className="ml-8 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2 text-xs text-slate-700 leading-relaxed">
+                                            <span className="font-semibold text-primary">Giải thích: </span>
+                                            {question.explanation}
+                                        </div>
+                                    )}
+                                </div>
+                            ))
+                        )}
+                    </div>
+
+                    <DialogFooter className="shrink-0 border-t border-slate-100 pt-3">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsPreviewQuizOpen(false)}
+                        >
+                            Đóng
+                        </Button>
+                        {previewQuizSummary && (
+                            <Button
+                                type="button"
+                                onClick={() => {
+                                    const targetQuiz = previewQuizSummary;
+                                    setIsPreviewQuizOpen(false);
+                                    void handleOpenCreateTestWithQuiz(targetQuiz);
+                                }}
+                                className="gap-1.5"
+                            >
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                                <span>Tạo bài kiểm tra từ bộ này</span>
+                            </Button>
+                        )}
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>

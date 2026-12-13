@@ -10,6 +10,7 @@ import com.aistudy.assistant.learning.dto.AttemptAnswerInput;
 import com.aistudy.assistant.learning.dto.AttemptReviewResponse;
 import com.aistudy.assistant.learning.dto.QuizAttemptSummaryResponse;
 import com.aistudy.assistant.learning.dto.QuizDetailResponse;
+import com.aistudy.assistant.learning.dto.QuizPreviewResponse;
 import com.aistudy.assistant.learning.dto.QuizSubmitResultResponse;
 import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import com.aistudy.assistant.learning.dto.SaveAttemptDraftRequest;
@@ -80,6 +81,15 @@ public class QuizServiceImpl implements QuizService {
         List<Question> questions = questionRepository.findByQuizIdWithDetails(quizId);
         Map<Long, List<QuestionOption>> optionsMap = loadOptionsMap(questions);
         return quizMapper.toTakeDetailResponse(quiz, questions, optionsMap);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public QuizPreviewResponse getQuizPreview(Long quizId) {
+        Quiz quiz = requireOwnedQuiz(quizId);
+        List<Question> questions = questionRepository.findByQuizIdWithDetails(quizId);
+        Map<Long, List<QuestionOption>> optionsMap = loadOptionsMap(questions);
+        return quizMapper.toPreviewResponse(quiz, questions, optionsMap);
     }
 
     @Override

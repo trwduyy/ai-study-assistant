@@ -3,6 +3,7 @@ package com.aistudy.assistant.learning.service;
 import com.aistudy.assistant.learning.dto.AttemptReviewResponse;
 import com.aistudy.assistant.learning.dto.QuizAttemptSummaryResponse;
 import com.aistudy.assistant.learning.dto.QuizDetailResponse;
+import com.aistudy.assistant.learning.dto.QuizPreviewResponse;
 import com.aistudy.assistant.learning.dto.QuizSubmitResultResponse;
 import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import com.aistudy.assistant.learning.dto.SaveAttemptDraftRequest;
@@ -18,6 +19,8 @@ public interface QuizService {
     Page<QuizSummaryResponse> listQuizzes(Long courseId, Pageable pageable);
 
     QuizDetailResponse getQuizForAttempt(Long quizId);
+
+    QuizPreviewResponse getQuizPreview(Long quizId);
 
     QuizSummaryResponse updateQuiz(Long quizId, UpdateQuizRequest request);
 

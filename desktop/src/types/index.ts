@@ -295,6 +295,7 @@ export interface QuizQuestion {
     position: number;
     content: string;
     type: string;
+    explanation?: string | null;
     options: QuizOption[];
 }
 

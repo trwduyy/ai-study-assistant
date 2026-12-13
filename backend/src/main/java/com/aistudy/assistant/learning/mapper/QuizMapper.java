@@ -2,6 +2,8 @@ package com.aistudy.assistant.learning.mapper;
 
 import com.aistudy.assistant.learning.dto.AttemptReviewResponse;
 import com.aistudy.assistant.learning.dto.QuizDetailResponse;
+import com.aistudy.assistant.learning.dto.QuizPreviewQuestionDto;
+import com.aistudy.assistant.learning.dto.QuizPreviewResponse;
 import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import com.aistudy.assistant.learning.dto.QuizTakeOptionDto;
 import com.aistudy.assistant.learning.dto.QuizTakeQuestionDto;
@@ -57,6 +59,40 @@ public class QuizMapper {
                 .toList();
 
         return new QuizDetailResponse(
+                quiz.getId(),
+                quiz.getCourse().getId(),
+                quiz.getTitle(),
+                quiz.getDifficulty(),
+                quiz.getQuestionCount(),
+                quiz.getVersion(),
+                questionDtos
+        );
+    }
+
+    public QuizPreviewResponse toPreviewResponse(
+            Quiz quiz,
+            List<Question> questions,
+            Map<Long, List<QuestionOption>> optionsByQuestionId) {
+        List<QuizPreviewQuestionDto> questionDtos = questions.stream()
+                .map(q -> new QuizPreviewQuestionDto(
+                        q.getId(),
+                        q.getTopic() != null ? q.getTopic().getId() : null,
+                        q.getPosition(),
+                        q.getContent(),
+                        q.getType(),
+                        q.getExplanation(),
+                        optionsByQuestionId.getOrDefault(q.getId(), List.of()).stream()
+                                .map(opt -> new ReviewOptionDto(
+                                        opt.getId(),
+                                        opt.getLabel(),
+                                        opt.getContent(),
+                                        opt.isCorrectOption()
+                                ))
+                                .toList()
+                ))
+                .toList();
+
+        return new QuizPreviewResponse(
                 quiz.getId(),
                 quiz.getCourse().getId(),
                 quiz.getTitle(),

@@ -5,6 +5,7 @@ import com.aistudy.assistant.common.dto.PageMeta;
 import com.aistudy.assistant.learning.dto.AttemptReviewResponse;
 import com.aistudy.assistant.learning.dto.QuizAttemptSummaryResponse;
 import com.aistudy.assistant.learning.dto.QuizDetailResponse;
+import com.aistudy.assistant.learning.dto.QuizPreviewResponse;
 import com.aistudy.assistant.learning.dto.QuizSubmitResultResponse;
 import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import com.aistudy.assistant.learning.dto.SaveAttemptDraftRequest;
@@ -63,6 +64,12 @@ public class QuizController {
     @GetMapping("/quizzes/{id}")
     public ResponseEntity<ApiResponse<QuizDetailResponse>> getQuiz(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success(quizService.getQuizForAttempt(id)));
+    }
+
+    @GetMapping("/quizzes/{id}/preview")
+    @PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
+    public ResponseEntity<ApiResponse<QuizPreviewResponse>> previewQuiz(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(quizService.getQuizPreview(id)));
     }
 
     @PutMapping("/quizzes/{id}")
