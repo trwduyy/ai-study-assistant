@@ -67,7 +67,6 @@ import { EmptyState } from "../components/common/EmptyState";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
-import { resolveMediaUrl } from "../utils/mediaUrl";
 import {
     formatMimeTypeLabel,
     getClassStatusLabel,
@@ -809,36 +808,27 @@ export const ClassDetailPage: React.FC = () => {
                 </Button>
 
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                        {resolveMediaUrl(classroom.avatarUrl) && (
-                            <img
-                                src={resolveMediaUrl(classroom.avatarUrl)}
-                                alt={classroom.name}
-                                className="h-14 w-14 rounded-xl border border-slate-200 object-cover shrink-0"
-                            />
-                        )}
-                        <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                                    {classroom.subject}
-                                </span>
-                                <Badge
-                                    variant={classroom.status === "OPEN" ? "success" : classroom.status === "CLOSED" ? "warning" : "outline"}
-                                    className="text-xs whitespace-nowrap shrink-0"
-                                >
-                                    {classroom.status === "OPEN" ? "Đang mở" : classroom.status === "CLOSED" ? "Đã đóng" : "Lưu trữ"}
-                                </Badge>
-                            </div>
-                            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                                {classroom.name}
-                            </h1>
-                            <p className="text-xs text-slate-500">
-                                Giảng viên phụ trách: <strong className="text-slate-700">{classroom.ownerName}</strong> • Mã lớp:{" "}
-                                <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
-                                    {classroom.code}
-                                </span>
-                            </p>
+                    <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                                {classroom.subject}
+                            </span>
+                            <Badge
+                                variant={classroom.status === "OPEN" ? "success" : classroom.status === "CLOSED" ? "warning" : "outline"}
+                                className="text-xs whitespace-nowrap shrink-0"
+                            >
+                                {classroom.status === "OPEN" ? "Đang mở" : classroom.status === "CLOSED" ? "Đã đóng" : "Lưu trữ"}
+                            </Badge>
                         </div>
+                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                            {classroom.name}
+                        </h1>
+                        <p className="text-xs text-slate-500">
+                            Giảng viên phụ trách: <strong className="text-slate-700">{classroom.ownerName}</strong> • Mã lớp:{" "}
+                            <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                                {classroom.code}
+                            </span>
+                        </p>
                     </div>
 
                     {/* Teacher Class Actions / Student Leave */}

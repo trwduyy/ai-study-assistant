@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import adminService from "../../services/adminService";
-import uploadService from "../../services/uploadService";
 import { AdminClassItem, AdminUserItem, ClassroomStatus } from "../../types";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -35,7 +34,6 @@ import { Input } from "../../components/ui/input";
 import { Pagination } from "../../components/ui/pagination";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
-import { ImagePickerField } from "../../components/common/ImagePickerField";
 import { LoadingState } from "../../components/common/LoadingState";
 import { AdminClassDetailModal } from "../../components/admin/AdminClassDetailModal";
 import { TimetableImportModal } from "../../components/admin/TimetableImportModal";
@@ -122,7 +120,6 @@ export const AdminClassesPage: React.FC = () => {
     const [selectedOwnerId, setSelectedOwnerId] = useState<string>("");
     const [startDate, setStartDate] = useState<string>("");
     const [endDate, setEndDate] = useState<string>("");
-    const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
     const [isCreating, setIsCreating] = useState<boolean>(false);
     const [createdClass, setCreatedClass] = useState<AdminClassItem | null>(null);
     const [hasCopiedCode, setHasCopiedCode] = useState<boolean>(false);
@@ -263,7 +260,6 @@ export const AdminClassesPage: React.FC = () => {
         setSelectedOwnerId("");
         setStartDate("");
         setEndDate("");
-        setPendingAvatarFile(null);
         setHasCopiedCode(false);
         setCreateModalOpen(true);
         if (teachers.length === 0) {
@@ -274,7 +270,6 @@ export const AdminClassesPage: React.FC = () => {
     const closeCreateModal = () => {
         setCreateModalOpen(false);
         setCreatedClass(null);
-        setPendingAvatarFile(null);
         setHasCopiedCode(false);
     };
 
@@ -311,16 +306,10 @@ export const AdminClassesPage: React.FC = () => {
 
         try {
             setIsCreating(true);
-            let uploadedAvatarUrl: string | undefined;
-            if (pendingAvatarFile) {
-                const uploaded = await uploadService.uploadImage(pendingAvatarFile);
-                uploadedAvatarUrl = uploaded.url;
-            }
             const created = await adminService.createClassroom({
                 name: className.trim(),
                 subject: subject.trim() || undefined,
                 description: description.trim() || undefined,
-                avatarUrl: uploadedAvatarUrl,
                 ownerId: Number(selectedOwnerId),
                 startAt: startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
                 endAt: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : undefined
@@ -799,14 +788,6 @@ export const AdminClassesPage: React.FC = () => {
                                     className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
                                 />
                             </div>
-
-                            <ImagePickerField
-                                label="Ảnh lớp học (tùy chọn)"
-                                selectedFile={pendingAvatarFile}
-                                onFileChange={setPendingAvatarFile}
-                                shape="rounded"
-                                disabled={isCreating}
-                            />
 
                             <DialogFooter className="pt-2">
                                 <Button

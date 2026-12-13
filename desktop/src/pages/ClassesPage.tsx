@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { classroomService } from "../services/classroomService";
-import uploadService from "../services/uploadService";
 import { ClassJoinRequest, Classroom, ClassroomStatus } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
@@ -35,11 +34,9 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
-import { ImagePickerField } from "../components/common/ImagePickerField";
 import { DateInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
-import { resolveMediaUrl } from "../utils/mediaUrl";
 import { Pagination } from "../components/ui/pagination";
 
 export const ClassesPage: React.FC = () => {
@@ -65,7 +62,6 @@ export const ClassesPage: React.FC = () => {
     const [description, setDescription] = useState<string>("");
     const [startAt, setStartAt] = useState<string>("");
     const [endAt, setEndAt] = useState<string>("");
-    const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     const [createdCode, setCreatedCode] = useState<string | null>(null);
     const [hasCopiedCode, setHasCopiedCode] = useState<boolean>(false);
@@ -152,16 +148,10 @@ export const ClassesPage: React.FC = () => {
 
         try {
             setIsSubmitting(true);
-            let uploadedAvatarUrl: string | undefined;
-            if (pendingAvatarFile) {
-                const uploaded = await uploadService.uploadImage(pendingAvatarFile);
-                uploadedAvatarUrl = uploaded.url;
-            }
             const created = await classroomService.createClassroom({
                 name: className.trim(),
                 subject: subject.trim(),
                 description: description.trim() || undefined,
-                avatarUrl: uploadedAvatarUrl,
                 startAt: startAt ? new Date(startAt).toISOString() : undefined,
                 endAt: endAt ? new Date(endAt).toISOString() : undefined
             });
@@ -184,7 +174,6 @@ export const ClassesPage: React.FC = () => {
         setDescription("");
         setStartAt("");
         setEndAt("");
-        setPendingAvatarFile(null);
         setHasCopiedCode(false);
     };
 
@@ -451,30 +440,21 @@ export const ClassesPage: React.FC = () => {
                                         </div>
 
                                         {/* Class Name & Subject */}
-                                        <div className="flex items-start gap-3">
-                                            {resolveMediaUrl(cls.avatarUrl) && (
-                                                <img
-                                                    src={resolveMediaUrl(cls.avatarUrl)}
-                                                    alt={cls.name}
-                                                    className="h-12 w-12 rounded-xl border border-slate-200 object-cover shrink-0"
-                                                />
-                                            )}
-                                            <div className="space-y-1 min-w-0 flex-1">
-                                                <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                                                    {cls.subject}
+                                        <div className="space-y-1">
+                                            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                                                {cls.subject}
+                                            </p>
+                                            <h3
+                                                onClick={() => navigate(`/classes/${cls.id}`)}
+                                                className="font-bold text-base text-slate-900 group-hover:text-primary transition-colors cursor-pointer line-clamp-2"
+                                            >
+                                                {cls.name}
+                                            </h3>
+                                            {cls.description && (
+                                                <p className="text-xs text-slate-500 line-clamp-2 mt-1">
+                                                    {cls.description}
                                                 </p>
-                                                <h3
-                                                    onClick={() => navigate(`/classes/${cls.id}`)}
-                                                    className="font-bold text-base text-slate-900 group-hover:text-primary transition-colors cursor-pointer line-clamp-2"
-                                                >
-                                                    {cls.name}
-                                                </h3>
-                                                {cls.description && (
-                                                    <p className="text-xs text-slate-500 line-clamp-2 mt-1">
-                                                        {cls.description}
-                                                    </p>
-                                                )}
-                                            </div>
+                                            )}
                                         </div>
 
                                         {/* Class Code pill */}
@@ -656,14 +636,6 @@ export const ClassesPage: React.FC = () => {
                                     />
                                 </div>
                             </div>
-
-                            <ImagePickerField
-                                label="Ảnh lớp học (tùy chọn)"
-                                selectedFile={pendingAvatarFile}
-                                onFileChange={setPendingAvatarFile}
-                                shape="rounded"
-                                disabled={isSubmitting}
-                            />
 
                             <DialogFooter className="pt-2">
                                 <Button
