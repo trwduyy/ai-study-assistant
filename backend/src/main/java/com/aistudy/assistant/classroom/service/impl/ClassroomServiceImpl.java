@@ -119,8 +119,9 @@ public class ClassroomServiceImpl implements ClassroomService {
         Long currentUserId = SecurityUtils.currentUserId();
         validateDateRange(request.getStartAt(), request.getEndAt());
 
-        User owner = userRepository.findById(currentUserId)
+        User caller = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        User owner = resolveClassroomOwner(caller, request.getOwnerId());
 
         String uniqueCode = generateUniqueClassCode();
         Instant now = Instant.now();
@@ -149,9 +150,60 @@ public class ClassroomServiceImpl implements ClassroomService {
         classMemberRepository.save(ownerMembership);
         eventPublisher.publishEvent(new ClassroomCreatedEvent(savedClassroom.getId(), owner.getId()));
 
-        log.info("Created classroom id={} code={} by owner userId={}",
-                savedClassroom.getId(), savedClassroom.getCode(), currentUserId);
-        return classroomMapper.toClassroomResponse(savedClassroom, ClassRole.OWNER_TEACHER, 1L);
+        if (caller.getRole() == UserRole.ADMIN) {
+            Map<String, Object> auditMetadata = new LinkedHashMap<>();
+            auditMetadata.put("classCode", savedClassroom.getCode());
+            auditMetadata.put("className", savedClassroom.getName());
+            auditMetadata.put("ownerId", owner.getId());
+            auditMetadata.put("ownerEmail", owner.getEmail());
+            auditLogService.record(
+                    currentUserId,
+                    "ADMIN_CLASSROOM_CREATED",
+                    "CLASSROOM",
+                    savedClassroom.getId(),
+                    auditMetadata
+            );
+        }
+
+        ClassRole callerClassRole = Objects.equals(owner.getId(), currentUserId)
+                ? ClassRole.OWNER_TEACHER
+                : null;
+
+        log.info("Created classroom id={} code={} ownerId={} by caller userId={}",
+                savedClassroom.getId(), savedClassroom.getCode(), owner.getId(), currentUserId);
+        return classroomMapper.toClassroomResponse(savedClassroom, callerClassRole, 1L);
+    }
+
+    private User resolveClassroomOwner(User caller, Long requestedOwnerId) {
+        if (requestedOwnerId == null || Objects.equals(requestedOwnerId, caller.getId())) {
+            if (caller.getRole() != UserRole.TEACHER && caller.getRole() != UserRole.ADMIN) {
+                throw new AppException(ErrorCode.FORBIDDEN, "Bạn không có quyền tạo lớp học.");
+            }
+            return caller;
+        }
+
+        if (caller.getRole() != UserRole.ADMIN) {
+            throw new AppException(
+                    ErrorCode.FORBIDDEN,
+                    "Chỉ Quản trị viên mới được phép tạo lớp thay cho giảng viên khác."
+            );
+        }
+
+        User targetOwner = userRepository.findById(requestedOwnerId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        if (targetOwner.getStatus() != UserStatus.ACTIVE) {
+            throw new AppException(
+                    ErrorCode.UNPROCESSABLE_ENTITY,
+                    "Tài khoản giảng viên được chỉ định hiện không hoạt động."
+            );
+        }
+        if (targetOwner.getRole() != UserRole.TEACHER && targetOwner.getRole() != UserRole.ADMIN) {
+            throw new AppException(
+                    ErrorCode.UNPROCESSABLE_ENTITY,
+                    "Chủ nhiệm lớp phải có vai trò Giảng viên hoặc Quản trị viên."
+            );
+        }
+        return targetOwner;
     }
 
     @Override

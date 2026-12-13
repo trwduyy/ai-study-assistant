@@ -18,6 +18,7 @@ import com.aistudy.assistant.classroom.entity.Classroom;
 import com.aistudy.assistant.classroom.entity.ClassroomStatus;
 import com.aistudy.assistant.classroom.entity.JoinRequestDecision;
 import com.aistudy.assistant.classroom.entity.JoinRequestStatus;
+import com.aistudy.assistant.classroom.event.ClassroomCreatedEvent;
 import com.aistudy.assistant.classroom.mapper.ClassroomMapper;
 import com.aistudy.assistant.classroom.repository.ClassJoinRequestRepository;
 import com.aistudy.assistant.classroom.repository.ClassMaterialRepository;
@@ -66,6 +67,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -131,6 +133,7 @@ class ClassroomServiceTest {
     private ClassroomServiceImpl classroomService;
 
     private User teacherUser;
+    private User adminUser;
     private User coTeacherUser;
     private User studentUser;
     private User outsiderUser;
@@ -178,6 +181,15 @@ class ClassroomServiceTest {
                 .fullName("TS. Trần Văn B")
                 .passwordHash("hash")
                 .role(UserRole.TEACHER)
+                .status(UserStatus.ACTIVE)
+                .build();
+
+        adminUser = User.builder()
+                .id(99L)
+                .email("admin@actvn.edu.vn")
+                .fullName("Quản trị viên Hệ thống")
+                .passwordHash("hash")
+                .role(UserRole.ADMIN)
                 .status(UserStatus.ACTIVE)
                 .build();
 
@@ -269,6 +281,126 @@ class ClassroomServiceTest {
         assertEquals(ClassRole.OWNER_TEACHER, memberCaptor.getValue().getClassRole());
         assertEquals(ClassMemberStatus.ACTIVE, memberCaptor.getValue().getStatus());
         assertEquals(1L, memberCaptor.getValue().getUser().getId());
+    }
+
+    @Test
+    @DisplayName("createClassroom as ADMIN without ownerId assigns caller as OWNER_TEACHER, emits event, and writes audit log")
+    void createClassroom_AsAdminWithoutOwnerId_AssignsCallerAndRecordsAudit() {
+        authenticateAs(adminUser);
+        CreateClassroomRequest request = CreateClassroomRequest.builder()
+                .name("An toàn thông tin - K20A")
+                .subject("An toàn mạng")
+                .build();
+
+        when(userRepository.findById(99L)).thenReturn(Optional.of(adminUser));
+        when(classroomRepository.existsByCode(anyString())).thenReturn(false);
+        when(classroomRepository.save(any(Classroom.class))).thenAnswer(inv -> {
+            Classroom c = inv.getArgument(0);
+            c.setId(101L);
+            c.setCreatedAt(Instant.now());
+            c.setUpdatedAt(Instant.now());
+            return c;
+        });
+
+        ClassroomResponse response = classroomService.createClassroom(request);
+
+        assertEquals(8, response.getCode().length());
+        assertEquals(ClassroomStatus.OPEN, response.getStatus());
+        assertEquals(99L, response.getOwnerId());
+        assertEquals(ClassRole.OWNER_TEACHER, response.getMyClassRole());
+        assertEquals(1L, response.getMemberCount());
+
+        verify(eventPublisher).publishEvent(new ClassroomCreatedEvent(101L, 99L));
+        verify(auditLogService).record(
+                eq(99L),
+                eq("ADMIN_CLASSROOM_CREATED"),
+                eq("CLASSROOM"),
+                eq(101L),
+                anyMap()
+        );
+    }
+
+    @Test
+    @DisplayName("createClassroom as ADMIN with teacher ownerId assigns teacher as OWNER_TEACHER and records audit log")
+    void createClassroom_AsAdminWithTeacherOwnerId_AssignsTeacherAndRecordsAudit() {
+        authenticateAs(adminUser);
+        CreateClassroomRequest request = CreateClassroomRequest.builder()
+                .name("Cơ sở dữ liệu - K20B")
+                .subject("Cơ sở dữ liệu")
+                .ownerId(1L)
+                .build();
+
+        when(userRepository.findById(99L)).thenReturn(Optional.of(adminUser));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(teacherUser));
+        when(classroomRepository.existsByCode(anyString())).thenReturn(false);
+        when(classroomRepository.save(any(Classroom.class))).thenAnswer(inv -> {
+            Classroom c = inv.getArgument(0);
+            c.setId(102L);
+            c.setCreatedAt(Instant.now());
+            c.setUpdatedAt(Instant.now());
+            return c;
+        });
+
+        ClassroomResponse response = classroomService.createClassroom(request);
+
+        assertEquals(1L, response.getOwnerId());
+        assertEquals(teacherUser.getFullName(), response.getOwnerName());
+        assertNull(response.getMyClassRole());
+
+        ArgumentCaptor<ClassMember> memberCaptor = ArgumentCaptor.forClass(ClassMember.class);
+        verify(classMemberRepository).save(memberCaptor.capture());
+        assertEquals(1L, memberCaptor.getValue().getUser().getId());
+        assertEquals(ClassRole.OWNER_TEACHER, memberCaptor.getValue().getClassRole());
+
+        verify(eventPublisher).publishEvent(new ClassroomCreatedEvent(102L, 1L));
+        verify(auditLogService).record(
+                eq(99L),
+                eq("ADMIN_CLASSROOM_CREATED"),
+                eq("CLASSROOM"),
+                eq(102L),
+                anyMap()
+        );
+    }
+
+    @Test
+    @DisplayName("createClassroom as ADMIN rejects STUDENT ownerId with 422 UNPROCESSABLE_ENTITY")
+    void createClassroom_AsAdminWithStudentOwnerId_ThrowsUnprocessableEntity() {
+        authenticateAs(adminUser);
+        CreateClassroomRequest request = CreateClassroomRequest.builder()
+                .name("Lớp không hợp lệ")
+                .ownerId(10L)
+                .build();
+
+        when(userRepository.findById(99L)).thenReturn(Optional.of(adminUser));
+        when(userRepository.findById(10L)).thenReturn(Optional.of(studentUser));
+
+        AppException ex = assertThrows(
+                AppException.class,
+                () -> classroomService.createClassroom(request)
+        );
+        assertEquals(ErrorCode.UNPROCESSABLE_ENTITY, ex.getErrorCode());
+        verify(classroomRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+        verify(auditLogService, never()).record(any(), any(), any(), any(), anyMap());
+    }
+
+    @Test
+    @DisplayName("createClassroom as TEACHER rejects another ownerId with 403 FORBIDDEN")
+    void createClassroom_AsTeacherWithDifferentOwnerId_ThrowsForbidden() {
+        authenticateAs(teacherUser);
+        CreateClassroomRequest request = CreateClassroomRequest.builder()
+                .name("Lớp không hợp lệ")
+                .ownerId(2L)
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(teacherUser));
+
+        AppException ex = assertThrows(
+                AppException.class,
+                () -> classroomService.createClassroom(request)
+        );
+        assertEquals(ErrorCode.FORBIDDEN, ex.getErrorCode());
+        verify(classroomRepository, never()).save(any());
     }
 
     @Test

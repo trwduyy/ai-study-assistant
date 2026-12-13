@@ -2,19 +2,24 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
     Archive,
     BookOpen,
+    Check,
+    Copy,
     DoorOpen,
     FileSpreadsheet,
     Lock,
+    Plus,
     Search,
     Settings2,
     Users
 } from "lucide-react";
 import { toast } from "sonner";
 import adminService from "../../services/adminService";
-import { AdminClassItem, ClassroomStatus } from "../../types";
+import classroomService from "../../services/classroomService";
+import { AdminClassItem, AdminUserItem, Classroom, ClassroomStatus } from "../../types";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
+import { DateInput } from "../../components/ui/date-input";
 import {
     Dialog,
     DialogContent,
@@ -74,6 +79,20 @@ export const AdminClassesPage: React.FC = () => {
     // Timetable Excel Import Modal
     const [timetableModalOpen, setTimetableModalOpen] = useState<boolean>(false);
 
+    // Create Classroom Modal (Admin)
+    const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
+    const [className, setClassName] = useState<string>("");
+    const [subject, setSubject] = useState<string>("");
+    const [description, setDescription] = useState<string>("");
+    const [selectedOwnerId, setSelectedOwnerId] = useState<string>("");
+    const [startDate, setStartDate] = useState<string>("");
+    const [endDate, setEndDate] = useState<string>("");
+    const [isCreating, setIsCreating] = useState<boolean>(false);
+    const [createdClass, setCreatedClass] = useState<Classroom | null>(null);
+    const [hasCopiedCode, setHasCopiedCode] = useState<boolean>(false);
+    const [teachers, setTeachers] = useState<AdminUserItem[]>([]);
+    const [isLoadingTeachers, setIsLoadingTeachers] = useState<boolean>(false);
+
     const fetchClasses = useCallback(async (): Promise<void> => {
         try {
             setIsLoading(true);
@@ -128,6 +147,95 @@ export const AdminClassesPage: React.FC = () => {
         }
     };
 
+    const loadActiveTeachers = useCallback(async () => {
+        try {
+            setIsLoadingTeachers(true);
+            const res = await adminService.listUsers({
+                role: "TEACHER",
+                status: "ACTIVE",
+                page: 0,
+                size: 100
+            });
+            setTeachers(res.items);
+        } catch {
+            // Non-blocking: Admin can still create a class assigned to themselves
+        } finally {
+            setIsLoadingTeachers(false);
+        }
+    }, []);
+
+    const openCreateModal = () => {
+        setCreatedClass(null);
+        setClassName("");
+        setSubject("");
+        setDescription("");
+        setSelectedOwnerId("");
+        setStartDate("");
+        setEndDate("");
+        setHasCopiedCode(false);
+        setCreateModalOpen(true);
+        void loadActiveTeachers();
+    };
+
+    const closeCreateModal = () => {
+        setCreateModalOpen(false);
+        setCreatedClass(null);
+        setHasCopiedCode(false);
+    };
+
+    const handleCopyCode = async (code: string) => {
+        try {
+            await navigator.clipboard.writeText(code);
+            setHasCopiedCode(true);
+            setTimeout(() => setHasCopiedCode(false), 2000);
+            toast.success("Đã sao chép mã lớp vào bộ nhớ tạm!");
+        } catch {
+            toast.error("Không thể sao chép mã lớp.");
+        }
+    };
+
+    const handleCreateClass = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!className.trim()) {
+            toast.error("Vui lòng nhập tên lớp học.");
+            return;
+        }
+        if (startDate && endDate && endDate < startDate) {
+            toast.error("Ngày kết thúc không được trước ngày bắt đầu.");
+            return;
+        }
+
+        try {
+            setIsCreating(true);
+            const created = await classroomService.createClassroom({
+                name: className.trim(),
+                subject: subject.trim() || undefined,
+                description: description.trim() || undefined,
+                ownerId: selectedOwnerId ? Number(selectedOwnerId) : undefined,
+                startAt: startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
+                endAt: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : undefined
+            });
+
+            setCreatedClass(created);
+            toast.success(`Đã tạo lớp "${created.name}" thành công!`);
+
+            const needsStatusReset = statusFilter === "CLOSED" || statusFilter === "ARCHIVED";
+            if (needsStatusReset) {
+                setStatusFilter("ALL");
+            }
+            if (page !== 0) {
+                setPage(0);
+            }
+            if (!needsStatusReset && page === 0) {
+                void fetchClasses();
+            }
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Không thể tạo lớp học mới."));
+        } finally {
+            setIsCreating(false);
+        }
+    };
+
     return (
         <div className="space-y-6">
             {/* Header */}
@@ -142,15 +250,27 @@ export const AdminClassesPage: React.FC = () => {
                     </p>
                 </div>
 
-                <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setTimetableModalOpen(true)}
-                    className="h-9 text-xs gap-1.5 shrink-0"
-                >
-                    <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
-                    <span>Nhập thời khóa biểu (Excel)</span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setTimetableModalOpen(true)}
+                        className="h-9 text-xs gap-1.5"
+                    >
+                        <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                        <span>Nhập thời khóa biểu (Excel)</span>
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        onClick={openCreateModal}
+                        className="h-9 text-xs gap-1.5"
+                    >
+                        <Plus className="h-3.5 w-3.5 shrink-0" />
+                        <span>Tạo lớp học mới</span>
+                    </Button>
+                </div>
             </div>
 
             {/* Filters */}
@@ -315,6 +435,182 @@ export const AdminClassesPage: React.FC = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {/* Create Classroom Modal */}
+            <Dialog
+                open={createModalOpen}
+                onOpenChange={(open) => {
+                    if (!open && !isCreating) {
+                        closeCreateModal();
+                    }
+                }}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {createdClass ? "Tạo lớp học thành công" : "Tạo lớp học mới"}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {createdClass
+                                ? "Lớp học mới đã được khởi tạo, đồng bộ phòng chat và ghi nhận vào nhật ký hệ thống."
+                                : "Quản trị viên có thể tự làm chủ nhiệm hoặc chỉ định một giảng viên phụ trách lớp."}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {createdClass ? (
+                        <div className="space-y-4 py-2 text-center">
+                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                                <Check className="h-6 w-6" />
+                            </div>
+                            <div className="space-y-1">
+                                <h3 className="text-base font-bold text-slate-900">{createdClass.name}</h3>
+                                {createdClass.subject && (
+                                    <p className="text-xs text-slate-500">{createdClass.subject}</p>
+                                )}
+                                <div className="flex items-center justify-center gap-2 pt-1">
+                                    {getClassStatusBadge(createdClass.status)}
+                                    <span className="text-xs text-slate-600">
+                                        Chủ nhiệm: <strong>{createdClass.ownerName}</strong>
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="flex items-center justify-center gap-3 rounded-xl border border-slate-200 bg-slate-100 p-4">
+                                <span className="font-mono text-2xl font-extrabold tracking-widest text-primary">
+                                    {createdClass.code}
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => void handleCopyCode(createdClass.code)}
+                                    className="gap-1.5 text-xs"
+                                >
+                                    {hasCopiedCode ? (
+                                        <>
+                                            <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                            <span>Đã sao chép</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Copy className="h-3.5 w-3.5 shrink-0" />
+                                            <span>Sao chép mã</span>
+                                        </>
+                                    )}
+                                </Button>
+                            </div>
+                            <DialogFooter className="pt-2">
+                                <Button type="button" onClick={closeCreateModal} className="w-full">
+                                    Hoàn tất
+                                </Button>
+                            </DialogFooter>
+                        </div>
+                    ) : (
+                        <form onSubmit={(e) => void handleCreateClass(e)} className="space-y-4 py-1">
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Tên lớp học <span className="text-rose-500">*</span>
+                                </label>
+                                <Input
+                                    value={className}
+                                    onChange={(e) => setClassName(e.target.value)}
+                                    placeholder="Ví dụ: Lập trình Web - K20A"
+                                    maxLength={200}
+                                    required
+                                    disabled={isCreating}
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Môn học
+                                </label>
+                                <Input
+                                    value={subject}
+                                    onChange={(e) => setSubject(e.target.value)}
+                                    placeholder="Ví dụ: Phát triển ứng dụng Web"
+                                    maxLength={150}
+                                    disabled={isCreating}
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Giảng viên chủ nhiệm
+                                </label>
+                                <select
+                                    value={selectedOwnerId}
+                                    onChange={(e) => setSelectedOwnerId(e.target.value)}
+                                    disabled={isCreating || isLoadingTeachers}
+                                    className="w-full text-sm rounded-lg border border-border bg-surface p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                                >
+                                    <option value="">
+                                        Mặc định — Gán tài khoản Admin hiện tại làm chủ nhiệm
+                                    </option>
+                                    {teachers.map((teacher) => (
+                                        <option key={teacher.id} value={String(teacher.id)}>
+                                            {teacher.fullName} ({teacher.email})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <label className="text-xs font-semibold text-slate-700">
+                                        Ngày bắt đầu
+                                    </label>
+                                    <DateInput
+                                        value={startDate}
+                                        onChange={setStartDate}
+                                        disabled={isCreating}
+                                        className="text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-xs font-semibold text-slate-700">
+                                        Ngày kết thúc
+                                    </label>
+                                    <DateInput
+                                        value={endDate}
+                                        onChange={setEndDate}
+                                        disabled={isCreating}
+                                        className="text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Mô tả lớp học
+                                </label>
+                                <textarea
+                                    value={description}
+                                    onChange={(e) => setDescription(e.target.value)}
+                                    rows={3}
+                                    maxLength={5000}
+                                    placeholder="Giới thiệu nội dung, lịch học hoặc yêu cầu của lớp..."
+                                    disabled={isCreating}
+                                    className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
+                                />
+                            </div>
+
+                            <DialogFooter className="pt-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={closeCreateModal}
+                                    disabled={isCreating}
+                                >
+                                    Hủy
+                                </Button>
+                                <Button type="submit" disabled={isCreating || !className.trim()}>
+                                    {isCreating ? "Đang tạo..." : "Xác nhận tạo lớp"}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
+
             {/* Timetable Excel Import Modal */}
             <TimetableImportModal
                 open={timetableModalOpen}

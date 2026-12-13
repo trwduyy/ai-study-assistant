@@ -21,7 +21,7 @@ export interface Classroom {
     status: ClassroomStatus;
     ownerId: number;
     ownerName: string;
-    myClassRole: ClassRole;
+    myClassRole: ClassRole | null;
     memberCount: number;
     version: number;
     createdAt: string;
@@ -31,10 +31,11 @@ export interface Classroom {
 export interface CreateClassroomRequest {
     name: string;
     description?: string;
-    subject: string;
+    subject?: string;
     avatarUrl?: string;
     startAt?: string;
     endAt?: string;
+    ownerId?: number;
 }
 
 export interface UpdateClassroomRequest {
