@@ -58,6 +58,11 @@ public class FileProcessingServiceImpl implements FileProcessingService {
     @Override
     @Async("fileExtractionExecutor")
     public void extractAsync(Long materialId) {
+        extractSync(materialId);
+    }
+
+    @Override
+    public void extractSync(Long materialId) {
         MaterialMetadata metadata = transactionTemplate.execute(status -> loadMaterialForExtraction(materialId));
         if (metadata == null) {
             return;

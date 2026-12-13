@@ -1,6 +1,7 @@
 package com.aistudy.assistant.classroom.service;
 
 import com.aistudy.assistant.admin.service.AuditLogService;
+import com.aistudy.assistant.ai.service.AiJobService;
 import com.aistudy.assistant.classroom.dto.AddCoTeacherRequest;
 import com.aistudy.assistant.classroom.dto.ClassJoinRequestResponse;
 import com.aistudy.assistant.classroom.dto.ClassroomResponse;
@@ -31,6 +32,10 @@ import com.aistudy.assistant.identity.entity.UserRole;
 import com.aistudy.assistant.identity.entity.UserStatus;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.UserPrincipal;
+import com.aistudy.assistant.learning.repository.CourseRepository;
+import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
+import com.aistudy.assistant.learning.repository.MaterialRepository;
+import com.aistudy.assistant.learning.service.FileProcessingService;
 import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import org.junit.jupiter.api.AfterEach;
@@ -108,6 +113,21 @@ class ClassroomServiceTest {
     @Mock
     private AuditLogService auditLogService;
 
+    @Mock
+    private CourseRepository courseRepository;
+
+    @Mock
+    private MaterialRepository materialRepository;
+
+    @Mock
+    private MaterialChunkRepository materialChunkRepository;
+
+    @Mock
+    private FileProcessingService fileProcessingService;
+
+    @Mock
+    private AiJobService aiJobService;
+
     private ClassroomServiceImpl classroomService;
 
     private User teacherUser;
@@ -144,7 +164,12 @@ class ClassroomServiceTest {
                 new ClassroomMapper(),
                 immediateTxTemplate,
                 eventPublisher,
-                auditLogService
+                auditLogService,
+                courseRepository,
+                materialRepository,
+                materialChunkRepository,
+                fileProcessingService,
+                aiJobService
         );
 
         teacherUser = User.builder()

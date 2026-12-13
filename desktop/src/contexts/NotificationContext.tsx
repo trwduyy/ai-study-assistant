@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { NotificationItem, UserRole } from "../types";
 import notificationService from "../services/notificationService";
 import { classroomService } from "../services/classroomService";
+import { assignmentService } from "../services/assignmentService";
 import { useAuth } from "./AuthContext";
 import { useWebSocket } from "./WebSocketContext";
 
@@ -189,6 +190,17 @@ export const NotificationProvider: React.FC<React.PropsWithChildren> = ({ childr
                     // Fall back to /classes if the request cannot be resolved
                 }
                 navigate("/classes");
+                return;
+            }
+            if (type === "SUBMISSION" && item.targetId) {
+                try {
+                    const sub = await assignmentService.getSubmissionDetail(item.targetId);
+                    navigate(`/assignments/${sub.assignmentId}`);
+                    return;
+                } catch {
+                    // Fall back to /assignments if the submission cannot be resolved
+                }
+                navigate("/assignments");
                 return;
             }
             const targetPath = resolveNotificationTargetPath(item, user?.role);

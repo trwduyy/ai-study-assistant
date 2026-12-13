@@ -20,6 +20,8 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
     Optional<Course> findByIdAndOwnerIdAndDeletedAtIsNull(Long id, Long ownerId);
 
+    Optional<Course> findFirstByOwnerIdAndNameAndDeletedAtIsNull(Long ownerId, String name);
+
     boolean existsByIdAndOwnerIdAndDeletedAtIsNull(Long id, Long ownerId);
 
     long countByOwnerIdAndDeletedAtIsNull(Long ownerId);

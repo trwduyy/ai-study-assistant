@@ -1,7 +1,11 @@
 package com.aistudy.assistant.classroom.service.impl;
 
 import com.aistudy.assistant.admin.service.AuditLogService;
+import com.aistudy.assistant.ai.dto.AiJobAcceptedResponse;
+import com.aistudy.assistant.ai.dto.GenerateAiQuizRequest;
+import com.aistudy.assistant.ai.service.AiJobService;
 import com.aistudy.assistant.classroom.dto.AddCoTeacherRequest;
+import com.aistudy.assistant.classroom.dto.CreateQuizFromClassMaterialsRequest;
 import com.aistudy.assistant.classroom.dto.ClassJoinRequestResponse;
 import com.aistudy.assistant.classroom.dto.ClassMaterialResponse;
 import com.aistudy.assistant.classroom.dto.ClassMemberResponse;
@@ -43,6 +47,13 @@ import com.aistudy.assistant.identity.entity.UserRole;
 import com.aistudy.assistant.identity.entity.UserStatus;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
+import com.aistudy.assistant.learning.entity.Course;
+import com.aistudy.assistant.learning.entity.Material;
+import com.aistudy.assistant.learning.entity.MaterialStatus;
+import com.aistudy.assistant.learning.repository.CourseRepository;
+import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
+import com.aistudy.assistant.learning.repository.MaterialRepository;
+import com.aistudy.assistant.learning.service.FileProcessingService;
 import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
@@ -96,6 +107,11 @@ public class ClassroomServiceImpl implements ClassroomService {
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditLogService auditLogService;
+    private final CourseRepository courseRepository;
+    private final MaterialRepository materialRepository;
+    private final MaterialChunkRepository materialChunkRepository;
+    private final FileProcessingService fileProcessingService;
+    private final AiJobService aiJobService;
 
     @Override
     @Transactional
@@ -682,6 +698,101 @@ public class ClassroomServiceImpl implements ClassroomService {
 
         Resource resource = fileStorageService.loadFileAsResource(fileRef.storedPath());
         return new ClassMaterialDownload(fileRef.fileName(), fileRef.mimeType(), resource);
+    }
+
+    @Override
+    public void deleteMaterial(Long materialId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+
+        String storedPath = transactionTemplate.execute(status -> {
+            ClassMaterial material = classMaterialRepository.findWithClassroomById(materialId)
+                    .orElseThrow(() -> new AppException(ErrorCode.CLASS_MATERIAL_NOT_FOUND));
+            classroomAccessService.requireTeacherInClass(material.getClassroom().getId(), currentUserId);
+            String path = material.getStoredPath();
+            classMaterialRepository.delete(material);
+            return path;
+        });
+
+        if (storedPath != null) {
+            fileStorageService.deleteFile(storedPath);
+        }
+        log.info("Deleted class material id={} by teacher userId={}", materialId, currentUserId);
+    }
+
+    @Override
+    public AiJobAcceptedResponse generateQuizFromMaterials(
+            Long classId,
+            CreateQuizFromClassMaterialsRequest request) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        List<Long> distinctClassMaterialIds = request.classMaterialIds().stream().distinct().toList();
+
+        // 1. Validate teacher access and resolve/create backing Course + Material stubs in DB
+        record ImportContext(Long courseId, List<Long> materialIdsToExtract, List<Long> allMaterialIds) {}
+        ImportContext ctx = transactionTemplate.execute(status -> {
+            classroomAccessService.requireTeacherInClass(classId, currentUserId);
+            Classroom classroom = classroomAccessService.requireClassroomExists(classId);
+            User owner = userRepository.findById(currentUserId)
+                    .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+            List<ClassMaterial> classMaterials = classMaterialRepository.findAllById(distinctClassMaterialIds);
+            if (classMaterials.size() != distinctClassMaterialIds.size()) {
+                throw new AppException(ErrorCode.CLASS_MATERIAL_NOT_FOUND);
+            }
+            for (ClassMaterial cm : classMaterials) {
+                if (!cm.getClassroom().getId().equals(classId)) {
+                    throw new AppException(ErrorCode.BAD_REQUEST, "Tài liệu không thuộc lớp học hiện tại.");
+                }
+            }
+
+            Course course = courseRepository
+                    .findFirstByOwnerIdAndNameAndDeletedAtIsNull(currentUserId, classroom.getName())
+                    .orElseGet(() -> courseRepository.save(Course.builder()
+                            .owner(owner)
+                            .name(classroom.getName())
+                            .description("Tài liệu giảng dạy lớp " + classroom.getName())
+                            .build()));
+
+            java.util.List<Long> toExtract = new java.util.ArrayList<>();
+            java.util.List<Long> allIds = new java.util.ArrayList<>();
+            for (ClassMaterial cm : classMaterials) {
+                Material mat = materialRepository
+                        .findFirstByCourseIdAndOwnerIdAndStoredPathAndDeletedAtIsNull(
+                                course.getId(), currentUserId, cm.getStoredPath())
+                        .orElseGet(() -> materialRepository.save(Material.builder()
+                                .course(course)
+                                .owner(owner)
+                                .fileName(cm.getFileName())
+                                .storedPath(cm.getStoredPath())
+                                .mimeType(cm.getMimeType())
+                                .sizeBytes(cm.getSizeBytes())
+                                .category("LECTURE")
+                                .status(MaterialStatus.UPLOADED)
+                                .build()));
+                allIds.add(mat.getId());
+                if (mat.getStatus() != MaterialStatus.EXTRACTED
+                        || materialChunkRepository.countByMaterialId(mat.getId()) == 0) {
+                    toExtract.add(mat.getId());
+                }
+            }
+            return new ImportContext(course.getId(), toExtract, allIds);
+        });
+
+        // 2. Extract text chunks synchronously outside transaction if not yet extracted
+        for (Long materialId : ctx.materialIdsToExtract()) {
+            fileProcessingService.extractSync(materialId);
+        }
+
+        // 3. Queue AI Quiz generation job
+        return aiJobService.requestQuizGeneration(new GenerateAiQuizRequest(
+                ctx.courseId(),
+                ctx.allMaterialIds(),
+                null,
+                request.title(),
+                request.topic(),
+                request.questionCount(),
+                request.difficulty(),
+                request.type()
+        ));
     }
 
     private String generateUniqueClassCode() {
