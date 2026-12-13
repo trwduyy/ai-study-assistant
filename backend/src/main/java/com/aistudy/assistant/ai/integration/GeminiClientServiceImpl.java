@@ -21,13 +21,18 @@ import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * RestClient-based Gemini REST API integration with configurable timeout, retries, generation, and embeddings.
- * Callers must invoke this service strictly outside database transactions.
+ * RestClient-based Gemini REST API integration using a shared singleton HTTP/2 Keep-Alive {@link HttpClient},
+ * configurable per-task thinking budgets and output token caps, defensive {@code thinkingConfig} fallback,
+ * {@code usageMetadata} accounting, and strict non-transactional execution.
  */
 @Slf4j
 @Service
@@ -35,6 +40,7 @@ public class GeminiClientServiceImpl implements GeminiClientService {
 
     private static final String GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
     private static final int MAX_RETRIES = 2;
+    private static final int DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
     private final String apiKey;
     private final String model;
@@ -42,6 +48,10 @@ public class GeminiClientServiceImpl implements GeminiClientService {
     private final String reasoningModel;
     private final String embeddingModel;
     private final long retryBackoffMs;
+    private final int thinkingBudgetFast;
+    private final int thinkingBudgetReasoning;
+    private final Map<GeminiTask, Integer> maxOutputTokensByTask;
+    private final Set<String> modelsWithoutThinkingConfig = ConcurrentHashMap.newKeySet();
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
 
@@ -55,26 +65,41 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             @Value("${app.gemini.timeout-seconds:60}") int timeoutSeconds,
             @Value("${app.gemini.connect-timeout-seconds:15}") int connectTimeoutSeconds,
             @Value("${app.gemini.retry-backoff-ms:1000}") long retryBackoffMs,
+            @Value("${app.gemini.thinking-budget-fast:0}") int thinkingBudgetFast,
+            @Value("${app.gemini.thinking-budget-reasoning:256}") int thinkingBudgetReasoning,
+            @Value("${app.gemini.max-output-tokens.chat:1536}") int chatMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.explain:1536}") int explainMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.summary-short:1024}") int summaryShortMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.summary-map:1024}") int summaryMapMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.summary-medium:2048}") int summaryMediumMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.summary-detailed:4096}") int summaryDetailedMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.flashcard:4096}") int flashcardMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.quiz:6144}") int quizMaxOutputTokens,
+            @Value("${app.gemini.max-output-tokens.plan:2048}") int planMaxOutputTokens,
             ObjectMapper objectMapper) {
-        this.apiKey = apiKey != null ? apiKey.trim() : "";
-        this.model = StringUtils.hasText(model) ? model.trim() : "gemini-4-hydrogen";
-        this.fastModel = StringUtils.hasText(fastModel) ? fastModel.trim() : this.model;
-        this.reasoningModel = StringUtils.hasText(reasoningModel) ? reasoningModel.trim() : this.model;
-        this.embeddingModel = StringUtils.hasText(embeddingModel) ? embeddingModel.trim() : "text-embedding-004";
-        this.retryBackoffMs = Math.max(0L, retryBackoffMs);
-        this.objectMapper = objectMapper;
-
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_2)
-                .connectTimeout(Duration.ofSeconds(Math.max(3, connectTimeoutSeconds)))
-                .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofSeconds(Math.max(5, timeoutSeconds)));
-
-        this.restClient = RestClient.builder()
-                .requestFactory(requestFactory)
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .build();
+        this(
+                apiKey,
+                model,
+                fastModel,
+                reasoningModel,
+                embeddingModel,
+                retryBackoffMs,
+                thinkingBudgetFast,
+                thinkingBudgetReasoning,
+                buildTaskMaxTokensMap(
+                        chatMaxOutputTokens,
+                        explainMaxOutputTokens,
+                        summaryShortMaxOutputTokens,
+                        summaryMapMaxOutputTokens,
+                        summaryMediumMaxOutputTokens,
+                        summaryDetailedMaxOutputTokens,
+                        flashcardMaxOutputTokens,
+                        quizMaxOutputTokens,
+                        planMaxOutputTokens
+                ),
+                buildRestClient(connectTimeoutSeconds, timeoutSeconds),
+                objectMapper
+        );
     }
 
     GeminiClientServiceImpl(
@@ -93,14 +118,119 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             long retryBackoffMs,
             RestClient restClient,
             ObjectMapper objectMapper) {
+        this(
+                apiKey,
+                model,
+                model,
+                model,
+                embeddingModel,
+                retryBackoffMs,
+                0,
+                256,
+                defaultTaskMaxTokensMap(),
+                restClient,
+                objectMapper
+        );
+    }
+
+    GeminiClientServiceImpl(
+            String apiKey,
+            String model,
+            String embeddingModel,
+            long retryBackoffMs,
+            int thinkingBudgetFast,
+            int thinkingBudgetReasoning,
+            Map<GeminiTask, Integer> maxOutputTokensByTask,
+            RestClient restClient,
+            ObjectMapper objectMapper) {
+        this(
+                apiKey,
+                model,
+                model,
+                model,
+                embeddingModel,
+                retryBackoffMs,
+                thinkingBudgetFast,
+                thinkingBudgetReasoning,
+                maxOutputTokensByTask,
+                restClient,
+                objectMapper
+        );
+    }
+
+    private GeminiClientServiceImpl(
+            String apiKey,
+            String model,
+            String fastModel,
+            String reasoningModel,
+            String embeddingModel,
+            long retryBackoffMs,
+            int thinkingBudgetFast,
+            int thinkingBudgetReasoning,
+            Map<GeminiTask, Integer> maxOutputTokensByTask,
+            RestClient restClient,
+            ObjectMapper objectMapper) {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = StringUtils.hasText(model) ? model.trim() : "gemini-4-hydrogen";
-        this.fastModel = this.model;
-        this.reasoningModel = this.model;
+        this.fastModel = StringUtils.hasText(fastModel) ? fastModel.trim() : this.model;
+        this.reasoningModel = StringUtils.hasText(reasoningModel) ? reasoningModel.trim() : this.model;
         this.embeddingModel = StringUtils.hasText(embeddingModel) ? embeddingModel.trim() : "text-embedding-004";
         this.retryBackoffMs = Math.max(0L, retryBackoffMs);
+        this.thinkingBudgetFast = thinkingBudgetFast;
+        this.thinkingBudgetReasoning = thinkingBudgetReasoning;
+        EnumMap<GeminiTask, Integer> tokenMap = new EnumMap<>(GeminiTask.class);
+        tokenMap.putAll(defaultTaskMaxTokensMap());
+        if (maxOutputTokensByTask != null) {
+            maxOutputTokensByTask.forEach((task, limit) -> {
+                if (task != null && limit != null && limit > 0) {
+                    tokenMap.put(task, limit);
+                }
+            });
+        }
+        this.maxOutputTokensByTask = Map.copyOf(tokenMap);
         this.restClient = restClient;
         this.objectMapper = objectMapper;
+    }
+
+    private static RestClient buildRestClient(int connectTimeoutSeconds, int timeoutSeconds) {
+        HttpClient httpClient = GeminiHttpClientSupport.sharedClient(connectTimeoutSeconds);
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofSeconds(Math.max(5, timeoutSeconds)));
+        return RestClient.builder()
+                .requestFactory(requestFactory)
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .build();
+    }
+
+    private static Map<GeminiTask, Integer> defaultTaskMaxTokensMap() {
+        return buildTaskMaxTokensMap(1536, 1536, 1024, 1024, 2048, 4096, 4096, 6144, 2048);
+    }
+
+    private static Map<GeminiTask, Integer> buildTaskMaxTokensMap(
+            int chat,
+            int explain,
+            int summaryShort,
+            int summaryMap,
+            int summaryMedium,
+            int summaryDetailed,
+            int flashcard,
+            int quiz,
+            int plan) {
+        EnumMap<GeminiTask, Integer> map = new EnumMap<>(GeminiTask.class);
+        map.put(GeminiTask.CHAT, sanitizeMaxTokens(chat, 1536));
+        map.put(GeminiTask.EXPLAIN, sanitizeMaxTokens(explain, 1536));
+        map.put(GeminiTask.SUMMARY_SHORT, sanitizeMaxTokens(summaryShort, 1024));
+        map.put(GeminiTask.SUMMARY_MAP, sanitizeMaxTokens(summaryMap, 1024));
+        map.put(GeminiTask.SUMMARY_MEDIUM, sanitizeMaxTokens(summaryMedium, 2048));
+        map.put(GeminiTask.SUMMARY_DETAILED, sanitizeMaxTokens(summaryDetailed, 4096));
+        map.put(GeminiTask.FLASHCARD, sanitizeMaxTokens(flashcard, 4096));
+        map.put(GeminiTask.QUIZ, sanitizeMaxTokens(quiz, 6144));
+        map.put(GeminiTask.PLAN, sanitizeMaxTokens(plan, 2048));
+        return map;
+    }
+
+    private static int sanitizeMaxTokens(int configured, int fallback) {
+        return configured > 0 ? Math.max(configured, 128) : fallback;
     }
 
     @Override
@@ -135,11 +265,16 @@ public class GeminiClientServiceImpl implements GeminiClientService {
 
     @Override
     public String generateText(String modelOverride, String systemPrompt, String userPrompt) {
-        String targetModel = StringUtils.hasText(modelOverride) ? modelOverride.trim() : model;
-        Map<String, Object> requestPayload = buildRequestPayload(systemPrompt, userPrompt, false, null);
-        String url = String.format("%s/%s:generateContent?key=%s", GEMINI_API_BASE_URL, targetModel, apiKey);
-        String responseBody = executePostWithRetry(url, targetModel, requestPayload);
-        return extractTextFromResponse(responseBody);
+        return generateTextWithMetadata(null, modelOverride, systemPrompt, userPrompt).content();
+    }
+
+    @Override
+    public GeminiGenerationResult generateTextWithMetadata(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt) {
+        return executeGeneration(task, modelOverride, systemPrompt, userPrompt, false, null);
     }
 
     @Override
@@ -153,11 +288,17 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             String systemPrompt,
             String userPrompt,
             Map<String, Object> jsonSchema) {
-        String targetModel = StringUtils.hasText(modelOverride) ? modelOverride.trim() : model;
-        Map<String, Object> requestPayload = buildRequestPayload(systemPrompt, userPrompt, true, jsonSchema);
-        String url = String.format("%s/%s:generateContent?key=%s", GEMINI_API_BASE_URL, targetModel, apiKey);
-        String responseBody = executePostWithRetry(url, targetModel, requestPayload);
-        return cleanJsonOutput(extractTextFromResponse(responseBody));
+        return generateStructuredJsonWithMetadata(null, modelOverride, systemPrompt, userPrompt, jsonSchema).content();
+    }
+
+    @Override
+    public GeminiGenerationResult generateStructuredJsonWithMetadata(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> jsonSchema) {
+        return executeGeneration(task, modelOverride, systemPrompt, userPrompt, true, jsonSchema);
     }
 
     @Override
@@ -170,7 +311,7 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                 "content", Map.of("parts", List.of(Map.of("text", text)))
         );
         String url = String.format("%s/%s:embedContent?key=%s", GEMINI_API_BASE_URL, embeddingModel, apiKey);
-        String responseBody = executePostWithRetry(url, embeddingModel, payload);
+        String responseBody = executePostWithRetry(url, embeddingModel, payload, false);
         return extractSingleEmbedding(responseBody);
     }
 
@@ -192,19 +333,85 @@ public class GeminiClientServiceImpl implements GeminiClientService {
         Map<String, Object> payload = Map.of("requests", requests);
 
         String url = String.format("%s/%s:batchEmbedContents?key=%s", GEMINI_API_BASE_URL, embeddingModel, apiKey);
-        String responseBody = executePostWithRetry(url, embeddingModel, payload);
+        String responseBody = executePostWithRetry(url, embeddingModel, payload, false);
         return extractBatchEmbeddings(responseBody, texts.size());
+    }
+
+    boolean isThinkingConfigDisabledForModel(String targetModel) {
+        return StringUtils.hasText(targetModel) && modelsWithoutThinkingConfig.contains(targetModel.trim());
+    }
+
+    private GeminiGenerationResult executeGeneration(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            boolean isJsonOutput,
+            Map<String, Object> jsonSchema) {
+        String targetModel = StringUtils.hasText(modelOverride) ? modelOverride.trim() : model;
+        int thinkingBudget = resolveThinkingBudget(task);
+        int maxOutputTokens = resolveMaxOutputTokens(task);
+        boolean includeThinking = thinkingBudget >= 0 && !modelsWithoutThinkingConfig.contains(targetModel);
+
+        Map<String, Object> requestPayload = buildRequestPayload(
+                systemPrompt,
+                userPrompt,
+                isJsonOutput,
+                jsonSchema,
+                maxOutputTokens,
+                includeThinking ? thinkingBudget : -1
+        );
+
+        String url = String.format("%s/%s:generateContent?key=%s", GEMINI_API_BASE_URL, targetModel, apiKey);
+        String responseBody;
+        try {
+            responseBody = executePostWithRetry(url, targetModel, requestPayload, includeThinking);
+        } catch (ThinkingConfigUnsupportedException ex) {
+            modelsWithoutThinkingConfig.add(targetModel);
+            log.warn("Gemini model '{}' rejected thinkingConfig (HTTP 400); disabling thinkingConfig for this model at runtime and retrying once.",
+                    targetModel);
+            Map<String, Object> fallbackPayload = buildRequestPayload(
+                    systemPrompt,
+                    userPrompt,
+                    isJsonOutput,
+                    jsonSchema,
+                    maxOutputTokens,
+                    -1
+            );
+            responseBody = executePostWithRetry(url, targetModel, fallbackPayload, false);
+        }
+
+        return extractGenerationResult(responseBody, targetModel, isJsonOutput);
+    }
+
+    private int resolveThinkingBudget(GeminiTask task) {
+        if (task == null) {
+            return thinkingBudgetFast;
+        }
+        return switch (task) {
+            case QUIZ, PLAN, SUMMARY_MEDIUM, SUMMARY_DETAILED -> thinkingBudgetReasoning;
+            case CHAT, EXPLAIN, SUMMARY_SHORT, SUMMARY_MAP, FLASHCARD -> thinkingBudgetFast;
+        };
+    }
+
+    private int resolveMaxOutputTokens(GeminiTask task) {
+        if (task == null) {
+            return DEFAULT_MAX_OUTPUT_TOKENS;
+        }
+        return maxOutputTokensByTask.getOrDefault(task, DEFAULT_MAX_OUTPUT_TOKENS);
     }
 
     private Map<String, Object> buildRequestPayload(
             String systemPrompt,
             String userPrompt,
             boolean isJsonOutput,
-            Map<String, Object> jsonSchema) {
+            Map<String, Object> jsonSchema,
+            int maxOutputTokens,
+            int thinkingBudget) {
         Map<String, Object> payload = new HashMap<>();
 
         if (StringUtils.hasText(systemPrompt)) {
-            payload.put("system_instruction", Map.of("parts", List.of(Map.of("text", systemPrompt))));
+            payload.put("systemInstruction", Map.of("parts", List.of(Map.of("text", systemPrompt))));
         }
 
         payload.put("contents", List.of(Map.of(
@@ -214,7 +421,10 @@ public class GeminiClientServiceImpl implements GeminiClientService {
 
         Map<String, Object> generationConfig = new HashMap<>();
         generationConfig.put("temperature", isJsonOutput ? 0.2 : 0.4);
-        generationConfig.put("maxOutputTokens", 8192);
+        generationConfig.put("maxOutputTokens", maxOutputTokens);
+        if (thinkingBudget >= 0) {
+            generationConfig.put("thinkingConfig", Map.of("thinkingBudget", thinkingBudget));
+        }
         if (isJsonOutput) {
             generationConfig.put("responseMimeType", "application/json");
             if (jsonSchema != null && !jsonSchema.isEmpty()) {
@@ -226,7 +436,11 @@ public class GeminiClientServiceImpl implements GeminiClientService {
         return payload;
     }
 
-    private String executePostWithRetry(String url, String targetModel, Map<String, Object> requestPayload) {
+    private String executePostWithRetry(
+            String url,
+            String targetModel,
+            Map<String, Object> requestPayload,
+            boolean allowThinkingFallback) {
         if (!isConfigured()) {
             throw new AppException(
                     ErrorCode.AI_PROVIDER_ERROR,
@@ -248,7 +462,12 @@ public class GeminiClientServiceImpl implements GeminiClientService {
 
             } catch (RestClientResponseException ex) {
                 int statusCode = ex.getStatusCode().value();
-                String errorSummary = extractErrorMessage(ex.getResponseBodyAsString());
+                String rawBody = ex.getResponseBodyAsString();
+                if (allowThinkingFallback && isThinkingConfigUnsupported(statusCode, rawBody)) {
+                    throw new ThinkingConfigUnsupportedException();
+                }
+
+                String errorSummary = extractErrorMessage(rawBody);
                 log.warn("Gemini API returned HTTP {} on attempt {}: {}", statusCode, attempts, errorSummary);
 
                 // Retry only transient 5xx responses; never retry 400-level or 429 rate-limit responses.
@@ -286,7 +505,7 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                         "Không thể kết nối tới dịch vụ AI sau nhiều lần thử."
                 );
 
-            } catch (AppException ex) {
+            } catch (ThinkingConfigUnsupportedException | AppException ex) {
                 throw ex;
             } catch (Exception ex) {
                 log.error("Unexpected error while invoking Gemini API: {}", ex.getMessage(), ex);
@@ -299,6 +518,28 @@ public class GeminiClientServiceImpl implements GeminiClientService {
         }
 
         throw new AppException(ErrorCode.AI_PROVIDER_ERROR);
+    }
+
+    private boolean isThinkingConfigUnsupported(int statusCode, String rawBody) {
+        if (statusCode != 400 || !StringUtils.hasText(rawBody)) {
+            return false;
+        }
+        String normalized = rawBody.toLowerCase(Locale.ROOT);
+        if (normalized.contains("thinkingconfig")
+                || normalized.contains("thinking_config")
+                || normalized.contains("thinkingbudget")
+                || normalized.contains("thinking_budget")) {
+            return true;
+        }
+        return normalized.contains("thinking")
+                && (normalized.contains("not supported")
+                || normalized.contains("unsupported")
+                || normalized.contains("does not support")
+                || normalized.contains("unknown name")
+                || normalized.contains("cannot find field")
+                || normalized.contains("not enabled")
+                || normalized.contains("not available")
+                || normalized.contains("invalid"));
     }
 
     private float[] extractSingleEmbedding(String responseJson) {
@@ -380,12 +621,16 @@ public class GeminiClientServiceImpl implements GeminiClientService {
         return false;
     }
 
-    private String extractTextFromResponse(String responseJson) {
+    private GeminiGenerationResult extractGenerationResult(
+            String responseJson,
+            String targetModel,
+            boolean isJsonOutput) {
         if (!StringUtils.hasText(responseJson)) {
             throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "Dịch vụ AI trả về phản hồi rỗng.");
         }
         try {
             JsonNode root = objectMapper.readTree(responseJson);
+            TokenUsage usage = parseUsageMetadata(root);
             JsonNode candidates = root.path("candidates");
 
             if (candidates.isArray() && !candidates.isEmpty()) {
@@ -398,7 +643,8 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                         }
                     }
                     if (!sb.isEmpty()) {
-                        return sb.toString();
+                        String content = isJsonOutput ? cleanJsonOutput(sb.toString()) : sb.toString();
+                        return new GeminiGenerationResult(content, targetModel, usage);
                     }
                 }
             }
@@ -418,6 +664,19 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             log.error("Failed to parse Gemini API envelope: {}", ex.getMessage());
             throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "Không thể đọc phản hồi từ dịch vụ AI.");
         }
+    }
+
+    private TokenUsage parseUsageMetadata(JsonNode root) {
+        JsonNode usage = root.path("usageMetadata");
+        if (usage.isMissingNode() || !usage.isObject()) {
+            return TokenUsage.EMPTY;
+        }
+        return new TokenUsage(
+                Math.max(0, usage.path("promptTokenCount").asInt(0)),
+                Math.max(0, usage.path("candidatesTokenCount").asInt(0)),
+                Math.max(0, usage.path("thoughtsTokenCount").asInt(0)),
+                Math.max(0, usage.path("cachedContentTokenCount").asInt(0))
+        );
     }
 
     private String cleanJsonOutput(String rawText) {
@@ -448,5 +707,8 @@ public class GeminiClientServiceImpl implements GeminiClientService {
         } catch (Exception ignored) {
         }
         return errorBody.length() > 300 ? errorBody.substring(0, 300) : errorBody;
+    }
+
+    private static final class ThinkingConfigUnsupportedException extends RuntimeException {
     }
 }

@@ -12,6 +12,14 @@ public record CreateExplanationRequest(
         String concept,
         @Size(max = 2000, message = "Ngữ cảnh trích đoạn tối đa 2000 ký tự.")
         String contextSnippet,
-        Boolean allowExternalKnowledge
+        Boolean allowExternalKnowledge,
+        Boolean forceRefresh
 ) {
+    public CreateExplanationRequest(
+            Long materialId,
+            String concept,
+            String contextSnippet,
+            Boolean allowExternalKnowledge) {
+        this(materialId, concept, contextSnippet, allowExternalKnowledge, Boolean.FALSE);
+    }
 }

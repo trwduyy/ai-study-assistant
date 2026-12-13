@@ -1,5 +1,6 @@
 package com.aistudy.assistant.learning.service.impl;
 
+import com.aistudy.assistant.ai.service.AiRagCacheService;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
 import com.aistudy.assistant.identity.entity.User;
@@ -21,14 +22,16 @@ import com.aistudy.assistant.learning.repository.TopicRepository;
 import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.learning.service.MaterialExtractionEvent;
 import com.aistudy.assistant.learning.service.MaterialService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -43,7 +46,6 @@ import java.util.Locale;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MaterialServiceImpl implements MaterialService {
 
     private final MaterialRepository materialRepository;
@@ -55,6 +57,55 @@ public class MaterialServiceImpl implements MaterialService {
     private final LearningMapper learningMapper;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
+    private final AiRagCacheService ragCacheService;
+
+    @Autowired
+    public MaterialServiceImpl(
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            CourseRepository courseRepository,
+            TopicRepository topicRepository,
+            UserRepository userRepository,
+            FileStorageService fileStorageService,
+            LearningMapper learningMapper,
+            TransactionTemplate transactionTemplate,
+            ApplicationEventPublisher eventPublisher,
+            AiRagCacheService ragCacheService) {
+        this.materialRepository = materialRepository;
+        this.materialChunkRepository = materialChunkRepository;
+        this.courseRepository = courseRepository;
+        this.topicRepository = topicRepository;
+        this.userRepository = userRepository;
+        this.fileStorageService = fileStorageService;
+        this.learningMapper = learningMapper;
+        this.transactionTemplate = transactionTemplate;
+        this.eventPublisher = eventPublisher;
+        this.ragCacheService = ragCacheService != null ? ragCacheService : AiRagCacheService.disabled();
+    }
+
+    public MaterialServiceImpl(
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            CourseRepository courseRepository,
+            TopicRepository topicRepository,
+            UserRepository userRepository,
+            FileStorageService fileStorageService,
+            LearningMapper learningMapper,
+            TransactionTemplate transactionTemplate,
+            ApplicationEventPublisher eventPublisher) {
+        this(
+                materialRepository,
+                materialChunkRepository,
+                courseRepository,
+                topicRepository,
+                userRepository,
+                fileStorageService,
+                learningMapper,
+                transactionTemplate,
+                eventPublisher,
+                AiRagCacheService.disabled()
+        );
+    }
 
     @Override
     public MaterialResponse uploadMaterial(Long courseId, MultipartFile file, Long topicId, String category) {
@@ -213,6 +264,7 @@ public class MaterialServiceImpl implements MaterialService {
 
         material.markDeleted();
         materialRepository.save(material);
+        evictMaterialCacheAfterCommit(materialId);
         log.info("Soft-deleted material id={} by user id={}", materialId, currentUserId);
     }
 
@@ -242,8 +294,22 @@ public class MaterialServiceImpl implements MaterialService {
             return learningMapper.toMaterialDetailResponse(saved, chunkCount);
         });
 
+        ragCacheService.evictMaterial(materialId);
         log.info("Queued re-extraction for material id={} by user id={}", materialId, currentUserId);
         return updated;
+    }
+
+    private void evictMaterialCacheAfterCommit(Long materialId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    ragCacheService.evictMaterial(materialId);
+                }
+            });
+        } else {
+            ragCacheService.evictMaterial(materialId);
+        }
     }
 
     private Course findActiveCourseAndVerifyOwner(Long courseId, Long userId) {

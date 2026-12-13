@@ -4,13 +4,12 @@ import com.aistudy.assistant.ai.entity.MaterialChunkEmbedding;
 import com.aistudy.assistant.ai.integration.GeminiClientService;
 import com.aistudy.assistant.ai.repository.MaterialChunkEmbeddingRepository;
 import com.aistudy.assistant.learning.entity.Material;
-import com.aistudy.assistant.learning.entity.MaterialChunk;
 import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
 import com.aistudy.assistant.learning.repository.MaterialRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -18,12 +17,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Generates chunk embeddings via Gemini outside DB transactions.
- * Embedding failures are logged and never revert a material's {@code EXTRACTED} status.
+ * Generates chunk embeddings via {@link GeminiClientService} (sharing the singleton HTTP/2 Keep-Alive
+ * {@link java.net.http.HttpClient} and standard timeout/retry policy with no retries on 400/429)
+ * strictly outside DB transactions, and invalidates cached embeddings after persistence.
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class EmbeddingServiceImpl implements EmbeddingService {
 
     private static final int EMBEDDING_BATCH_SIZE = 50;
@@ -34,6 +33,43 @@ public class EmbeddingServiceImpl implements EmbeddingService {
     private final GeminiClientService geminiClientService;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final AiRagCacheService ragCacheService;
+
+    @Autowired
+    public EmbeddingServiceImpl(
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            MaterialChunkEmbeddingRepository embeddingRepository,
+            GeminiClientService geminiClientService,
+            ObjectMapper objectMapper,
+            TransactionTemplate transactionTemplate,
+            AiRagCacheService ragCacheService) {
+        this.materialRepository = materialRepository;
+        this.materialChunkRepository = materialChunkRepository;
+        this.embeddingRepository = embeddingRepository;
+        this.geminiClientService = geminiClientService;
+        this.objectMapper = objectMapper;
+        this.transactionTemplate = transactionTemplate;
+        this.ragCacheService = ragCacheService;
+    }
+
+    EmbeddingServiceImpl(
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            MaterialChunkEmbeddingRepository embeddingRepository,
+            GeminiClientService geminiClientService,
+            ObjectMapper objectMapper,
+            TransactionTemplate transactionTemplate) {
+        this(
+                materialRepository,
+                materialChunkRepository,
+                embeddingRepository,
+                geminiClientService,
+                objectMapper,
+                transactionTemplate,
+                AiRagCacheService.disabled()
+        );
+    }
 
     @Override
     public void generateEmbeddingsForMaterial(Long materialId) {
@@ -94,6 +130,7 @@ public class EmbeddingServiceImpl implements EmbeddingService {
             embeddingRepository.saveAll(entities);
         });
 
+        ragCacheService.evictMaterialEmbeddings(materialId);
         log.info("Generated {} embeddings (model={}) for materialId={}", allVectors.size(), modelName, materialId);
     }
 

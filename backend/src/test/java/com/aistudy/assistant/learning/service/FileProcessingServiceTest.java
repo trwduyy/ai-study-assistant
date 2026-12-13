@@ -1,5 +1,6 @@
 package com.aistudy.assistant.learning.service;
 
+import com.aistudy.assistant.ai.service.AiRagCacheService;
 import com.aistudy.assistant.ai.service.EmbeddingService;
 import com.aistudy.assistant.common.exception.ErrorCode;
 import com.aistudy.assistant.learning.entity.Material;
@@ -55,6 +56,9 @@ class FileProcessingServiceTest {
     @Mock
     private EmbeddingService embeddingService;
 
+    @Mock
+    private AiRagCacheService ragCacheService;
+
     private FileProcessingServiceImpl fileProcessingService;
 
     @BeforeEach
@@ -76,7 +80,8 @@ class FileProcessingServiceTest {
                 materialChunkRepository,
                 fileStorageService,
                 embeddingService,
-                immediateTxTemplate
+                immediateTxTemplate,
+                ragCacheService
         );
     }
 
@@ -152,6 +157,33 @@ class FileProcessingServiceTest {
         assertEquals(MaterialStatus.FAILED, material.getStatus());
         assertEquals(ErrorCode.SCANNED_DOCUMENT_UNSUPPORTED.name(), material.getErrorCode());
         verify(materialChunkRepository, never()).saveAll(any());
+        verify(ragCacheService).evictMaterial(77L);
+    }
+
+    @Test
+    @DisplayName("Should evict material RAG cache and trigger embedding generation after successful extraction")
+    void extractSync_Success_EvictsMaterialCacheAndGeneratesEmbeddings(@TempDir Path tempDir) throws IOException {
+        Path txtPath = tempDir.resolve("notes.txt");
+        Files.writeString(txtPath, "TCP sliding window flow control ensures the sender does not overwhelm the receiver buffer.");
+
+        Material material = Material.builder()
+                .id(88L)
+                .fileName("notes.txt")
+                .storedPath("1/notes.txt")
+                .mimeType("text/plain")
+                .sizeBytes(100L)
+                .status(MaterialStatus.EXTRACTING)
+                .build();
+
+        when(materialRepository.findByIdAndDeletedAtIsNull(88L)).thenReturn(Optional.of(material));
+        when(fileStorageService.resolvePath("1/notes.txt")).thenReturn(txtPath);
+        when(materialRepository.save(any(Material.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        fileProcessingService.extractSync(88L);
+
+        assertEquals(MaterialStatus.EXTRACTED, material.getStatus());
+        verify(ragCacheService).evictMaterial(88L);
+        verify(embeddingService).generateEmbeddingsForMaterial(88L);
     }
 
     @Test

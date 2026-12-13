@@ -1,10 +1,12 @@
 package com.aistudy.assistant.ai.worker;
 
-import com.aistudy.assistant.ai.dto.AiJobResponse;
 import com.aistudy.assistant.ai.entity.AiJob;
 import com.aistudy.assistant.ai.entity.AiJobStatus;
 import com.aistudy.assistant.ai.entity.SummaryLength;
 import com.aistudy.assistant.ai.integration.GeminiClientService;
+import com.aistudy.assistant.ai.integration.GeminiClientService.GeminiGenerationResult;
+import com.aistudy.assistant.ai.integration.GeminiClientService.GeminiTask;
+import com.aistudy.assistant.ai.integration.GeminiClientService.TokenUsage;
 import com.aistudy.assistant.ai.repository.AiJobRepository;
 import com.aistudy.assistant.ai.service.AiFlashcardValidator;
 import com.aistudy.assistant.ai.service.AiFlashcardValidator.GeneratedFlashcard;
@@ -12,22 +14,28 @@ import com.aistudy.assistant.ai.service.AiQuizValidator;
 import com.aistudy.assistant.ai.service.AiQuizValidator.GeneratedQuestion;
 import com.aistudy.assistant.ai.service.AiStudyPlanValidator;
 import com.aistudy.assistant.ai.service.AiStudyPlanValidator.GeneratedStudyPlan;
+import com.aistudy.assistant.ai.service.AiTelemetryLogger;
 import com.aistudy.assistant.ai.service.ChunkGroundingService.ChunkCandidate;
 import com.aistudy.assistant.ai.service.ChunkRetrieverService;
+import com.aistudy.assistant.ai.service.ChunkRetrieverService.RetrievalResult;
 import com.aistudy.assistant.ai.worker.AiJobTxService.BusyEventSummary;
+import com.aistudy.assistant.ai.worker.AiJobTxService.ChunkLoadResult;
 import com.aistudy.assistant.ai.worker.AiJobTxService.ClaimedJobSnapshot;
 import com.aistudy.assistant.ai.worker.AiJobTxService.StudyPlanContext;
 import com.aistudy.assistant.ai.worker.AiJobTxService.WeakTopicSummary;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.common.filter.TraceIdFilter;
 import com.aistudy.assistant.learning.dto.StudentDashboardResponse.DueAssignmentSummary;
 import com.aistudy.assistant.learning.entity.QuestionType;
 import com.aistudy.assistant.learning.entity.QuizDifficulty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -39,6 +47,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -47,6 +56,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -61,12 +72,15 @@ public class AiJobWorker {
     public static final String PROMPT_VERSION_EXPLAIN = "explain-v2.0";
     public static final String PROMPT_VERSION_QUIZ = "quiz-v2.0";
     public static final String PROMPT_VERSION_PLAN = "plan-v2.0";
+    public static final int DEFAULT_SUMMARY_MAP_REDUCE_THRESHOLD_CHARS = 80000;
+    public static final int PARALLEL_GENERATION_THRESHOLD = 12;
+
     private static final String NOT_ENOUGH_INFO_MESSAGE = "Tài liệu hiện tại chưa có thông tin để kết luận";
     private static final int MAX_CONTEXT_CHARS = 14000;
-    private static final int SUMMARY_SINGLE_PASS_MAX_CHARS = 12000;
-    private static final int SUMMARY_BATCH_MAX_CHARS = 8000;
-    private static final int MAX_SUMMARY_BATCHES = 12;
+    private static final int SUMMARY_BATCH_MAX_CHARS = 16000;
+    private static final int MAX_SUMMARY_BATCHES = 16;
     private static final int MAX_QUIZ_VALIDATION_RETRIES = 2;
+    private static final int MAX_EXISTING_ITEMS_IN_TOPUP_PROMPT = 30;
 
     private final AiJobRepository aiJobRepository;
     private final AiJobTxService aiJobTxService;
@@ -78,6 +92,7 @@ public class AiJobWorker {
     private final ObjectMapper objectMapper;
     private final SimpMessagingTemplate messagingTemplate;
     private final Executor summaryChunkExecutor;
+    private final int summaryMapReduceThresholdChars;
 
     @Autowired
     public AiJobWorker(
@@ -90,7 +105,8 @@ public class AiJobWorker {
             AiStudyPlanValidator aiStudyPlanValidator,
             ObjectMapper objectMapper,
             SimpMessagingTemplate messagingTemplate,
-            @Qualifier("summaryChunkExecutor") Executor summaryChunkExecutor) {
+            @Qualifier("summaryChunkExecutor") Executor summaryChunkExecutor,
+            @Value("${app.ai.summary-map-reduce-threshold-chars:80000}") int summaryMapReduceThresholdChars) {
         this.aiJobRepository = aiJobRepository;
         this.aiJobTxService = aiJobTxService;
         this.geminiClientService = geminiClientService;
@@ -100,7 +116,8 @@ public class AiJobWorker {
         this.aiStudyPlanValidator = aiStudyPlanValidator;
         this.objectMapper = objectMapper;
         this.messagingTemplate = messagingTemplate;
-        this.summaryChunkExecutor = summaryChunkExecutor;
+        this.summaryChunkExecutor = summaryChunkExecutor != null ? summaryChunkExecutor : ForkJoinPool.commonPool();
+        this.summaryMapReduceThresholdChars = Math.max(summaryMapReduceThresholdChars, 2000);
     }
 
     AiJobWorker(
@@ -123,7 +140,34 @@ public class AiJobWorker {
                 aiStudyPlanValidator,
                 objectMapper,
                 messagingTemplate,
-                ForkJoinPool.commonPool()
+                ForkJoinPool.commonPool(),
+                DEFAULT_SUMMARY_MAP_REDUCE_THRESHOLD_CHARS
+        );
+    }
+
+    AiJobWorker(
+            AiJobRepository aiJobRepository,
+            AiJobTxService aiJobTxService,
+            GeminiClientService geminiClientService,
+            ChunkRetrieverService chunkRetrieverService,
+            AiQuizValidator aiQuizValidator,
+            AiFlashcardValidator aiFlashcardValidator,
+            AiStudyPlanValidator aiStudyPlanValidator,
+            ObjectMapper objectMapper,
+            SimpMessagingTemplate messagingTemplate,
+            int summaryMapReduceThresholdChars) {
+        this(
+                aiJobRepository,
+                aiJobTxService,
+                geminiClientService,
+                chunkRetrieverService,
+                aiQuizValidator,
+                aiFlashcardValidator,
+                aiStudyPlanValidator,
+                objectMapper,
+                messagingTemplate,
+                ForkJoinPool.commonPool(),
+                summaryMapReduceThresholdChars
         );
     }
 
@@ -146,37 +190,68 @@ public class AiJobWorker {
             return;
         }
         ClaimedJobSnapshot job = claimedOpt.get();
+        JobTelemetry telemetry = new JobTelemetry();
+        String existingTraceId = MDC.get(TraceIdFilter.TRACE_ID_MDC_KEY);
+        boolean addedTraceId = !StringUtils.hasText(existingTraceId);
+        String traceId = addedTraceId ? TraceIdFilter.generateTraceId() : existingTraceId;
+        if (addedTraceId) {
+            MDC.put(TraceIdFilter.TRACE_ID_MDC_KEY, traceId);
+        }
 
         try {
             if (aiJobTxService.isJobCancelled(job.jobId())) {
                 return;
             }
             switch (job.type()) {
-                case SUMMARY -> handleSummaryJob(job);
-                case EXPLAIN -> handleExplainJob(job);
-                case QUIZ -> handleQuizJob(job);
-                case FLASHCARD -> handleFlashcardJob(job);
-                case PLAN -> handlePlanJob(job);
-                default -> aiJobTxService.failJob(
-                        job.jobId(),
-                        ErrorCode.UNPROCESSABLE_ENTITY.name(),
-                        "Loại tác vụ AI '" + job.type() + "' chưa được hỗ trợ ở giai đoạn hiện tại."
-                );
+                case SUMMARY -> handleSummaryJob(job, telemetry);
+                case EXPLAIN -> handleExplainJob(job, telemetry);
+                case QUIZ -> handleQuizJob(job, telemetry);
+                case FLASHCARD -> handleFlashcardJob(job, telemetry);
+                case PLAN -> handlePlanJob(job, telemetry);
+                default -> {
+                    long dbWriteStartNs = System.nanoTime();
+                    aiJobTxService.failJob(
+                            job.jobId(),
+                            ErrorCode.UNPROCESSABLE_ENTITY.name(),
+                            "Loại tác vụ AI '" + job.type() + "' chưa được hỗ trợ ở giai đoạn hiện tại."
+                    );
+                    telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
+                }
             }
         } catch (CancellationException ex) {
             log.info("AI job {} stopped early due to cancellation", job.jobId());
         } catch (AppException ex) {
             log.warn("AI job {} failed with code {}: {}", job.jobId(), ex.getErrorCode().name(), ex.getMessage());
+            long dbWriteStartNs = System.nanoTime();
             aiJobTxService.failJob(job.jobId(), ex.getErrorCode().name(), ex.getMessage());
+            telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
         } catch (Exception ex) {
             log.error("AI job {} failed unexpectedly: {}", job.jobId(), ex.getMessage(), ex);
+            long dbWriteStartNs = System.nanoTime();
             aiJobTxService.failJob(
                     job.jobId(),
                     ErrorCode.INTERNAL_ERROR.name(),
                     "Xử lý tác vụ AI thất bại: " + ex.getMessage()
             );
+            telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
         } finally {
             pushJobCompletionUpdate(job);
+            AiTelemetryLogger.log(
+                    log,
+                    traceId,
+                    job.type().name(),
+                    telemetry.model,
+                    telemetry.cacheHit,
+                    telemetry.dbReadMs,
+                    telemetry.embeddingMs,
+                    telemetry.geminiTotalMs,
+                    telemetry.dbWriteMs,
+                    AiTelemetryLogger.elapsedMs(telemetry.startNs),
+                    telemetry.snapshotUsage()
+            );
+            if (addedTraceId) {
+                MDC.remove(TraceIdFilter.TRACE_ID_MDC_KEY);
+            }
         }
     }
 
@@ -196,14 +271,26 @@ public class AiJobWorker {
         }
     }
 
-    private void handleSummaryJob(ClaimedJobSnapshot job) {
+    private ChunkLoadResult loadChunksWithFallback(List<Long> materialIds) {
+        ChunkLoadResult result = aiJobTxService.loadChunksWithStats(materialIds);
+        if (result != null) {
+            return result;
+        }
+        List<ChunkCandidate> fallback = aiJobTxService.loadChunks(materialIds);
+        return new ChunkLoadResult(fallback != null ? fallback : List.of(), 0L, false);
+    }
+
+    private void handleSummaryJob(ClaimedJobSnapshot job, JobTelemetry telemetry) {
         Long materialId = asLong(job.inputJson().get("materialId"));
         if (materialId == null) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Thiếu materialId trong tác vụ tóm tắt.");
         }
         SummaryLength length = parseEnum(job.inputJson().get("length"), SummaryLength.class, SummaryLength.MEDIUM);
 
-        List<ChunkCandidate> chunks = aiJobTxService.loadChunks(List.of(materialId));
+        ChunkLoadResult chunkLoad = loadChunksWithFallback(List.of(materialId));
+        telemetry.dbReadMs += chunkLoad.dbReadMs();
+        telemetry.cacheHit |= chunkLoad.cacheHit();
+        List<ChunkCandidate> chunks = chunkLoad.chunks();
         if (chunks.isEmpty()) {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
@@ -212,27 +299,35 @@ public class AiJobWorker {
         }
 
         String lengthInstruction = switch (length) {
-            case SHORT -> "Tóm tắt súc tích (150-250 từ) bằng gạch đầu dòng nêu các ý cốt lõi nhất.";
-            case DETAILED -> "Tóm tắt chi tiết chia theo từng đề mục Markdown rõ ràng, giữ lại định nghĩa và công thức quan trọng.";
-            case MEDIUM -> "Tóm tắt mức trung bình (300-500 từ) theo cấu trúc Markdown gồm: Khái niệm cốt lõi, Nội dung chính, và Điểm cần lưu ý.";
+            case SHORT -> "Tóm tắt súc tích 150-250 từ bằng gạch đầu dòng nêu các ý cốt lõi.";
+            case DETAILED -> "Tóm tắt chi tiết theo đề mục Markdown rõ ràng, giữ định nghĩa và công thức quan trọng.";
+            case MEDIUM -> "Tóm tắt 300-500 từ theo cấu trúc Markdown: Khái niệm cốt lõi, Nội dung chính, Điểm cần lưu ý.";
         };
 
-        String systemPrompt = """
-                Bạn là trợ lý học tập AI. Tóm tắt tài liệu hoàn toàn bằng tiếng Việt phổ thông rõ ràng, chính xác,
-                chỉ dựa trên nội dung tài liệu được cung cấp, không bịa đặt thông tin ngoài tài liệu.
-                Định dạng đầu ra bằng Markdown chuẩn.
-                """;
+        String systemPrompt = "Trợ lý học tập AI. Tóm tắt tài liệu bằng tiếng Việt phổ thông chính xác, "
+                + "chỉ dựa trên tài liệu được cung cấp, định dạng Markdown, không viết lời mở đầu hay kết luận thừa.";
 
         String fastModel = resolveFastModel();
         String finalModel = length == SummaryLength.SHORT ? fastModel : resolveReasoningModel();
+        GeminiTask finalTask = switch (length) {
+            case SHORT -> GeminiTask.SUMMARY_SHORT;
+            case DETAILED -> GeminiTask.SUMMARY_DETAILED;
+            case MEDIUM -> GeminiTask.SUMMARY_MEDIUM;
+        };
+        telemetry.model = finalModel;
 
         int totalChars = chunks.stream().mapToInt(c -> c.content() != null ? c.content().length() : 0).sum();
         String summaryContent;
 
-        if (totalChars <= SUMMARY_SINGLE_PASS_MAX_CHARS || chunks.size() <= 1) {
-            String contextText = buildContextText(chunks);
-            String userPrompt = lengthInstruction + "\n\nNội dung tài liệu:\n" + contextText;
-            summaryContent = callGeminiText(finalModel, systemPrompt, userPrompt);
+        if (totalChars <= summaryMapReduceThresholdChars || chunks.size() <= 1) {
+            String contextText = buildSummarySinglePassContext(chunks);
+            String userPrompt = "Nội dung tài liệu:\n" + contextText + "\nYêu cầu: " + lengthInstruction;
+            long geminiStartNs = System.nanoTime();
+            try {
+                summaryContent = callGeminiText(finalTask, finalModel, systemPrompt, userPrompt, telemetry);
+            } finally {
+                telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+            }
         } else {
             summaryContent = summarizeLongMaterialInParallel(
                     job.jobId(),
@@ -240,7 +335,9 @@ public class AiJobWorker {
                     lengthInstruction,
                     systemPrompt,
                     fastModel,
-                    finalModel
+                    finalTask,
+                    finalModel,
+                    telemetry
             );
         }
 
@@ -251,6 +348,7 @@ public class AiJobWorker {
             throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "AI trả về bản tóm tắt rỗng.");
         }
 
+        long dbWriteStartNs = System.nanoTime();
         aiJobTxService.completeSummaryJob(
                 job.jobId(),
                 materialId,
@@ -259,6 +357,7 @@ public class AiJobWorker {
                 finalModel,
                 PROMPT_VERSION_SUMMARY
         );
+        telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
     }
 
     private String summarizeLongMaterialInParallel(
@@ -267,18 +366,28 @@ public class AiJobWorker {
             String lengthInstruction,
             String systemPrompt,
             String mapModel,
-            String reduceModel) {
+            GeminiTask reduceTask,
+            String reduceModel,
+            JobTelemetry telemetry) {
         List<String> batches = partitionSummaryBatches(chunks);
         if (batches.size() <= 1) {
-            String singleText = batches.isEmpty() ? buildContextText(chunks) : batches.get(0);
-            return callGeminiText(reduceModel, systemPrompt, lengthInstruction + "\n\nNội dung tài liệu:\n" + singleText);
+            String singleText = batches.isEmpty() ? buildSummarySinglePassContext(chunks) : batches.get(0);
+            long geminiStartNs = System.nanoTime();
+            String result = callGeminiText(
+                    reduceTask,
+                    reduceModel,
+                    systemPrompt,
+                    "Nội dung tài liệu:\n" + singleText + "\nYêu cầu: " + lengthInstruction,
+                    telemetry
+            );
+            telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+            return result;
         }
 
-        String mapSystemPrompt = """
-                Bạn là trợ lý học tập AI. Hãy tóm tắt ngắn gọn các ý chính, định nghĩa và công thức quan trọng
-                trong phần tài liệu này bằng tiếng Việt dạng gạch đầu dòng Markdown. Không thêm thông tin ngoài văn bản.
-                """;
+        String mapSystemPrompt = "Trợ lý học tập AI. Tóm tắt ngắn gọn ý chính, định nghĩa và công thức quan trọng "
+                + "trong đoạn tài liệu bằng gạch đầu dòng Markdown tiếng Việt. Không thêm thông tin ngoài văn bản.";
 
+        long mapStartNs = System.nanoTime();
         List<CompletableFuture<String>> futures = new ArrayList<>(batches.size());
         for (int i = 0; i < batches.size(); i++) {
             final int batchNumber = i + 1;
@@ -288,12 +397,12 @@ public class AiJobWorker {
                     throw new CancellationException("Job cancelled before chunk summary");
                 }
                 String mapPrompt = String.format(
-                        "Tóm tắt phần %d/%d (ngắn gọn 100-180 từ, giữ lại thuật ngữ chính):\n\n%s",
+                        "%s\n\nYêu cầu: Tóm tắt phần %d/%d (100-180 từ, giữ thuật ngữ chính).",
+                        batchContent,
                         batchNumber,
-                        batches.size(),
-                        batchContent
+                        batches.size()
                 );
-                return callGeminiText(mapModel, mapSystemPrompt, mapPrompt);
+                return callGeminiText(GeminiTask.SUMMARY_MAP, mapModel, mapSystemPrompt, mapPrompt, telemetry);
             }, summaryChunkExecutor));
         }
 
@@ -316,6 +425,8 @@ public class AiJobWorker {
                 throw ae;
             }
             throw new AppException(ErrorCode.AI_PROVIDER_ERROR, "Không thể tóm tắt song song các đoạn tài liệu.");
+        } finally {
+            telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(mapStartNs);
         }
 
         if (aiJobTxService.isJobCancelled(jobId)) {
@@ -331,10 +442,13 @@ public class AiJobWorker {
                     .append(partialSummaries.get(i)).append("\n\n");
         }
 
-        String reducePrompt = lengthInstruction
-                + "\n\nHãy tổng hợp, loại bỏ trùng lặp và biên tập lại mạch lạc từ các bản tóm tắt từng đoạn dưới đây:\n\n"
-                + mergedInput;
-        return callGeminiText(reduceModel, systemPrompt, reducePrompt);
+        String reducePrompt = mergedInput
+                + "\nYêu cầu: Tổng hợp, loại bỏ trùng lặp và biên tập mạch lạc theo hướng dẫn: "
+                + lengthInstruction;
+        long reduceStartNs = System.nanoTime();
+        String finalSummary = callGeminiText(reduceTask, reduceModel, systemPrompt, reducePrompt, telemetry);
+        telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(reduceStartNs);
+        return finalSummary;
     }
 
     private List<String> partitionSummaryBatches(List<ChunkCandidate> chunks) {
@@ -344,6 +458,23 @@ public class AiJobWorker {
         for (ChunkCandidate chunk : chunks) {
             String pageLabel = chunk.pageFrom() != null ? " (Trang " + chunk.pageFrom() + ")" : "";
             String block = "[Phần " + (chunk.chunkIndex() + 1) + pageLabel + "]\n" + chunk.content() + "\n\n";
+            if (block.length() > SUMMARY_BATCH_MAX_CHARS) {
+                if (!current.isEmpty()) {
+                    batches.add(current.toString());
+                    current.setLength(0);
+                    if (batches.size() >= MAX_SUMMARY_BATCHES) {
+                        break;
+                    }
+                }
+                for (int offset = 0; offset < block.length() && batches.size() < MAX_SUMMARY_BATCHES; offset += SUMMARY_BATCH_MAX_CHARS) {
+                    int end = Math.min(offset + SUMMARY_BATCH_MAX_CHARS, block.length());
+                    batches.add(block.substring(offset, end));
+                }
+                if (batches.size() >= MAX_SUMMARY_BATCHES) {
+                    break;
+                }
+                continue;
+            }
             if (!current.isEmpty() && current.length() + block.length() > SUMMARY_BATCH_MAX_CHARS) {
                 batches.add(current.toString());
                 current.setLength(0);
@@ -351,11 +482,7 @@ public class AiJobWorker {
                     break;
                 }
             }
-            if (block.length() > SUMMARY_BATCH_MAX_CHARS) {
-                current.append(block, 0, SUMMARY_BATCH_MAX_CHARS);
-            } else {
-                current.append(block);
-            }
+            current.append(block);
         }
         if (!current.isEmpty() && batches.size() < MAX_SUMMARY_BATCHES) {
             batches.add(current.toString());
@@ -363,7 +490,7 @@ public class AiJobWorker {
         return batches;
     }
 
-    private void handleExplainJob(ClaimedJobSnapshot job) {
+    private void handleExplainJob(ClaimedJobSnapshot job, JobTelemetry telemetry) {
         Long materialId = asLong(job.inputJson().get("materialId"));
         String concept = asString(job.inputJson().get("concept"));
         String contextSnippet = asString(job.inputJson().get("contextSnippet"));
@@ -373,15 +500,26 @@ public class AiJobWorker {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Thiếu thông tin khái niệm hoặc tài liệu.");
         }
 
-        List<ChunkCandidate> allChunks = aiJobTxService.loadChunks(List.of(materialId));
+        ChunkLoadResult chunkLoad = loadChunksWithFallback(List.of(materialId));
+        telemetry.dbReadMs += chunkLoad.dbReadMs();
+        telemetry.cacheHit |= chunkLoad.cacheHit();
+        List<ChunkCandidate> allChunks = chunkLoad.chunks();
         if (allChunks.isEmpty()) {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
+        }
 
         String query = StringUtils.hasText(contextSnippet) ? concept + " " + contextSnippet : concept;
-        List<ChunkCandidate> matched = chunkRetrieverService.retrieveRelevantChunks(query, allChunks, 5);
+        RetrievalResult retrieval = chunkRetrieverService.retrieveRelevantChunksWithStats(query, allChunks, 5);
+        telemetry.dbReadMs += retrieval.dbReadMs();
+        telemetry.embeddingMs += retrieval.embeddingMs();
+        telemetry.cacheHit |= retrieval.anyCacheHit();
+        List<ChunkCandidate> matched = retrieval.chunks();
 
         String explainModel = resolveFastModel();
+        telemetry.model = explainModel;
 
         if (matched.isEmpty() && !allowExternal) {
             Map<String, Object> output = new LinkedHashMap<>();
@@ -392,7 +530,12 @@ public class AiJobWorker {
             output.put("aiAddedNote", "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng.");
             output.put("model", explainModel);
             output.put("promptVersion", PROMPT_VERSION_EXPLAIN);
+            if (aiJobTxService.isJobCancelled(job.jobId())) {
+                return;
+            }
+            long dbWriteStartNs = System.nanoTime();
             aiJobTxService.completeExplainJob(job.jobId(), materialId, output);
+            telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
             return;
         }
 
@@ -400,111 +543,127 @@ public class AiJobWorker {
                 ? allChunks.stream().limit(3).toList()
                 : matched;
 
-        String systemPrompt = """
-                Giải thích khái niệm bằng tiếng Việt phổ thông dễ hiểu.
-                Trả về JSON theo schema:
-                - explanation: giải thích bám sát đoạn tài liệu. Nếu tài liệu không đề cập và allowExternalKnowledge=false thì đặt explanation="Tài liệu hiện tại chưa có thông tin để kết luận" và grounded=false.
-                - aiAddedNote: nếu allowExternalKnowledge=true và có kiến thức mở rộng, đặt riêng vào trường này bắt đầu bằng "Phần giải thích thêm của AI: ".
-                - citedChunkIds: danh sách chunkId đã trích dẫn.
-                """;
+        String systemPrompt = "Giải thích khái niệm súc tích bằng tiếng Việt phổ thông theo JSON schema.\n"
+                + "- explanation: bám sát đoạn tài liệu; nếu thiếu thông tin và allowExternalKnowledge=false thì đặt "
+                + "explanation=\"" + NOT_ENOUGH_INFO_MESSAGE + "\" và grounded=false.\n"
+                + "- aiAddedNote: nếu allowExternalKnowledge=true và có mở rộng, ghi với tiền tố \"Phần giải thích thêm của AI: \".\n"
+                + "- citedChunkIds: các chunkId đã trích dẫn.";
 
         String userPrompt = String.format(
-                "Khái niệm cần giải thích: %s\nNgữ cảnh người dùng chọn: %s\nallowExternalKnowledge: %s\n\nCác đoạn trích tài liệu:\n%s",
+                "Tài liệu tham chiếu:\n%sKhái niệm: %s\nNgữ cảnh chọn: %s\nallowExternalKnowledge: %s",
+                formatGroundedChunks(promptChunks),
                 concept,
                 StringUtils.hasText(contextSnippet) ? contextSnippet : "(Không có)",
-                allowExternal,
-                formatGroundedChunks(promptChunks)
+                allowExternal
         );
 
-        String rawJson = callGeminiStructuredJson(explainModel, systemPrompt, userPrompt, buildExplainSchema());
+        long geminiStartNs = System.nanoTime();
+        String rawJson;
+        try {
+            rawJson = callGeminiStructuredJson(
+                    GeminiTask.EXPLAIN, explainModel, systemPrompt, userPrompt, buildExplainSchema(), telemetry
+            );
+        } finally {
+            telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+        }
+
         Map<String, Object> parsedOutput = parseExplainOutput(rawJson, concept, promptChunks, allowExternal, explainModel);
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
+        }
+        long dbWriteStartNs = System.nanoTime();
         aiJobTxService.completeExplainJob(job.jobId(), materialId, parsedOutput);
+        telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
     }
 
-    private void handleQuizJob(ClaimedJobSnapshot job) {
+    private void handleQuizJob(ClaimedJobSnapshot job, JobTelemetry telemetry) {
         Long courseId = asLong(job.inputJson().get("courseId"));
         List<Long> materialIds = asLongList(job.inputJson().get("materialIds"));
         Long topicId = asLong(job.inputJson().get("topicId"));
         String title = asString(job.inputJson().get("title"));
         String topic = asString(job.inputJson().get("topic"));
-        Integer questionCount = asInteger(job.inputJson().get("questionCount"), 10);
+        int questionCount = Math.min(Math.max(asInteger(job.inputJson().get("questionCount"), 10), 1), 50);
         QuizDifficulty difficulty = parseEnum(job.inputJson().get("difficulty"), QuizDifficulty.class, QuizDifficulty.MEDIUM);
         QuestionType questionType = parseEnum(job.inputJson().get("type"), QuestionType.class, QuestionType.SINGLE_CHOICE);
 
-        List<ChunkCandidate> allChunks = aiJobTxService.loadChunks(materialIds);
+        ChunkLoadResult chunkLoad = loadChunksWithFallback(materialIds);
+        telemetry.dbReadMs += chunkLoad.dbReadMs();
+        telemetry.cacheHit |= chunkLoad.cacheHit();
+        List<ChunkCandidate> allChunks = chunkLoad.chunks();
         if (allChunks.isEmpty()) {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
 
-        List<ChunkCandidate> selectedChunks = StringUtils.hasText(topic)
-                ? chunkRetrieverService.retrieveRelevantChunks(topic, allChunks, 10)
-                : List.of();
+        List<ChunkCandidate> selectedChunks;
+        if (StringUtils.hasText(topic)) {
+            int topicTopK = questionCount >= PARALLEL_GENERATION_THRESHOLD ? 16 : 10;
+            RetrievalResult retrieval = chunkRetrieverService.retrieveRelevantChunksWithStats(topic, allChunks, topicTopK);
+            telemetry.dbReadMs += retrieval.dbReadMs();
+            telemetry.embeddingMs += retrieval.embeddingMs();
+            telemetry.cacheHit |= retrieval.anyCacheHit();
+            selectedChunks = retrieval.chunks();
+        } else {
+            selectedChunks = List.of();
+        }
         if (selectedChunks.isEmpty()) {
             selectedChunks = allChunks;
         }
 
-        String contextText = formatChunksWithIds(selectedChunks);
-        Set<Long> allowedChunkIds = selectedChunks.stream()
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
+        }
+
+        String reasoningModel = resolveReasoningModel();
+        telemetry.model = reasoningModel;
+        Map<String, Object> schema = aiQuizValidator.buildQuizJsonSchema();
+        String systemPrompt = buildQuizSystemPrompt(questionType);
+        Set<Long> allAllowedChunkIds = selectedChunks.stream()
                 .map(ChunkCandidate::chunkId)
                 .collect(Collectors.toSet());
 
-        String typeRule = questionType == QuestionType.SINGLE_CHOICE
-                ? "Mỗi câu hỏi bắt buộc có ĐÚNG 4 đáp án (A, B, C, D) và CHỈ CÓ ĐÚNG 1 đáp án có isCorrect=true."
-                : "Mỗi câu hỏi có 4 đáp án (A, B, C, D) và có ít nhất 1 đáp án có isCorrect=true.";
-
-        String systemPrompt = """
-                Bạn là chuyên gia ra đề kiểm tra học thuật. Hãy sinh bộ câu hỏi trắc nghiệm hoàn toàn bằng tiếng Việt phổ thông,
-                chỉ bám sát nội dung trong các đoạn tài liệu được cung cấp.
-                Yêu cầu bắt buộc:
-                1. %s
-                2. Mỗi câu hỏi phải có trường explanation giải thích rõ lý do đáp án đúng dựa trên tài liệu.
-                3. Gắn sourceChunkId tương ứng với chunkId chứa thông tin ra câu hỏi.
-                4. Trả về đúng JSON hợp lệ theo responseSchema, không thêm văn bản ngoài JSON.
-                """.formatted(typeRule);
-
-        String userPrompt = String.format(
-                "Tiêu đề quiz: %s\nChủ đề trọng tâm: %s\nSố lượng câu hỏi cần tạo: %d\nĐộ khó: %s\nLoại câu hỏi: %s\n\nNội dung tài liệu tham chiếu:\n%s",
-                title,
-                StringUtils.hasText(topic) ? topic : "Tổng hợp nội dung tài liệu",
-                questionCount,
-                difficulty.name(),
-                questionType.name(),
-                contextText
-        );
-
-        String reasoningModel = resolveReasoningModel();
-        Map<String, Object> schema = aiQuizValidator.buildQuizJsonSchema();
-        List<GeneratedQuestion> validatedQuestions = null;
-        AppException lastValidationError = null;
-
-        for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
-            if (aiJobTxService.isJobCancelled(job.jobId())) {
-                return;
-            }
-            try {
-                String prompt = attempt == 0
-                        ? userPrompt
-                        : userPrompt + "\n\nSỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
-                String rawJson = callGeminiStructuredJson(reasoningModel, systemPrompt, prompt, schema);
-                validatedQuestions = aiQuizValidator.parseAndValidate(rawJson, questionType, allowedChunkIds);
-                break;
-            } catch (AppException ex) {
-                if (ex.getErrorCode() == ErrorCode.AI_OUTPUT_INVALID && attempt < MAX_QUIZ_VALIDATION_RETRIES) {
-                    lastValidationError = ex;
-                    log.warn("Quiz JSON validation failed for job {} (attempt {}/{}): {}",
-                            job.jobId(), attempt + 1, MAX_QUIZ_VALIDATION_RETRIES + 1, ex.getMessage());
-                    continue;
-                }
-                throw ex;
-            }
+        List<GeneratedQuestion> validatedQuestions;
+        if (questionCount >= PARALLEL_GENERATION_THRESHOLD) {
+            validatedQuestions = generateQuizInParallel(
+                    job.jobId(),
+                    title,
+                    topic,
+                    questionCount,
+                    difficulty,
+                    questionType,
+                    selectedChunks,
+                    allAllowedChunkIds,
+                    reasoningModel,
+                    systemPrompt,
+                    schema,
+                    telemetry
+            );
+        } else {
+            validatedQuestions = generateQuizSingleBatch(
+                    job.jobId(),
+                    title,
+                    topic,
+                    questionCount,
+                    difficulty,
+                    questionType,
+                    selectedChunks,
+                    allAllowedChunkIds,
+                    reasoningModel,
+                    systemPrompt,
+                    schema,
+                    telemetry,
+                    null,
+                    true
+            );
         }
 
         if (validatedQuestions == null || validatedQuestions.isEmpty()) {
-            throw lastValidationError != null
-                    ? lastValidationError
-                    : new AppException(ErrorCode.AI_OUTPUT_INVALID);
+            throw new AppException(ErrorCode.AI_OUTPUT_INVALID);
+        }
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
         }
 
+        long dbWriteStartNs = System.nanoTime();
         aiJobTxService.completeQuizJob(
                 job.jobId(),
                 courseId,
@@ -517,72 +676,212 @@ public class AiJobWorker {
                 reasoningModel,
                 PROMPT_VERSION_QUIZ
         );
+        telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
     }
 
-    private void handleFlashcardJob(ClaimedJobSnapshot job) {
+    private List<GeneratedQuestion> generateQuizInParallel(
+            String jobId,
+            String title,
+            String topic,
+            int totalCount,
+            QuizDifficulty difficulty,
+            QuestionType questionType,
+            List<ChunkCandidate> selectedChunks,
+            Set<Long> allAllowedChunkIds,
+            String model,
+            String systemPrompt,
+            Map<String, Object> schema,
+            JobTelemetry telemetry) {
+        List<GeneratedQuestion> merged = executeParallelBatchedGeneration(
+                jobId,
+                totalCount,
+                selectedChunks,
+                (batchNumber, batchCount, batchChunks, focusHint) -> {
+                    Set<Long> batchAllowedIds = batchChunks.stream()
+                            .map(ChunkCandidate::chunkId)
+                            .collect(Collectors.toSet());
+                    return generateQuizSingleBatch(
+                            jobId,
+                            title,
+                            topic,
+                            batchCount,
+                            difficulty,
+                            questionType,
+                            batchChunks,
+                            batchAllowedIds,
+                            model,
+                            systemPrompt,
+                            schema,
+                            telemetry,
+                            focusHint,
+                            false
+                    );
+                },
+                (missingCount, existingQuestions) -> {
+                    String avoidList = formatAvoidList(existingQuestions, GeneratedQuestion::content);
+                    String focusHint = "Cần bổ sung thêm " + missingCount + " câu hỏi MỚI, KHÔNG trùng lặp các câu sau:\n" + avoidList;
+                    return generateQuizSingleBatch(
+                            jobId,
+                            title,
+                            topic,
+                            missingCount,
+                            difficulty,
+                            questionType,
+                            selectedChunks,
+                            allAllowedChunkIds,
+                            model,
+                            systemPrompt,
+                            schema,
+                            telemetry,
+                            focusHint,
+                            false
+                    );
+                },
+                q -> normalizeForDedup(q.content()),
+                telemetry
+        );
+        return aiQuizValidator.validateQuestions(merged, questionType, allAllowedChunkIds);
+    }
+
+    private List<GeneratedQuestion> generateQuizSingleBatch(
+            String jobId,
+            String title,
+            String topic,
+            int questionCount,
+            QuizDifficulty difficulty,
+            QuestionType questionType,
+            List<ChunkCandidate> chunks,
+            Set<Long> allowedChunkIds,
+            String model,
+            String systemPrompt,
+            Map<String, Object> schema,
+            JobTelemetry telemetry,
+            String extraInstruction,
+            boolean recordLatency) {
+        String contextText = formatChunksWithIds(chunks);
+        StringBuilder userPromptBuilder = new StringBuilder();
+        userPromptBuilder.append("Tài liệu tham chiếu:\n").append(contextText)
+                .append(String.format(
+                        "Yêu cầu tạo quiz:\n- Tiêu đề: %s\n- Chủ đề: %s\n- Số câu hỏi: %d\n- Độ khó: %s\n- Loại: %s",
+                        StringUtils.hasText(title) ? title : "Quiz ôn tập",
+                        StringUtils.hasText(topic) ? topic : "Tổng hợp nội dung tài liệu",
+                        questionCount,
+                        difficulty.name(),
+                        questionType.name()
+                ));
+        if (StringUtils.hasText(extraInstruction)) {
+            userPromptBuilder.append("\n- Lưu ý: ").append(extraInstruction);
+        }
+        String basePrompt = userPromptBuilder.toString();
+
+        AppException lastValidationError = null;
+        for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
+            if (aiJobTxService.isJobCancelled(jobId)) {
+                throw new CancellationException("Job cancelled before quiz batch generation");
+            }
+            try {
+                String prompt = attempt == 0
+                        ? basePrompt
+                        : basePrompt + "\n\nSỬA LỖI ĐỊNH DẠNG: " + lastValidationError.getMessage();
+                long geminiStartNs = System.nanoTime();
+                String rawJson;
+                try {
+                    rawJson = callGeminiStructuredJson(GeminiTask.QUIZ, model, systemPrompt, prompt, schema, telemetry);
+                } finally {
+                    if (recordLatency) {
+                        telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+                    }
+                }
+                return aiQuizValidator.parseAndValidate(rawJson, questionType, allowedChunkIds);
+            } catch (AppException ex) {
+                if (ex.getErrorCode() == ErrorCode.AI_OUTPUT_INVALID && attempt < MAX_QUIZ_VALIDATION_RETRIES) {
+                    lastValidationError = ex;
+                    log.warn("Quiz JSON validation failed for job {} (attempt {}/{}): {}",
+                            jobId, attempt + 1, MAX_QUIZ_VALIDATION_RETRIES + 1, ex.getMessage());
+                    continue;
+                }
+                throw ex;
+            }
+        }
+        throw lastValidationError != null ? lastValidationError : new AppException(ErrorCode.AI_OUTPUT_INVALID);
+    }
+
+    private String buildQuizSystemPrompt(QuestionType questionType) {
+        String typeRule = questionType == QuestionType.SINGLE_CHOICE
+                ? "Mỗi câu hỏi có đúng 4 đáp án (A, B, C, D) và đúng 1 đáp án isCorrect=true."
+                : "Mỗi câu hỏi có 4 đáp án (A, B, C, D) và ít nhất 1 đáp án isCorrect=true.";
+
+        return "Chuyên gia ra đề trắc nghiệm. Sinh câu hỏi tiếng Việt phổ thông chỉ bám sát tài liệu được cấp.\n"
+                + "1. " + typeRule + "\n"
+                + "2. `explanation` ngắn gọn (1-2 câu) giải thích đáp án đúng.\n"
+                + "3. Gắn `sourceChunkId` tương ứng.\n"
+                + "4. Trả về đúng JSON theo schema.";
+    }
+
+    private void handleFlashcardJob(ClaimedJobSnapshot job, JobTelemetry telemetry) {
         List<Long> materialIds = asLongList(job.inputJson().get("materialIds"));
         Long deckId = asLong(job.inputJson().get("deckId"));
         Long courseId = asLong(job.inputJson().get("courseId"));
         String deckTitle = asString(job.inputJson().get("deckTitle"));
         int cardCount = Math.min(Math.max(asInteger(job.inputJson().get("cardCount"), 10), 1), 30);
 
-        List<ChunkCandidate> allChunks = aiJobTxService.loadChunks(materialIds);
+        ChunkLoadResult chunkLoad = loadChunksWithFallback(materialIds);
+        telemetry.dbReadMs += chunkLoad.dbReadMs();
+        telemetry.cacheHit |= chunkLoad.cacheHit();
+        List<ChunkCandidate> allChunks = chunkLoad.chunks();
         if (allChunks.isEmpty()) {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
+        }
 
-        String contextText = formatChunksWithIds(allChunks);
-        Set<Long> allowedChunkIds = allChunks.stream()
+        String fastModel = resolveFastModel();
+        telemetry.model = fastModel;
+        Map<String, Object> schema = aiFlashcardValidator.buildFlashcardJsonSchema();
+        String systemPrompt = "Trợ lý học tập AI. Tạo flashcard tiếng Việt phổ thông chỉ bám sát tài liệu.\n"
+                + "1. `front`: câu hỏi/khái niệm ngắn gọn; `back`: định nghĩa/đáp án súc tích (1-3 câu).\n"
+                + "2. Gắn `sourceChunkId` tương ứng.\n"
+                + "3. Trả về đúng JSON theo schema.";
+        Set<Long> allAllowedChunkIds = allChunks.stream()
                 .map(ChunkCandidate::chunkId)
                 .collect(Collectors.toSet());
 
-        String systemPrompt = """
-                Bạn là trợ lý học tập AI. Hãy tạo bộ thẻ flashcard ghi nhớ kiến thức hoàn toàn bằng tiếng Việt phổ thông,
-                chỉ bám sát nội dung trong các đoạn tài liệu được cung cấp.
-                Yêu cầu bắt buộc:
-                1. Mỗi thẻ gồm `front` (câu hỏi hoặc khái niệm ngắn gọn, súc tích) và `back` (định nghĩa/câu trả lời rõ ràng, chính xác).
-                2. Gắn `sourceChunkId` tương ứng với `chunkId` chứa kiến thức của thẻ.
-                3. Trả về đúng JSON hợp lệ theo schema, không thêm văn bản ngoài JSON.
-                """;
-        String userPrompt = String.format(
-                "Số lượng thẻ cần tạo: %d\n\nNội dung tài liệu tham chiếu:\n%s",
-                cardCount,
-                contextText
-        );
-
-        String fastModel = resolveFastModel();
-        Map<String, Object> schema = aiFlashcardValidator.buildFlashcardJsonSchema();
-        List<GeneratedFlashcard> validatedCards = null;
-        AppException lastValidationError = null;
-
-        for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
-            if (aiJobTxService.isJobCancelled(job.jobId())) {
-                return;
-            }
-            try {
-                String prompt = attempt == 0
-                        ? userPrompt
-                        : userPrompt + "\n\nSỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
-                String rawJson = callGeminiStructuredJson(fastModel, systemPrompt, prompt, schema);
-                validatedCards = aiFlashcardValidator.parseAndValidate(rawJson, allowedChunkIds);
-                break;
-            } catch (AppException ex) {
-                if (ex.getErrorCode() == ErrorCode.AI_OUTPUT_INVALID && attempt < MAX_QUIZ_VALIDATION_RETRIES) {
-                    lastValidationError = ex;
-                    log.warn("Flashcard JSON validation failed for job {} (attempt {}/{}): {}",
-                            job.jobId(), attempt + 1, MAX_QUIZ_VALIDATION_RETRIES + 1, ex.getMessage());
-                    continue;
-                }
-                throw ex;
-            }
+        List<GeneratedFlashcard> validatedCards;
+        if (cardCount >= PARALLEL_GENERATION_THRESHOLD) {
+            validatedCards = generateFlashcardsInParallel(
+                    job.jobId(),
+                    cardCount,
+                    allChunks,
+                    allAllowedChunkIds,
+                    fastModel,
+                    systemPrompt,
+                    schema,
+                    telemetry
+            );
+        } else {
+            validatedCards = generateFlashcardsSingleBatch(
+                    job.jobId(),
+                    cardCount,
+                    allChunks,
+                    allAllowedChunkIds,
+                    fastModel,
+                    systemPrompt,
+                    schema,
+                    telemetry,
+                    null,
+                    true
+            );
         }
 
         if (validatedCards == null || validatedCards.isEmpty()) {
-            throw lastValidationError != null
-                    ? lastValidationError
-                    : new AppException(ErrorCode.AI_OUTPUT_INVALID);
+            throw new AppException(ErrorCode.AI_OUTPUT_INVALID);
+        }
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
         }
 
+        long dbWriteStartNs = System.nanoTime();
         aiJobTxService.completeFlashcardJob(
                 job.jobId(),
                 deckId,
@@ -590,9 +889,282 @@ public class AiJobWorker {
                 StringUtils.hasText(deckTitle) ? deckTitle.trim() : "Flashcards ôn tập AI",
                 validatedCards
         );
+        telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
     }
 
-    private void handlePlanJob(ClaimedJobSnapshot job) {
+    private List<GeneratedFlashcard> generateFlashcardsInParallel(
+            String jobId,
+            int totalCount,
+            List<ChunkCandidate> allChunks,
+            Set<Long> allAllowedChunkIds,
+            String model,
+            String systemPrompt,
+            Map<String, Object> schema,
+            JobTelemetry telemetry) {
+        List<GeneratedFlashcard> merged = executeParallelBatchedGeneration(
+                jobId,
+                totalCount,
+                allChunks,
+                (batchNumber, batchCount, batchChunks, focusHint) -> {
+                    Set<Long> batchAllowedIds = batchChunks.stream()
+                            .map(ChunkCandidate::chunkId)
+                            .collect(Collectors.toSet());
+                    return generateFlashcardsSingleBatch(
+                            jobId,
+                            batchCount,
+                            batchChunks,
+                            batchAllowedIds,
+                            model,
+                            systemPrompt,
+                            schema,
+                            telemetry,
+                            focusHint,
+                            false
+                    );
+                },
+                (missingCount, existingCards) -> {
+                    String avoidList = formatAvoidList(existingCards, GeneratedFlashcard::front);
+                    String focusHint = "Cần bổ sung thêm " + missingCount + " thẻ MỚI, KHÔNG trùng lặp mặt trước sau:\n" + avoidList;
+                    return generateFlashcardsSingleBatch(
+                            jobId,
+                            missingCount,
+                            allChunks,
+                            allAllowedChunkIds,
+                            model,
+                            systemPrompt,
+                            schema,
+                            telemetry,
+                            focusHint,
+                            false
+                    );
+                },
+                card -> normalizeForDedup(card.front()),
+                telemetry
+        );
+        return aiFlashcardValidator.validateCards(merged, allAllowedChunkIds);
+    }
+
+    private List<GeneratedFlashcard> generateFlashcardsSingleBatch(
+            String jobId,
+            int cardCount,
+            List<ChunkCandidate> chunks,
+            Set<Long> allowedChunkIds,
+            String model,
+            String systemPrompt,
+            Map<String, Object> schema,
+            JobTelemetry telemetry,
+            String extraInstruction,
+            boolean recordLatency) {
+        String contextText = formatChunksWithIds(chunks);
+        StringBuilder userPromptBuilder = new StringBuilder();
+        userPromptBuilder.append("Tài liệu tham chiếu:\n").append(contextText)
+                .append("Số lượng thẻ cần tạo: ").append(cardCount);
+        if (StringUtils.hasText(extraInstruction)) {
+            userPromptBuilder.append("\nLưu ý: ").append(extraInstruction);
+        }
+        String basePrompt = userPromptBuilder.toString();
+
+        AppException lastValidationError = null;
+        for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
+            if (aiJobTxService.isJobCancelled(jobId)) {
+                throw new CancellationException("Job cancelled before flashcard batch generation");
+            }
+            try {
+                String prompt = attempt == 0
+                        ? basePrompt
+                        : basePrompt + "\n\nSỬA LỖI ĐỊNH DẠNG: " + lastValidationError.getMessage();
+                long geminiStartNs = System.nanoTime();
+                String rawJson;
+                try {
+                    rawJson = callGeminiStructuredJson(GeminiTask.FLASHCARD, model, systemPrompt, prompt, schema, telemetry);
+                } finally {
+                    if (recordLatency) {
+                        telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+                    }
+                }
+                return aiFlashcardValidator.parseAndValidate(rawJson, allowedChunkIds);
+            } catch (AppException ex) {
+                if (ex.getErrorCode() == ErrorCode.AI_OUTPUT_INVALID && attempt < MAX_QUIZ_VALIDATION_RETRIES) {
+                    lastValidationError = ex;
+                    log.warn("Flashcard JSON validation failed for job {} (attempt {}/{}): {}",
+                            jobId, attempt + 1, MAX_QUIZ_VALIDATION_RETRIES + 1, ex.getMessage());
+                    continue;
+                }
+                throw ex;
+            }
+        }
+        throw lastValidationError != null ? lastValidationError : new AppException(ErrorCode.AI_OUTPUT_INVALID);
+    }
+
+    private <T> List<T> executeParallelBatchedGeneration(
+            String jobId,
+            int targetCount,
+            List<ChunkCandidate> allChunks,
+            BatchGenerator<T> batchGenerator,
+            TopUpGenerator<T> topUpGenerator,
+            Function<T, String> dedupKeyFn,
+            JobTelemetry telemetry) {
+        int firstBatchCount = (targetCount + 1) / 2;
+        int secondBatchCount = targetCount - firstBatchCount;
+
+        List<ChunkCandidate> batch1Chunks;
+        List<ChunkCandidate> batch2Chunks;
+        String batch1Hint;
+        String batch2Hint;
+        if (allChunks.size() >= 2) {
+            int mid = (allChunks.size() + 1) / 2;
+            batch1Chunks = allChunks.subList(0, mid);
+            batch2Chunks = allChunks.subList(mid, allChunks.size());
+            batch1Hint = "Lô 1/2: tập trung vào các đoạn đầu tài liệu.";
+            batch2Hint = "Lô 2/2: tập trung vào các đoạn sau tài liệu, tránh trùng nội dung cơ bản.";
+        } else {
+            batch1Chunks = allChunks;
+            batch2Chunks = allChunks;
+            batch1Hint = "Lô 1/2: tập trung vào khái niệm cốt lõi và định nghĩa.";
+            batch2Hint = "Lô 2/2: tập trung vào chi tiết, ví dụ, ứng dụng và điểm khác biệt.";
+        }
+
+        long parallelStartNs = System.nanoTime();
+        CompletableFuture<BatchOutcome<T>> future1 = CompletableFuture.supplyAsync(
+                () -> runBatchSafely(jobId, 1, firstBatchCount, batch1Chunks, batch1Hint, batchGenerator),
+                summaryChunkExecutor
+        );
+        CompletableFuture<BatchOutcome<T>> future2 = CompletableFuture.supplyAsync(
+                () -> runBatchSafely(jobId, 2, secondBatchCount, batch2Chunks, batch2Hint, batchGenerator),
+                summaryChunkExecutor
+        );
+
+        BatchOutcome<T> outcome1;
+        BatchOutcome<T> outcome2;
+        try {
+            CompletableFuture.allOf(future1, future2).join();
+            outcome1 = future1.join();
+            outcome2 = future2.join();
+        } finally {
+            telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(parallelStartNs);
+        }
+
+        if (outcome1.error() instanceof CancellationException ce) {
+            throw ce;
+        }
+        if (outcome2.error() instanceof CancellationException ce) {
+            throw ce;
+        }
+
+        if (outcome1.error() != null && outcome2.error() != null) {
+            throw unwrapBatchFailure(outcome1.error());
+        }
+
+        Map<String, T> deduplicated = new LinkedHashMap<>();
+        appendDeduplicated(deduplicated, outcome1.items(), dedupKeyFn);
+        appendDeduplicated(deduplicated, outcome2.items(), dedupKeyFn);
+
+        if (deduplicated.size() < targetCount) {
+            if (aiJobTxService.isJobCancelled(jobId)) {
+                throw new CancellationException("Job cancelled before top-up generation");
+            }
+            int missing = targetCount - deduplicated.size();
+            long topUpStartNs = System.nanoTime();
+            try {
+                List<T> topUpItems = topUpGenerator.generateMissing(missing, List.copyOf(deduplicated.values()));
+                appendDeduplicated(deduplicated, topUpItems, dedupKeyFn);
+            } catch (CancellationException ce) {
+                throw ce;
+            } catch (Exception ex) {
+                if (deduplicated.isEmpty()) {
+                    throw unwrapBatchFailure(ex);
+                }
+                log.warn("Top-up fallback failed for job {} with {} items already generated: {}",
+                        jobId, deduplicated.size(), ex.getMessage());
+            } finally {
+                telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(topUpStartNs);
+            }
+        }
+
+        List<T> result = new ArrayList<>(deduplicated.values());
+        if (result.size() > targetCount) {
+            return new ArrayList<>(result.subList(0, targetCount));
+        }
+        return result;
+    }
+
+    private <T> BatchOutcome<T> runBatchSafely(
+            String jobId,
+            int batchNumber,
+            int count,
+            List<ChunkCandidate> chunks,
+            String hint,
+            BatchGenerator<T> generator) {
+        try {
+            if (aiJobTxService.isJobCancelled(jobId)) {
+                return new BatchOutcome<>(List.of(), new CancellationException("Job cancelled before batch " + batchNumber));
+            }
+            List<T> items = generator.generate(batchNumber, count, chunks, hint);
+            return new BatchOutcome<>(items != null ? items : List.of(), null);
+        } catch (Throwable ex) {
+            Throwable unwrapped = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
+            if (!(unwrapped instanceof CancellationException)) {
+                log.warn("Parallel generation batch {} failed for job {}: {}", batchNumber, jobId, unwrapped.getMessage());
+            }
+            return new BatchOutcome<>(List.of(), unwrapped);
+        }
+    }
+
+    private <T> void appendDeduplicated(
+            Map<String, T> target,
+            List<T> source,
+            Function<T, String> dedupKeyFn) {
+        if (source == null || source.isEmpty()) {
+            return;
+        }
+        for (T item : source) {
+            if (item == null) {
+                continue;
+            }
+            String key = dedupKeyFn.apply(item);
+            if (StringUtils.hasText(key)) {
+                target.putIfAbsent(key, item);
+            }
+        }
+    }
+
+    private <T> String formatAvoidList(List<T> existingItems, Function<T, String> textFn) {
+        if (existingItems == null || existingItems.isEmpty()) {
+            return "(Không có)";
+        }
+        StringBuilder sb = new StringBuilder();
+        int limit = Math.min(existingItems.size(), MAX_EXISTING_ITEMS_IN_TOPUP_PROMPT);
+        for (int i = 0; i < limit; i++) {
+            String text = textFn.apply(existingItems.get(i));
+            if (StringUtils.hasText(text)) {
+                String compact = text.trim().replaceAll("\\s+", " ");
+                if (compact.length() > 140) {
+                    compact = compact.substring(0, 140) + "...";
+                }
+                sb.append("- ").append(compact).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private String normalizeForDedup(String text) {
+        if (!StringUtils.hasText(text)) {
+            return "";
+        }
+        return text.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    private RuntimeException unwrapBatchFailure(Throwable error) {
+        if (error instanceof AppException ae) {
+            return ae;
+        }
+        if (error instanceof RuntimeException re) {
+            return re;
+        }
+        return new AppException(ErrorCode.AI_PROVIDER_ERROR, "Xử lý song song tác vụ AI thất bại: " + error.getMessage());
+    }
+
+    private void handlePlanJob(ClaimedJobSnapshot job, JobTelemetry telemetry) {
         Map<String, Object> input = job.inputJson() != null ? job.inputJson() : Map.of();
         Long goalId = asLong(input.get("goalId"));
         if (goalId == null) {
@@ -608,7 +1180,9 @@ public class AiJobWorker {
                 ? LocalDate.parse(toDateRaw.trim())
                 : fromDate.plusDays(6);
 
+        long dbReadStartNs = System.nanoTime();
         StudyPlanContext context = aiJobTxService.loadStudyPlanContext(job.userId(), goalId, fromDate, toDate);
+        telemetry.dbReadMs += AiTelemetryLogger.elapsedMs(dbReadStartNs);
 
         String freeTimeJson;
         try {
@@ -619,7 +1193,7 @@ public class AiJobWorker {
 
         StringBuilder busyBuilder = new StringBuilder();
         if (context.busyEvents().isEmpty()) {
-            busyBuilder.append("- Chưa có sự kiện bận nào trong khoảng thời gian này.\n");
+            busyBuilder.append("- Không có sự kiện bận.\n");
         } else {
             for (BusyEventSummary event : context.busyEvents()) {
                 busyBuilder.append(String.format(
@@ -631,11 +1205,11 @@ public class AiJobWorker {
 
         StringBuilder assignmentBuilder = new StringBuilder();
         if (context.dueAssignments().isEmpty()) {
-            assignmentBuilder.append("- Không có bài tập sắp đến hạn chưa nộp.\n");
+            assignmentBuilder.append("- Không có bài tập sắp đến hạn.\n");
         } else {
             for (DueAssignmentSummary assignment : context.dueAssignments()) {
                 assignmentBuilder.append(String.format(
-                        "- %s (Lớp: %s, Hạn nộp: %s)\n",
+                        "- %s (Lớp: %s, Hạn: %s)\n",
                         assignment.title(), assignment.className(), assignment.dueAt()
                 ));
             }
@@ -643,43 +1217,33 @@ public class AiJobWorker {
 
         StringBuilder weakTopicsBuilder = new StringBuilder();
         if (context.weakTopics().isEmpty()) {
-            weakTopicsBuilder.append("- Chưa có thống kê chủ đề yếu cụ thể.\n");
+            weakTopicsBuilder.append("- Chưa có chủ đề yếu cụ thể.\n");
         } else {
             for (WeakTopicSummary topic : context.weakTopics()) {
                 weakTopicsBuilder.append(String.format(
-                        "- %s (Độ chính xác: %.1f%% trên %d câu)\n",
+                        "- %s (%.1f%% trên %d câu)\n",
                         topic.topicTitle(), topic.accuracyRate(), topic.sampleSize()
                 ));
             }
         }
 
-        String systemPrompt = """
-                Bạn là trợ lý lập kế hoạch học tập cá nhân hóa cho sinh viên đại học.
-                Nhiệm vụ:
-                1. Đề xuất danh sách buổi học cụ thể trong khoảng ngày yêu cầu dựa trên mục tiêu, khung giờ rảnh và lịch bận hiện có.
-                2. Tuyệt đối tránh xếp chồng lên các khung giờ đã bận ở danh sách sự kiện hiện có.
-                3. Ưu tiên bài tập sắp đến hạn và các chủ đề có độ chính xác thấp.
-                4. Toàn bộ plannedStart và plannedEnd phải là chuỗi thời gian UTC định dạng ISO-8601 kết thúc bằng 'Z' (ví dụ 2026-11-26T12:30:00Z).
-                5. Trả về đúng JSON theo schema, không kèm văn bản ngoài JSON.
-                """;
+        String systemPrompt = "Trợ lý lập kế hoạch học tập cho sinh viên.\n"
+                + "1. Đề xuất 3-10 buổi học trong khoảng ngày yêu cầu, KHÔNG trùng lịch bận.\n"
+                + "2. Ưu tiên bài tập sắp đến hạn và chủ đề độ chính xác thấp.\n"
+                + "3. plannedStart/plannedEnd phải theo chuẩn UTC ISO-8601 kết thúc bằng 'Z' (vd: 2026-11-26T12:30:00Z).\n"
+                + "4. Trả về đúng JSON theo schema, rationale ngắn gọn.";
 
         String userPrompt = String.format("""
-                Mục tiêu học tập:
-                - Tiêu đề: %s
-                - Môn học: %s
-                - Hạn mục tiêu: %s
-                - Mức độ ưu tiên: %s
-                - Thời gian rảnh ưu tiên (JSON): %s
-                - Khoảng ngày lập lịch: từ %s đến %s
+                Mục tiêu: %s | Môn: %s | Hạn: %s | Ưu tiên: %s
+                Thời gian rảnh (JSON): %s
+                Khoảng ngày: %s -> %s
 
-                Sự kiện đã bận trên lịch (tránh trùng giờ):
+                Lịch bận:
                 %s
-                Bài tập sắp đến hạn chưa nộp:
+                Bài tập sắp hạn:
                 %s
-                Chủ đề cần ưu tiên ôn tập:
-                %s
-                Hãy đề xuất 3 đến 10 buổi học hợp lý kèm lý do ngắn gọn (rationale).
-                """,
+                Chủ đề yếu:
+                %s""",
                 context.goalTitle(),
                 StringUtils.hasText(context.subject()) ? context.subject() : "Tổng hợp",
                 context.goalDueDate() != null ? context.goalDueDate() : "Không giới hạn",
@@ -693,6 +1257,7 @@ public class AiJobWorker {
         );
 
         String reasoningModel = resolveReasoningModel();
+        telemetry.model = reasoningModel;
         Map<String, Object> schema = aiStudyPlanValidator.buildStudyPlanJsonSchema();
         GeneratedStudyPlan validatedPlan = null;
         AppException lastValidationError = null;
@@ -704,8 +1269,14 @@ public class AiJobWorker {
             try {
                 String prompt = attempt == 0
                         ? userPrompt
-                        : userPrompt + "\n\nSỬA LỖI ĐỊNH DẠNG LẦN TRƯỚC: " + lastValidationError.getMessage();
-                String rawJson = callGeminiStructuredJson(reasoningModel, systemPrompt, prompt, schema);
+                        : userPrompt + "\n\nSỬA LỖI ĐỊNH DẠNG: " + lastValidationError.getMessage();
+                long geminiStartNs = System.nanoTime();
+                String rawJson;
+                try {
+                    rawJson = callGeminiStructuredJson(GeminiTask.PLAN, reasoningModel, systemPrompt, prompt, schema, telemetry);
+                } finally {
+                    telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+                }
                 validatedPlan = aiStudyPlanValidator.parseAndValidate(rawJson);
                 break;
             } catch (AppException ex) {
@@ -724,9 +1295,14 @@ public class AiJobWorker {
                     ? lastValidationError
                     : new AppException(ErrorCode.AI_OUTPUT_INVALID);
         }
+        if (aiJobTxService.isJobCancelled(job.jobId())) {
+            return;
+        }
 
         String modelName = StringUtils.hasText(reasoningModel) ? reasoningModel.trim() : "gemini";
+        long dbWriteStartNs = System.nanoTime();
         aiJobTxService.completeStudyPlanJob(job.jobId(), validatedPlan, modelName, PROMPT_VERSION_PLAN);
+        telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
     }
 
     private String resolveFastModel() {
@@ -739,24 +1315,44 @@ public class AiJobWorker {
         return StringUtils.hasText(reasoning) ? reasoning : geminiClientService.getModel();
     }
 
-    private String callGeminiText(String targetModel, String systemPrompt, String userPrompt) {
-        String defaultModel = geminiClientService.getModel();
-        if (!StringUtils.hasText(targetModel) || targetModel.equals(defaultModel)) {
-            return geminiClientService.generateText(systemPrompt, userPrompt);
-        }
-        return geminiClientService.generateText(targetModel, systemPrompt, userPrompt);
-    }
-
-    private String callGeminiStructuredJson(
+    private String callGeminiText(
+            GeminiTask task,
             String targetModel,
             String systemPrompt,
             String userPrompt,
-            Map<String, Object> schema) {
-        String defaultModel = geminiClientService.getModel();
-        if (!StringUtils.hasText(targetModel) || targetModel.equals(defaultModel)) {
-            return geminiClientService.generateStructuredJson(systemPrompt, userPrompt, schema);
+            JobTelemetry telemetry) {
+        GeminiGenerationResult result = geminiClientService.generateTextWithMetadata(
+                task,
+                targetModel,
+                systemPrompt,
+                userPrompt
+        );
+        if (result == null) {
+            return null;
         }
-        return geminiClientService.generateStructuredJson(targetModel, systemPrompt, userPrompt, schema);
+        telemetry.addUsage(result.usage());
+        return result.content();
+    }
+
+    private String callGeminiStructuredJson(
+            GeminiTask task,
+            String targetModel,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> schema,
+            JobTelemetry telemetry) {
+        GeminiGenerationResult result = geminiClientService.generateStructuredJsonWithMetadata(
+                task,
+                targetModel,
+                systemPrompt,
+                userPrompt,
+                schema
+        );
+        if (result == null) {
+            return null;
+        }
+        telemetry.addUsage(result.usage());
+        return result.content();
     }
 
     private Map<String, Object> parseExplainOutput(
@@ -839,15 +1435,12 @@ public class AiJobWorker {
         );
     }
 
-    private String buildContextText(List<ChunkCandidate> chunks) {
+    private String buildSummarySinglePassContext(List<ChunkCandidate> chunks) {
         StringBuilder sb = new StringBuilder();
         for (ChunkCandidate chunk : chunks) {
             String pageLabel = chunk.pageFrom() != null ? " (Trang " + chunk.pageFrom() + ")" : "";
-            String block = "[Phần " + (chunk.chunkIndex() + 1) + pageLabel + "]\n" + chunk.content() + "\n\n";
-            if (sb.length() + block.length() > MAX_CONTEXT_CHARS) {
-                break;
-            }
-            sb.append(block);
+            sb.append("[Phần ").append(chunk.chunkIndex() + 1).append(pageLabel).append("]\n")
+                    .append(chunk.content()).append("\n\n");
         }
         return sb.toString();
     }
@@ -869,14 +1462,15 @@ public class AiJobWorker {
 
     private String formatChunksWithIds(List<ChunkCandidate> chunks) {
         StringBuilder sb = new StringBuilder();
-        for (ChunkCandidate chunk : chunks) {
+        for (int i = 0; i < chunks.size(); i++) {
+            ChunkCandidate chunk = chunks.get(i);
             String block = String.format(
                     "[chunkId=%d | page=%s]\n%s\n\n",
                     chunk.chunkId(),
                     chunk.pageFrom() != null ? chunk.pageFrom() : "N/A",
                     chunk.content()
             );
-            if (sb.length() + block.length() > MAX_CONTEXT_CHARS) {
+            if (i > 0 && sb.length() + block.length() > MAX_CONTEXT_CHARS) {
                 break;
             }
             sb.append(block);
@@ -940,6 +1534,52 @@ public class AiJobWorker {
             return Enum.valueOf(enumType, String.valueOf(val).trim().toUpperCase());
         } catch (IllegalArgumentException ex) {
             return fallback;
+        }
+    }
+
+    @FunctionalInterface
+    private interface BatchGenerator<T> {
+        List<T> generate(int batchNumber, int count, List<ChunkCandidate> chunks, String focusHint);
+    }
+
+    @FunctionalInterface
+    private interface TopUpGenerator<T> {
+        List<T> generateMissing(int missingCount, List<T> existingItems);
+    }
+
+    private record BatchOutcome<T>(List<T> items, Throwable error) {
+    }
+
+    private static final class JobTelemetry {
+        final long startNs = System.nanoTime();
+        String model = "none";
+        boolean cacheHit = false;
+        long dbReadMs = 0L;
+        long embeddingMs = 0L;
+        long geminiTotalMs = 0L;
+        long dbWriteMs = 0L;
+        final AtomicInteger promptTokens = new AtomicInteger(0);
+        final AtomicInteger outputTokens = new AtomicInteger(0);
+        final AtomicInteger thoughtsTokens = new AtomicInteger(0);
+        final AtomicInteger cachedTokens = new AtomicInteger(0);
+
+        void addUsage(TokenUsage usage) {
+            if (usage == null) {
+                return;
+            }
+            promptTokens.addAndGet(Math.max(0, usage.promptTokens()));
+            outputTokens.addAndGet(Math.max(0, usage.outputTokens()));
+            thoughtsTokens.addAndGet(Math.max(0, usage.thoughtsTokens()));
+            cachedTokens.addAndGet(Math.max(0, usage.cachedTokens()));
+        }
+
+        TokenUsage snapshotUsage() {
+            return new TokenUsage(
+                    promptTokens.get(),
+                    outputTokens.get(),
+                    thoughtsTokens.get(),
+                    cachedTokens.get()
+            );
         }
     }
 }

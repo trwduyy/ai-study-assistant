@@ -12,15 +12,22 @@ import com.aistudy.assistant.ai.entity.AiChatMessage;
 import com.aistudy.assistant.ai.entity.AiMessageRole;
 import com.aistudy.assistant.ai.entity.AiMessageSource;
 import com.aistudy.assistant.ai.integration.GeminiClientService;
+import com.aistudy.assistant.ai.integration.GeminiClientService.GeminiGenerationResult;
+import com.aistudy.assistant.ai.integration.GeminiClientService.GeminiTask;
+import com.aistudy.assistant.ai.integration.GeminiClientService.TokenUsage;
 import com.aistudy.assistant.ai.mapper.AiMapper;
 import com.aistudy.assistant.ai.repository.AiChatMessageRepository;
 import com.aistudy.assistant.ai.repository.AiChatRepository;
 import com.aistudy.assistant.ai.repository.AiMessageSourceRepository;
 import com.aistudy.assistant.ai.service.AiChatTxService.ChatHistoryTurn;
-import com.aistudy.assistant.ai.service.AiChatTxService.PreparedChatTurn;
+import com.aistudy.assistant.ai.service.AiChatTxService.LoadedChatContext;
+import com.aistudy.assistant.ai.service.AiChatTxService.SavedUserTurn;
 import com.aistudy.assistant.ai.service.ChunkGroundingService.ChunkCandidate;
+import com.aistudy.assistant.ai.service.ChunkRetrieverService.QueryEmbeddingOutcome;
+import com.aistudy.assistant.ai.service.ChunkRetrieverService.RetrievalResult;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.common.filter.TraceIdFilter;
 import com.aistudy.assistant.identity.entity.User;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
@@ -30,6 +37,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -40,11 +48,16 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -69,6 +82,7 @@ public class AiChatServiceImpl implements AiChatService {
     private final AiMapper aiMapper;
     private final ObjectMapper objectMapper;
     private final AiQuotaService aiQuotaService;
+    private final Executor ragExecutor;
     private final int topKChunks;
     private final int maxContextChars;
     private final int maxHistoryChars;
@@ -86,6 +100,7 @@ public class AiChatServiceImpl implements AiChatService {
             AiMapper aiMapper,
             ObjectMapper objectMapper,
             AiQuotaService aiQuotaService,
+            @Qualifier("ragExecutor") Executor ragExecutor,
             @Value("${app.rag.top-k:5}") int topKChunks,
             @Value("${app.rag.max-context-chars:10000}") int maxContextChars,
             @Value("${app.rag.max-history-chars:1600}") int maxHistoryChars) {
@@ -100,6 +115,7 @@ public class AiChatServiceImpl implements AiChatService {
         this.aiMapper = aiMapper;
         this.objectMapper = objectMapper;
         this.aiQuotaService = aiQuotaService;
+        this.ragExecutor = ragExecutor != null ? ragExecutor : ForkJoinPool.commonPool();
         this.topKChunks = Math.min(Math.max(topKChunks, 1), 10);
         this.maxContextChars = Math.max(maxContextChars, 2000);
         this.maxHistoryChars = Math.max(maxHistoryChars, 400);
@@ -129,6 +145,7 @@ public class AiChatServiceImpl implements AiChatService {
                 aiMapper,
                 objectMapper,
                 aiQuotaService,
+                ForkJoinPool.commonPool(),
                 DEFAULT_TOP_K_CHUNKS,
                 DEFAULT_MAX_CONTEXT_CHARS,
                 DEFAULT_MAX_HISTORY_CHARS
@@ -218,28 +235,67 @@ public class AiChatServiceImpl implements AiChatService {
 
     @Override
     public AiChatAnswerResponse sendMessage(Long chatId, SendAiChatMessageRequest request) {
+        long totalStartNs = System.nanoTime();
+        String traceId = TraceIdFilter.currentTraceId();
         Long userId = SecurityUtils.currentUserId();
         aiQuotaService.checkAndEnforceDailyQuota(userId);
         String question = request.content().trim();
         boolean allowExternal = Boolean.TRUE.equals(request.allowExternalKnowledge());
 
-        PreparedChatTurn prepared = aiChatTxService.prepareAndSaveUserTurn(
+        long dbWrite1StartNs = System.nanoTime();
+        SavedUserTurn savedTurn = aiChatTxService.saveUserTurnAndResolveMaterials(
                 chatId,
                 userId,
                 question,
                 request.materialIds()
         );
+        long dbWrite1Ms = AiTelemetryLogger.elapsedMs(dbWrite1StartNs);
 
-        List<ChunkCandidate> topChunks = chunkRetrieverService.retrieveRelevantChunks(
-                question,
-                prepared.candidateChunks(),
-                topKChunks
+        boolean hasTargetMaterials = savedTurn.targetMaterialIds() != null && !savedTurn.targetMaterialIds().isEmpty();
+
+        // Parallelize query embedding HTTP call and DB/cache chat context loading outside @Transactional.
+        CompletableFuture<QueryEmbeddingOutcome> embedFuture = hasTargetMaterials
+                ? CompletableFuture.supplyAsync(() -> chunkRetrieverService.prepareQueryEmbedding(question), ragExecutor)
+                : CompletableFuture.completedFuture(QueryEmbeddingOutcome.empty());
+        CompletableFuture<LoadedChatContext> contextFuture = CompletableFuture.supplyAsync(
+                () -> aiChatTxService.loadChatContext(chatId, savedTurn.userMessageId(), savedTurn.targetMaterialIds()),
+                ragExecutor
         );
+
+        QueryEmbeddingOutcome embedOutcome;
+        LoadedChatContext chatContext;
+        try {
+            CompletableFuture.allOf(embedFuture, contextFuture).join();
+            embedOutcome = embedFuture.join();
+            chatContext = contextFuture.join();
+        } catch (CompletionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof AppException ae) {
+                throw ae;
+            }
+            if (cause instanceof RuntimeException re) {
+                throw re;
+            }
+            throw new AppException(ErrorCode.INTERNAL_ERROR, "Không thể chuẩn bị ngữ cảnh hội thoại AI.");
+        }
+
+        RetrievalResult retrieval = chunkRetrieverService.retrieveRelevantChunksWithStats(
+                question,
+                chatContext.candidateChunks(),
+                topKChunks,
+                embedOutcome
+        );
+        List<ChunkCandidate> topChunks = retrieval.chunks();
+
+        boolean cacheHit = chatContext.chunkCacheHit() || retrieval.anyCacheHit();
+        long dbReadMs = chatContext.dbReadMs() + retrieval.dbReadMs();
+        long embeddingMs = retrieval.embeddingMs();
 
         String chatModel = resolveFastModel();
 
         if (topChunks.isEmpty() && !allowExternal) {
-            return aiChatTxService.saveAssistantTurn(
+            long dbWrite2StartNs = System.nanoTime();
+            AiChatAnswerResponse response = aiChatTxService.saveAssistantTurn(
                     chatId,
                     NOT_ENOUGH_INFO_ANSWER,
                     false,
@@ -248,21 +304,40 @@ public class AiChatServiceImpl implements AiChatService {
                     chatModel,
                     PROMPT_VERSION_CHAT
             );
+            long dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
+            AiTelemetryLogger.log(
+                    log,
+                    traceId,
+                    "CHAT",
+                    chatModel,
+                    cacheHit,
+                    dbReadMs,
+                    embeddingMs,
+                    0L,
+                    dbWrite1Ms + dbWrite2Ms,
+                    AiTelemetryLogger.elapsedMs(totalStartNs),
+                    TokenUsage.EMPTY
+            );
+            return response;
         }
 
         List<ChunkCandidate> promptChunks = topChunks.isEmpty()
-                ? prepared.candidateChunks().stream().limit(3).toList()
+                ? chatContext.candidateChunks().stream().limit(3).toList()
                 : topChunks;
+        Long fallbackChunkId = promptChunks.isEmpty() ? null : promptChunks.get(0).chunkId();
 
-        String rawJson = callGeminiStructuredJson(
+        long geminiStartNs = System.nanoTime();
+        GeminiGenerationResult genResult = callGeminiStructuredJson(
                 chatModel,
                 buildChatSystemPrompt(allowExternal),
-                buildChatUserPrompt(question, allowExternal, prepared.recentHistory(), promptChunks),
+                buildChatUserPrompt(question, allowExternal, chatContext.recentHistory(), promptChunks),
                 buildChatResponseSchema()
         );
+        long geminiTotalMs = AiTelemetryLogger.elapsedMs(geminiStartNs);
 
-        ParsedChatOutput parsed = parseChatResponse(rawJson, promptChunks, allowExternal);
-        return aiChatTxService.saveAssistantTurn(
+        ParsedChatOutput parsed = parseChatResponse(genResult.content(), promptChunks, fallbackChunkId, allowExternal);
+        long dbWrite2StartNs = System.nanoTime();
+        AiChatAnswerResponse response = aiChatTxService.saveAssistantTurn(
                 chatId,
                 parsed.answer(),
                 parsed.grounded(),
@@ -271,6 +346,22 @@ public class AiChatServiceImpl implements AiChatService {
                 chatModel,
                 PROMPT_VERSION_CHAT
         );
+        long dbWrite2Ms = AiTelemetryLogger.elapsedMs(dbWrite2StartNs);
+
+        AiTelemetryLogger.log(
+                log,
+                traceId,
+                "CHAT",
+                chatModel,
+                cacheHit,
+                dbReadMs,
+                embeddingMs,
+                geminiTotalMs,
+                dbWrite1Ms + dbWrite2Ms,
+                AiTelemetryLogger.elapsedMs(totalStartNs),
+                genResult.usage()
+        );
+        return response;
     }
 
     private String resolveFastModel() {
@@ -278,21 +369,24 @@ public class AiChatServiceImpl implements AiChatService {
         return StringUtils.hasText(fast) ? fast : geminiClientService.getModel();
     }
 
-    private String callGeminiStructuredJson(
+    private GeminiGenerationResult callGeminiStructuredJson(
             String targetModel,
             String systemPrompt,
             String userPrompt,
             Map<String, Object> schema) {
-        String defaultModel = geminiClientService.getModel();
-        if (!StringUtils.hasText(targetModel) || targetModel.equals(defaultModel)) {
-            return geminiClientService.generateStructuredJson(systemPrompt, userPrompt, schema);
-        }
-        return geminiClientService.generateStructuredJson(targetModel, systemPrompt, userPrompt, schema);
+        return geminiClientService.generateStructuredJsonWithMetadata(
+                GeminiTask.CHAT,
+                targetModel,
+                systemPrompt,
+                userPrompt,
+                schema
+        );
     }
 
     private ParsedChatOutput parseChatResponse(
             String rawJson,
             List<ChunkCandidate> promptChunks,
+            Long fallbackChunkId,
             boolean allowExternal) {
         try {
             JsonNode root = objectMapper.readTree(rawJson);
@@ -324,7 +418,9 @@ public class AiChatServiceImpl implements AiChatService {
                         }
                     }
                 }
-                if (selectedIds.isEmpty()) {
+                if (selectedIds.isEmpty() && fallbackChunkId != null && byId.containsKey(fallbackChunkId)) {
+                    selectedIds.add(fallbackChunkId);
+                } else if (selectedIds.isEmpty()) {
                     selectedIds.add(promptChunks.get(0).chunkId());
                 }
                 for (Long id : selectedIds) {
@@ -352,24 +448,14 @@ public class AiChatServiceImpl implements AiChatService {
 
     private String buildChatSystemPrompt(boolean allowExternal) {
         String externalRule = allowExternal
-                ? """
-                  Khi allowExternalKnowledge=true, nếu cần giải thích mở rộng từ kiến thức bên ngoài tài liệu,
-                  hãy đặt toàn bộ phần mở rộng đó vào riêng trường `aiAddedNote` với tiền tố "Phần giải thích thêm của AI: ".
-                  """
-                : """
-                  Khi allowExternalKnowledge=false, chỉ được kết luận dựa trên tài liệu được cung cấp.
-                  Nếu tài liệu không chứa thông tin trả lời câu hỏi, bắt buộc đặt grounded=false, citedChunkIds=[]
-                  và answer="Tài liệu hiện tại chưa có thông tin để kết luận".
-                  """;
+                ? "Nếu cần mở rộng ngoài tài liệu, đặt toàn bộ phần mở rộng vào `aiAddedNote` với tiền tố \"Phần giải thích thêm của AI: \"."
+                : "Không suy diễn ngoài tài liệu. Nếu thiếu thông tin để kết luận, đặt grounded=false, citedChunkIds=[] và answer=\""
+                        + NOT_ENOUGH_INFO_ANSWER + "\".";
 
-        return """
-                Bạn là trợ lý hỏi đáp học tập AI trả lời hoàn toàn bằng tiếng Việt phổ thông.
-                Quy tắc bắt buộc:
-                1. Luôn trả về JSON hợp lệ theo schema.
-                2. Trường `answer` chỉ chứa nội dung được chứng minh từ các đoạn tài liệu đính kèm.
-                3. Liệt kê chính xác `chunkId` đã dùng trong mảng `citedChunkIds`.
-                4. %s
-                """.formatted(externalRule);
+        return "Trợ lý học tập AI. Trả lời súc tích bằng tiếng Việt phổ thông theo JSON schema.\n"
+                + "- `answer`: chỉ nêu nội dung được chứng minh từ tài liệu.\n"
+                + "- `citedChunkIds`: danh sách `chunkId` đã dùng.\n"
+                + "- " + externalRule;
     }
 
     private String buildChatUserPrompt(
@@ -378,7 +464,34 @@ public class AiChatServiceImpl implements AiChatService {
             List<ChatHistoryTurn> history,
             List<ChunkCandidate> chunks) {
         StringBuilder sb = new StringBuilder();
-        if (!history.isEmpty()) {
+        sb.append("Tài liệu tham chiếu:\n");
+        if (chunks.isEmpty()) {
+            sb.append("(Không có đoạn tài liệu phù hợp)\n\n");
+        } else {
+            List<ChunkCandidate> orderedChunks = chunks.stream()
+                    .sorted(Comparator.comparing(ChunkCandidate::materialId, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparingInt(ChunkCandidate::chunkIndex))
+                    .toList();
+            int contextChars = 0;
+            for (int i = 0; i < orderedChunks.size(); i++) {
+                ChunkCandidate chunk = orderedChunks.get(i);
+                String block = String.format(
+                        "[chunkId=%d | materialId=%d | file=%s | page=%s]\n%s\n\n",
+                        chunk.chunkId(),
+                        chunk.materialId(),
+                        chunk.fileName(),
+                        chunk.pageFrom() != null ? chunk.pageFrom() : "N/A",
+                        chunk.content()
+                );
+                if (i > 0 && contextChars + block.length() > maxContextChars) {
+                    break;
+                }
+                sb.append(block);
+                contextChars += block.length();
+            }
+        }
+
+        if (history != null && !history.isEmpty()) {
             List<String> selectedHistoryLines = new ArrayList<>();
             int historyChars = 0;
             for (int i = history.size() - 1; i >= 0; i--) {
@@ -396,7 +509,7 @@ public class AiChatServiceImpl implements AiChatService {
             }
             if (!selectedHistoryLines.isEmpty()) {
                 Collections.reverse(selectedHistoryLines);
-                sb.append("Lịch sử hội thoại gần nhất:\n");
+                sb.append("Hội thoại gần nhất:\n");
                 for (String line : selectedHistoryLines) {
                     sb.append(line);
                 }
@@ -405,29 +518,7 @@ public class AiChatServiceImpl implements AiChatService {
         }
 
         sb.append("allowExternalKnowledge: ").append(allowExternal).append("\n");
-        sb.append("Câu hỏi hiện tại: ").append(question).append("\n\n");
-        sb.append("Các đoạn tài liệu trích xuất liên quan:\n");
-        if (chunks.isEmpty()) {
-            sb.append("(Không tìm thấy đoạn tài liệu phù hợp)\n");
-        } else {
-            int contextChars = 0;
-            for (int i = 0; i < chunks.size(); i++) {
-                ChunkCandidate chunk = chunks.get(i);
-                String block = String.format(
-                        "[chunkId=%d | materialId=%d | file=%s | page=%s]\n%s\n\n",
-                        chunk.chunkId(),
-                        chunk.materialId(),
-                        chunk.fileName(),
-                        chunk.pageFrom() != null ? chunk.pageFrom() : "N/A",
-                        chunk.content()
-                );
-                if (i > 0 && contextChars + block.length() > maxContextChars) {
-                    break;
-                }
-                sb.append(block);
-                contextChars += block.length();
-            }
-        }
+        sb.append("Câu hỏi: ").append(question);
         return sb.toString();
     }
 

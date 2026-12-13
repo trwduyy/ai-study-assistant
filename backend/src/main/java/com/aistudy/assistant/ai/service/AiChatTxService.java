@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -34,7 +35,7 @@ import java.util.stream.Collectors;
 
 /**
  * Short-lived transactional persistence helper for grounded AI chat turns.
- * Ensures DB connections are never kept open while calling Gemini.
+ * Ensures DB connections are never kept open while calling Gemini or Embedding APIs.
  */
 @Slf4j
 @Service
@@ -47,6 +48,7 @@ public class AiChatTxService {
     private final AiMessageSourceRepository aiMessageSourceRepository;
     private final MaterialRepository materialRepository;
     private final MaterialChunkRepository materialChunkRepository;
+    private final AiRagCacheService ragCacheService;
     private final int maxHistoryTurns;
 
     @Autowired
@@ -56,12 +58,14 @@ public class AiChatTxService {
             AiMessageSourceRepository aiMessageSourceRepository,
             MaterialRepository materialRepository,
             MaterialChunkRepository materialChunkRepository,
+            AiRagCacheService ragCacheService,
             @Value("${app.rag.max-history-turns:4}") int maxHistoryTurns) {
         this.aiChatRepository = aiChatRepository;
         this.aiChatMessageRepository = aiChatMessageRepository;
         this.aiMessageSourceRepository = aiMessageSourceRepository;
         this.materialRepository = materialRepository;
         this.materialChunkRepository = materialChunkRepository;
+        this.ragCacheService = ragCacheService != null ? ragCacheService : AiRagCacheService.disabled();
         this.maxHistoryTurns = Math.min(Math.max(maxHistoryTurns, 1), 10);
     }
 
@@ -77,6 +81,7 @@ public class AiChatTxService {
                 aiMessageSourceRepository,
                 materialRepository,
                 materialChunkRepository,
+                AiRagCacheService.disabled(),
                 DEFAULT_MAX_HISTORY_TURNS
         );
     }
@@ -89,6 +94,95 @@ public class AiChatTxService {
             List<ChunkCandidate> candidateChunks,
             List<ChatHistoryTurn> recentHistory
     ) {
+    }
+
+    public record SavedUserTurn(
+            Long chatId,
+            Long userMessageId,
+            List<Long> targetMaterialIds
+    ) {
+    }
+
+    public record LoadedChatContext(
+            List<ChunkCandidate> candidateChunks,
+            List<ChatHistoryTurn> recentHistory,
+            long dbReadMs,
+            boolean chunkCacheHit
+    ) {
+    }
+
+    @Transactional
+    public SavedUserTurn saveUserTurnAndResolveMaterials(
+            Long chatId,
+            Long userId,
+            String questionContent,
+            List<Long> requestedMaterialIds) {
+        AiChat chat = aiChatRepository.findWithDetailsById(chatId)
+                .orElseThrow(() -> new AppException(ErrorCode.AI_CHAT_NOT_FOUND));
+        if (!chat.getUser().getId().equals(userId)) {
+            throw new AppException(ErrorCode.NOT_RESOURCE_OWNER);
+        }
+
+        List<Long> targetMaterialIds = resolveTargetMaterialIds(chat, userId, requestedMaterialIds);
+
+        AiChatMessage userMessage = AiChatMessage.builder()
+                .chat(chat)
+                .role(AiMessageRole.USER)
+                .content(questionContent)
+                .grounded(Boolean.TRUE)
+                .build();
+        userMessage = aiChatMessageRepository.save(userMessage);
+
+        return new SavedUserTurn(chatId, userMessage.getId(), targetMaterialIds);
+    }
+
+    @Transactional(readOnly = true)
+    public LoadedChatContext loadChatContext(
+            Long chatId,
+            Long beforeMessageId,
+            List<Long> targetMaterialIds) {
+        long dbStartNs = System.nanoTime();
+        List<ChatHistoryTurn> history = loadRecentHistoryInternal(chatId, beforeMessageId);
+
+        if (targetMaterialIds == null || targetMaterialIds.isEmpty()) {
+            return new LoadedChatContext(List.of(), history, AiTelemetryLogger.elapsedMs(dbStartNs), false);
+        }
+
+        Map<Long, List<ChunkCandidate>> chunksByMaterial = new LinkedHashMap<>();
+        List<Long> missedMaterialIds = new ArrayList<>();
+        boolean chunkCacheHit = false;
+
+        for (Long materialId : targetMaterialIds) {
+            List<ChunkCandidate> cached = ragCacheService.getMaterialChunks(materialId);
+            if (cached != null) {
+                chunksByMaterial.put(materialId, cached);
+                chunkCacheHit = true;
+            } else {
+                missedMaterialIds.add(materialId);
+            }
+        }
+
+        if (!missedMaterialIds.isEmpty()) {
+            List<ChunkCandidate> loaded = materialChunkRepository.findChunkCandidatesByMaterialIdIn(missedMaterialIds);
+            Map<Long, List<ChunkCandidate>> grouped = loaded.stream()
+                    .collect(Collectors.groupingBy(ChunkCandidate::materialId));
+            for (Long missedId : missedMaterialIds) {
+                List<ChunkCandidate> matChunks = grouped.getOrDefault(missedId, List.of());
+                ragCacheService.putMaterialChunks(missedId, matChunks);
+                chunksByMaterial.put(missedId, matChunks);
+            }
+        }
+
+        List<ChunkCandidate> orderedCandidates = new ArrayList<>();
+        for (Long materialId : targetMaterialIds) {
+            List<ChunkCandidate> matChunks = chunksByMaterial.get(materialId);
+            if (matChunks != null && !matChunks.isEmpty()) {
+                orderedCandidates.addAll(matChunks);
+            }
+        }
+
+        long dbReadMs = AiTelemetryLogger.elapsedMs(dbStartNs);
+        return new LoadedChatContext(orderedCandidates, history, dbReadMs, chunkCacheHit);
     }
 
     @Transactional
@@ -108,15 +202,7 @@ public class AiChatTxService {
                 ? List.of()
                 : materialChunkRepository.findChunkCandidatesByMaterialIdIn(targetMaterialIds);
 
-        List<AiChatMessage> recent = aiChatMessageRepository.findRecentMessages(
-                chatId,
-                null,
-                PageRequest.of(0, maxHistoryTurns)
-        );
-        List<ChatHistoryTurn> history = new ArrayList<>(recent.stream()
-                .map(msg -> new ChatHistoryTurn(msg.getRole(), msg.getContent()))
-                .toList());
-        Collections.reverse(history);
+        List<ChatHistoryTurn> history = loadRecentHistoryInternal(chatId, null);
 
         AiChatMessage userMessage = AiChatMessage.builder()
                 .chat(chat)
@@ -187,6 +273,19 @@ public class AiChatTxService {
                 assistantMessage.getPromptVersion(),
                 assistantMessage.getCreatedAt()
         );
+    }
+
+    private List<ChatHistoryTurn> loadRecentHistoryInternal(Long chatId, Long beforeMessageId) {
+        List<AiChatMessage> recent = aiChatMessageRepository.findRecentMessages(
+                chatId,
+                beforeMessageId,
+                PageRequest.of(0, maxHistoryTurns)
+        );
+        List<ChatHistoryTurn> history = new ArrayList<>(recent.stream()
+                .map(msg -> new ChatHistoryTurn(msg.getRole(), msg.getContent()))
+                .toList());
+        Collections.reverse(history);
+        return history;
     }
 
     private List<Long> resolveTargetMaterialIds(

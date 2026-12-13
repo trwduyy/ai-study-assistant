@@ -1,5 +1,6 @@
 package com.aistudy.assistant.learning.service;
 
+import com.aistudy.assistant.ai.service.AiRagCacheService;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
 import com.aistudy.assistant.identity.entity.User;
@@ -71,6 +72,9 @@ class MaterialServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private AiRagCacheService ragCacheService;
+
     private MaterialServiceImpl materialService;
 
     private User ownerUser;
@@ -101,7 +105,8 @@ class MaterialServiceTest {
                 fileStorageService,
                 new LearningMapper(),
                 immediateTxTemplate,
-                eventPublisher
+                eventPublisher,
+                ragCacheService
         );
 
         ownerUser = User.builder()
@@ -217,6 +222,21 @@ class MaterialServiceTest {
                 () -> materialService.getMaterialContent(401L, null, null, PageRequest.of(0, 10))
         );
         assertEquals(ErrorCode.TEXT_NOT_EXTRACTED, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Should evict material RAG cache on deleteMaterial and reextractMaterial")
+    void deleteAndReextract_EvictMaterialCache(@org.junit.jupiter.api.io.TempDir Path tempDir) throws Exception {
+        Path realFile = tempDir.resolve("doc.pdf");
+        java.nio.file.Files.writeString(realFile, "content");
+        when(materialRepository.findByIdAndDeletedAtIsNull(401L)).thenReturn(Optional.of(ownedMaterial));
+        when(fileStorageService.resolvePath("1/uuid_Mang-may-tinh.pdf")).thenReturn(realFile);
+        when(materialRepository.save(any(Material.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        materialService.reextractMaterial(401L);
+        materialService.deleteMaterial(401L);
+
+        verify(ragCacheService, org.mockito.Mockito.times(2)).evictMaterial(401L);
     }
 
     private void authenticateAs(User user) {
