@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
     Users,
@@ -176,6 +176,9 @@ export const ClassDetailPage: React.FC = () => {
     const [quickQuizMaterialIds, setQuickQuizMaterialIds] = useState<number[]>([]);
     const [isGeneratingQuickQuiz, setIsGeneratingQuickQuiz] = useState<boolean>(false);
     const [deletingQuizId, setDeletingQuizId] = useState<number | null>(null);
+    const lastAutoQuickQuizTitleRef = useRef<string>("");
+    const quickQuizTitleRef = useRef<string>(quickQuizTitle);
+    quickQuizTitleRef.current = quickQuizTitle;
 
     // -------------------------------------------------------------------------
     // TAB 5: Thành viên & Yêu cầu chờ duyệt (Members)
@@ -527,6 +530,32 @@ export const ClassDetailPage: React.FC = () => {
         await handleOpenCreateTestWithQuiz();
     };
 
+    const handleToggleQuickQuizMaterial = (materialId: number, checked: boolean) => {
+        setQuickQuizMaterialIds((prev) =>
+            checked ? (prev.includes(materialId) ? prev : [...prev, materialId]) : prev.filter((id) => id !== materialId)
+        );
+    };
+
+    useEffect(() => {
+        const firstSelectedId = quickQuizMaterialIds[0];
+        const firstMaterial =
+            firstSelectedId !== undefined
+                ? materials.find((m) => m.id === firstSelectedId)
+                : undefined;
+        const nextSuggestedTitle = firstMaterial
+            ? `Quiz - ${firstMaterial.fileName.replace(/\.[^.]+$/, "")}`
+            : "";
+
+        const currentTitle = quickQuizTitleRef.current;
+        const shouldAutoUpdate =
+            !currentTitle.trim() || currentTitle === lastAutoQuickQuizTitleRef.current;
+
+        if (shouldAutoUpdate && currentTitle !== nextSuggestedTitle) {
+            setQuickQuizTitle(nextSuggestedTitle);
+        }
+        lastAutoQuickQuizTitleRef.current = nextSuggestedTitle;
+    }, [quickQuizMaterialIds, materials]);
+
     const handleGenerateQuizFromClassMaterials = async () => {
         if (quickQuizMaterialIds.length === 0) {
             toast.error("Vui lòng chọn ít nhất một tài liệu lớp để tạo Quiz.");
@@ -589,6 +618,7 @@ export const ClassDetailPage: React.FC = () => {
             setQuickQuizTitle("");
             setQuickQuizTopic("");
             setQuickQuizMaterialIds([]);
+            lastAutoQuickQuizTitleRef.current = "";
         } catch (err: unknown) {
             toast.error(getFriendlyErrorMessage(err, "Tạo Quiz từ tài liệu lớp thất bại."));
         } finally {
@@ -1237,18 +1267,12 @@ export const ClassDetailPage: React.FC = () => {
                                                     <input
                                                         type="checkbox"
                                                         checked={checked}
-                                                        onChange={(e) => {
-                                                            setQuickQuizMaterialIds((prev) =>
+                                                        onChange={(e) =>
+                                                            handleToggleQuickQuizMaterial(
+                                                                mat.id,
                                                                 e.target.checked
-                                                                    ? [...prev, mat.id]
-                                                                    : prev.filter((id) => id !== mat.id)
-                                                            );
-                                                            if (e.target.checked && !quickQuizTitle.trim()) {
-                                                                setQuickQuizTitle(
-                                                                    `Quiz - ${mat.fileName.replace(/\.[^.]+$/, "")}`
-                                                                );
-                                                            }
-                                                        }}
+                                                            )
+                                                        }
                                                         disabled={isGeneratingQuickQuiz}
                                                         className="rounded text-primary focus:ring-primary h-3.5 w-3.5 shrink-0"
                                                     />
@@ -2120,18 +2144,12 @@ export const ClassDetailPage: React.FC = () => {
                                                                 <input
                                                                     type="checkbox"
                                                                     checked={checked}
-                                                                    onChange={(e) => {
-                                                                        setQuickQuizMaterialIds((prev) =>
+                                                                    onChange={(e) =>
+                                                                        handleToggleQuickQuizMaterial(
+                                                                            mat.id,
                                                                             e.target.checked
-                                                                                ? [...prev, mat.id]
-                                                                                : prev.filter((id) => id !== mat.id)
-                                                                        );
-                                                                        if (e.target.checked && !quickQuizTitle.trim()) {
-                                                                            setQuickQuizTitle(
-                                                                                `Quiz - ${mat.fileName.replace(/\.[^.]+$/, "")}`
-                                                                            );
-                                                                        }
-                                                                    }}
+                                                                        )
+                                                                    }
                                                                     disabled={isGeneratingQuickQuiz}
                                                                     className="rounded text-primary focus:ring-primary h-3.5 w-3.5"
                                                                 />
@@ -2439,18 +2457,12 @@ export const ClassDetailPage: React.FC = () => {
                                                             <input
                                                                 type="checkbox"
                                                                 checked={checked}
-                                                                onChange={(e) => {
-                                                                    setQuickQuizMaterialIds((prev) =>
+                                                                onChange={(e) =>
+                                                                    handleToggleQuickQuizMaterial(
+                                                                        mat.id,
                                                                         e.target.checked
-                                                                            ? [...prev, mat.id]
-                                                                            : prev.filter((id) => id !== mat.id)
-                                                                    );
-                                                                    if (e.target.checked && !quickQuizTitle.trim()) {
-                                                                        setQuickQuizTitle(
-                                                                            `Quiz - ${mat.fileName.replace(/\.[^.]+$/, "")}`
-                                                                        );
-                                                                    }
-                                                                }}
+                                                                    )
+                                                                }
                                                                 disabled={isGeneratingQuickQuiz}
                                                                 className="rounded text-primary focus:ring-primary h-3.5 w-3.5 shrink-0"
                                                             />
