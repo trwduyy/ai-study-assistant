@@ -1,14 +1,19 @@
 import apiClient from "./apiClient";
 import {
     AdminClassItem,
+    AdminClassroomDetail,
     AdminCreateUserRequest,
     AdminImportConfirmResponse,
     AdminResetPasswordRequest,
+    AdminUpdateClassroomRequest,
     AdminUpdateUserRequest,
     AdminUserItem,
     ApiResponse,
     AuditLogItem,
+    ClassMember,
+    ClassRole,
     ClassroomStatus,
+    CreateClassroomRequest,
     CreateReportRequest,
     PageMeta,
     ReportItem,
@@ -111,6 +116,8 @@ export const adminService = {
     async listClasses(params?: {
         status?: ClassroomStatus;
         keyword?: string;
+        subject?: string;
+        ownerId?: number;
         page?: number;
         size?: number;
     }): Promise<{ items: AdminClassItem[]; meta?: PageMeta | null }> {
@@ -118,6 +125,8 @@ export const adminService = {
             params: {
                 status: params?.status,
                 keyword: params?.keyword || undefined,
+                subject: params?.subject || undefined,
+                ownerId: params?.ownerId || undefined,
                 page: params?.page ?? 0,
                 size: params?.size ?? 20
             }
@@ -126,6 +135,54 @@ export const adminService = {
             items: response.data.data ?? [],
             meta: response.data.meta
         };
+    },
+
+    async getClassroomDetail(classId: number): Promise<AdminClassroomDetail> {
+        const response = await apiClient.get<ApiResponse<AdminClassroomDetail>>(
+            `/admin/classes/${classId}`
+        );
+        return response.data.data;
+    },
+
+    async createClassroom(data: CreateClassroomRequest): Promise<AdminClassItem> {
+        const response = await apiClient.post<ApiResponse<AdminClassItem>>(
+            "/admin/classes",
+            data
+        );
+        return response.data.data;
+    },
+
+    async updateClassroom(
+        classId: number,
+        data: AdminUpdateClassroomRequest
+    ): Promise<AdminClassItem> {
+        const response = await apiClient.put<ApiResponse<AdminClassItem>>(
+            `/admin/classes/${classId}`,
+            data,
+            {
+                headers: {
+                    "If-Match": `"${data.version}"`
+                }
+            }
+        );
+        return response.data.data;
+    },
+
+    async transferClassroomOwner(
+        classId: number,
+        ownerId: number,
+        version: number
+    ): Promise<AdminClassroomDetail> {
+        const response = await apiClient.put<ApiResponse<AdminClassroomDetail>>(
+            `/admin/classes/${classId}/owner`,
+            { ownerId, version },
+            {
+                headers: {
+                    "If-Match": `"${version}"`
+                }
+            }
+        );
+        return response.data.data;
     },
 
     async updateClassroomStatus(
@@ -143,6 +200,42 @@ export const adminService = {
             }
         );
         return response.data.data;
+    },
+
+    async getClassroomMembers(
+        classId: number,
+        params?: {
+            role?: ClassRole;
+            page?: number;
+            size?: number;
+        }
+    ): Promise<{ items: ClassMember[]; meta?: PageMeta | null }> {
+        const response = await apiClient.get<ApiResponse<ClassMember[]>>(
+            `/admin/classes/${classId}/members`,
+            {
+                params: {
+                    role: params?.role || undefined,
+                    page: params?.page ?? 0,
+                    size: params?.size ?? 20
+                }
+            }
+        );
+        return {
+            items: response.data.data ?? [],
+            meta: response.data.meta
+        };
+    },
+
+    async addClassroomCoTeacher(classId: number, userId: number): Promise<ClassMember> {
+        const response = await apiClient.post<ApiResponse<ClassMember>>(
+            `/admin/classes/${classId}/co-teachers`,
+            { userId }
+        );
+        return response.data.data;
+    },
+
+    async removeClassroomMember(classId: number, userId: number): Promise<void> {
+        await apiClient.delete<ApiResponse<null>>(`/admin/classes/${classId}/members/${userId}`);
     },
 
     // -------------------------------------------------------------

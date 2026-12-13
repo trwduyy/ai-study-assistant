@@ -110,6 +110,21 @@ public class NotificationWorker {
                     "Bạn được phân công đồng giảng dạy",
                     "Bạn đã được thêm làm giảng viên đồng giảng dạy của lớp " + className + "."
             );
+            case "CLASS_OWNER_ASSIGNED" -> new NotificationText(
+                    "Bạn được phân công chủ nhiệm lớp",
+                    "Quản trị viên đã phân công bạn làm giảng viên chủ nhiệm lớp " + className + "."
+            );
+            case "CLASS_MEMBER_REMOVED" -> new NotificationText(
+                    "Thay đổi thành viên lớp học",
+                    "Bạn đã được Quản trị viên gỡ khỏi lớp " + className + "."
+            );
+            case "ADMIN_CLASSROOM_STATUS_UPDATED" -> {
+                String statusLabel = str(payload.get("statusLabel"), str(payload.get("newStatus"), "mới"));
+                yield new NotificationText(
+                        "Cập nhật trạng thái lớp " + className,
+                        "Trạng thái lớp " + className + " đã được Quản trị viên chuyển sang \"" + statusLabel + "\"."
+                );
+            }
             case "CLASS_POST_CREATED" -> new NotificationText(
                     "Thông báo mới trong lớp " + className,
                     authorName + " vừa đăng \"" + title + "\" lên bảng tin."

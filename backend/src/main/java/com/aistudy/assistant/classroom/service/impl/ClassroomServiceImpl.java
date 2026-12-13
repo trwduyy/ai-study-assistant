@@ -39,6 +39,7 @@ import com.aistudy.assistant.classroom.repository.ClassPostRepository;
 import com.aistudy.assistant.classroom.repository.ClassroomRepository;
 import com.aistudy.assistant.classroom.service.ClassroomAccessService;
 import com.aistudy.assistant.classroom.service.ClassroomService;
+import com.aistudy.assistant.classroom.support.ClassroomCodeGenerator;
 import com.aistudy.assistant.common.dto.FieldErrorDetail;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
@@ -71,7 +72,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,11 +88,6 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class ClassroomServiceImpl implements ClassroomService {
-
-    private static final String CLASS_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    private static final int CLASS_CODE_LENGTH = 8;
-    private static final int MAX_CODE_GENERATION_ATTEMPTS = 20;
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final ClassroomRepository classroomRepository;
     private final ClassMemberRepository classMemberRepository;
@@ -848,22 +843,7 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     private String generateUniqueClassCode() {
-        for (int attempt = 0; attempt < MAX_CODE_GENERATION_ATTEMPTS; attempt++) {
-            String candidate = randomClassCode();
-            if (!classroomRepository.existsByCode(candidate)) {
-                return candidate;
-            }
-        }
-        throw new AppException(ErrorCode.INTERNAL_ERROR, "Không thể sinh mã lớp học duy nhất. Vui lòng thử lại.");
-    }
-
-    private String randomClassCode() {
-        StringBuilder sb = new StringBuilder(CLASS_CODE_LENGTH);
-        for (int i = 0; i < CLASS_CODE_LENGTH; i++) {
-            int idx = SECURE_RANDOM.nextInt(CLASS_CODE_ALPHABET.length());
-            sb.append(CLASS_CODE_ALPHABET.charAt(idx));
-        }
-        return sb.toString();
+        return ClassroomCodeGenerator.generateUnique(classroomRepository::existsByCode);
     }
 
     private void validateDateRange(Instant startAt, Instant endAt) {

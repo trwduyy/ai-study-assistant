@@ -1,5 +1,5 @@
 import { UserRole, UserStatus } from "./auth";
-import { ClassroomStatus } from "./classroom";
+import { ClassMember, ClassroomStatus } from "./classroom";
 
 export interface AdminUserItem {
     id: number;
@@ -162,7 +162,7 @@ export interface AdminClassItem {
     code: string;
     name: string;
     description: string | null;
-    subject: string;
+    subject: string | null;
     status: ClassroomStatus;
     ownerId: number;
     ownerName: string;
@@ -171,6 +171,54 @@ export interface AdminClassItem {
     version: number;
     createdAt: string;
     updatedAt: string;
+}
+
+export interface AdminClassroomOwner {
+    id: number;
+    fullName: string;
+    email: string;
+    userCode: string | null;
+    avatarUrl: string | null;
+}
+
+export interface AdminClassroomStats {
+    totalActiveMembers: number;
+    studentCount: number;
+    coTeacherCount: number;
+    assignmentCount: number;
+    testCount: number;
+    openReportCount: number;
+    totalReportCount: number;
+}
+
+export interface AdminClassroomDetail {
+    id: number;
+    code: string;
+    name: string;
+    description: string | null;
+    subject: string | null;
+    avatarUrl: string | null;
+    startAt: string | null;
+    endAt: string | null;
+    status: ClassroomStatus;
+    owner: AdminClassroomOwner | null;
+    coTeachers: ClassMember[];
+    stats: AdminClassroomStats;
+    relatedReports: ReportItem[];
+    version: number;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface AdminUpdateClassroomRequest {
+    name: string;
+    description?: string;
+    subject?: string;
+    avatarUrl?: string;
+    startAt?: string;
+    endAt?: string;
+    ownerId?: number;
+    version: number;
 }
 
 export type ReportType = "AI_INACCURATE" | "CLASS_ABUSE" | "CHAT_ABUSE" | "OTHER" | (string & {});

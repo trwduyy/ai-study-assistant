@@ -40,6 +40,8 @@ public interface ClassTestRepository extends JpaRepository<ClassTest, Long> {
     @EntityGraph(attributePaths = {"classroom", "quiz", "quiz.owner", "assignment"})
     Optional<ClassTest> findWithDetailsById(Long id);
 
+    long countByClassroomId(Long classId);
+
     @Query(
             value = """
                     SELECT new com.aistudy.assistant.assignment.dto.ClassTestResponse(

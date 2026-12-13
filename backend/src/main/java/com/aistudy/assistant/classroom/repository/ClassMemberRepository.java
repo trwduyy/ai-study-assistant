@@ -63,6 +63,8 @@ public interface ClassMemberRepository extends JpaRepository<ClassMember, Long> 
 
     long countByClassroomIdAndStatus(Long classId, ClassMemberStatus status);
 
+    long countByClassroomIdAndStatusAndClassRole(Long classId, ClassMemberStatus status, ClassRole classRole);
+
     @Query("""
             SELECT COUNT(DISTINCT cm.classroom.id)
             FROM ClassMember cm

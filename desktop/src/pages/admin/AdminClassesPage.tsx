@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
     Archive,
     BookOpen,
     Check,
     Copy,
     DoorOpen,
+    Eye,
+    FileClock,
     FileSpreadsheet,
     Lock,
     Plus,
+    RotateCcw,
     Search,
     Settings2,
     Users
 } from "lucide-react";
 import { toast } from "sonner";
 import adminService from "../../services/adminService";
-import classroomService from "../../services/classroomService";
-import { AdminClassItem, AdminUserItem, Classroom, ClassroomStatus } from "../../types";
+import { AdminClassItem, AdminUserItem, ClassroomStatus } from "../../types";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
@@ -33,8 +36,17 @@ import { Pagination } from "../../components/ui/pagination";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
+import { AdminClassDetailModal } from "../../components/admin/AdminClassDetailModal";
 import { TimetableImportModal } from "../../components/admin/TimetableImportModal";
 import { getFriendlyErrorMessage } from "../../utils/errorMessages";
+
+interface StatusTargetClass {
+    id: number;
+    name: string;
+    code: string;
+    status: ClassroomStatus;
+    version: number;
+}
 
 function getClassStatusBadge(status: ClassroomStatus): React.ReactNode {
     switch (status) {
@@ -61,18 +73,41 @@ function getClassStatusBadge(status: ClassroomStatus): React.ReactNode {
 }
 
 export const AdminClassesPage: React.FC = () => {
+    const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+
     const [classes, setClasses] = useState<AdminClassItem[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
+    // Filters
     const [keyword, setKeyword] = useState<string>("");
+    const [appliedKeyword, setAppliedKeyword] = useState<string>("");
+    const [subjectFilter, setSubjectFilter] = useState<string>("");
+    const [appliedSubject, setAppliedSubject] = useState<string>("");
+    const [ownerFilter, setOwnerFilter] = useState<string>("");
     const [statusFilter, setStatusFilter] = useState<"ALL" | ClassroomStatus>("ALL");
     const [page, setPage] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
     const [totalElements, setTotalElements] = useState<number>(0);
 
-    // Status Modal
-    const [selectedClass, setSelectedClass] = useState<AdminClassItem | null>(null);
+    // Copy code helper
+    const [copiedClassId, setCopiedClassId] = useState<number | null>(null);
+
+    // Active teachers list (shared across filter, create modal & detail modal)
+    const [teachers, setTeachers] = useState<AdminUserItem[]>([]);
+    const [isLoadingTeachers, setIsLoadingTeachers] = useState<boolean>(false);
+
+    // Detail Modal
+    const [detailClassId, setDetailClassId] = useState<number | null>(() => {
+        const param = searchParams.get("classId");
+        const parsed = param ? Number(param) : NaN;
+        return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+    });
+    const [detailRefreshSignal, setDetailRefreshSignal] = useState<number>(0);
+
+    // Status Confirmation Modal
+    const [selectedClass, setSelectedClass] = useState<StatusTargetClass | null>(null);
     const [targetStatus, setTargetStatus] = useState<ClassroomStatus>("CLOSED");
     const [isUpdating, setIsUpdating] = useState<boolean>(false);
 
@@ -88,16 +123,45 @@ export const AdminClassesPage: React.FC = () => {
     const [startDate, setStartDate] = useState<string>("");
     const [endDate, setEndDate] = useState<string>("");
     const [isCreating, setIsCreating] = useState<boolean>(false);
-    const [createdClass, setCreatedClass] = useState<Classroom | null>(null);
+    const [createdClass, setCreatedClass] = useState<AdminClassItem | null>(null);
     const [hasCopiedCode, setHasCopiedCode] = useState<boolean>(false);
-    const [teachers, setTeachers] = useState<AdminUserItem[]>([]);
-    const [isLoadingTeachers, setIsLoadingTeachers] = useState<boolean>(false);
+
+    const loadActiveTeachers = useCallback(async () => {
+        try {
+            setIsLoadingTeachers(true);
+            const res = await adminService.listUsers({
+                role: "TEACHER",
+                status: "ACTIVE",
+                page: 0,
+                size: 100
+            });
+            setTeachers(res.items);
+        } catch {
+            // Non-blocking for main table; create modal warns if empty
+        } finally {
+            setIsLoadingTeachers(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadActiveTeachers();
+    }, [loadActiveTeachers]);
+
+    useEffect(() => {
+        const param = searchParams.get("classId");
+        const parsed = param ? Number(param) : NaN;
+        if (Number.isInteger(parsed) && parsed > 0) {
+            setDetailClassId(parsed);
+        }
+    }, [searchParams]);
 
     const fetchClasses = useCallback(async (): Promise<void> => {
         try {
             setIsLoading(true);
             const res = await adminService.listClasses({
-                keyword: keyword.trim() || undefined,
+                keyword: appliedKeyword || undefined,
+                subject: appliedSubject || undefined,
+                ownerId: ownerFilter ? Number(ownerFilter) : undefined,
                 status: statusFilter === "ALL" ? undefined : statusFilter,
                 page,
                 size: 15
@@ -111,7 +175,7 @@ export const AdminClassesPage: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [keyword, page, statusFilter]);
+    }, [appliedKeyword, appliedSubject, ownerFilter, page, statusFilter]);
 
     useEffect(() => {
         void fetchClasses();
@@ -119,11 +183,47 @@ export const AdminClassesPage: React.FC = () => {
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        const nextKeyword = keyword.trim();
+        const nextSubject = subjectFilter.trim();
+        const unchanged = nextKeyword === appliedKeyword && nextSubject === appliedSubject && page === 0;
+        setAppliedKeyword(nextKeyword);
+        setAppliedSubject(nextSubject);
         setPage(0);
-        void fetchClasses();
+        if (unchanged) {
+            void fetchClasses();
+        }
     };
 
-    const openStatusModal = (cls: AdminClassItem) => {
+    const hasActiveFilters =
+        Boolean(appliedKeyword) ||
+        Boolean(appliedSubject) ||
+        Boolean(ownerFilter) ||
+        statusFilter !== "ALL";
+
+    const resetAllFilters = () => {
+        setKeyword("");
+        setAppliedKeyword("");
+        setSubjectFilter("");
+        setAppliedSubject("");
+        setOwnerFilter("");
+        setStatusFilter("ALL");
+        setPage(0);
+    };
+
+    const openDetailModal = (classId: number) => {
+        setDetailClassId(classId);
+    };
+
+    const closeDetailModal = () => {
+        setDetailClassId(null);
+        if (searchParams.has("classId")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("classId");
+            setSearchParams(next, { replace: true });
+        }
+    };
+
+    const openStatusModal = (cls: StatusTargetClass) => {
         setSelectedClass(cls);
         setTargetStatus(cls.status === "OPEN" ? "CLOSED" : "OPEN");
     };
@@ -140,30 +240,19 @@ export const AdminClassesPage: React.FC = () => {
             setClasses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
             toast.success(`Đã cập nhật trạng thái lớp "${selectedClass.name}".`);
             setSelectedClass(null);
+            if (detailClassId === updated.id) {
+                setDetailRefreshSignal((n) => n + 1);
+            }
         } catch (err: unknown) {
             toast.error(getFriendlyErrorMessage(err, "Không thể đổi trạng thái lớp học."));
+            void fetchClasses();
+            if (detailClassId === selectedClass.id) {
+                setDetailRefreshSignal((n) => n + 1);
+            }
         } finally {
             setIsUpdating(false);
         }
     };
-
-    const loadActiveTeachers = useCallback(async () => {
-        try {
-            setIsLoadingTeachers(true);
-            const res = await adminService.listUsers({
-                role: "TEACHER",
-                status: "ACTIVE",
-                page: 0,
-                size: 100
-            });
-            setTeachers(res.items);
-        } catch (err: unknown) {
-            setTeachers([]);
-            toast.error(getFriendlyErrorMessage(err, "Không thể tải danh sách giảng viên."));
-        } finally {
-            setIsLoadingTeachers(false);
-        }
-    }, []);
 
     const openCreateModal = () => {
         setCreatedClass(null);
@@ -175,7 +264,9 @@ export const AdminClassesPage: React.FC = () => {
         setEndDate("");
         setHasCopiedCode(false);
         setCreateModalOpen(true);
-        void loadActiveTeachers();
+        if (teachers.length === 0) {
+            void loadActiveTeachers();
+        }
     };
 
     const closeCreateModal = () => {
@@ -184,11 +275,16 @@ export const AdminClassesPage: React.FC = () => {
         setHasCopiedCode(false);
     };
 
-    const handleCopyCode = async (code: string) => {
+    const handleCopyCode = async (code: string, classId?: number) => {
         try {
             await navigator.clipboard.writeText(code);
-            setHasCopiedCode(true);
-            setTimeout(() => setHasCopiedCode(false), 2000);
+            if (classId) {
+                setCopiedClassId(classId);
+                setTimeout(() => setCopiedClassId(null), 2000);
+            } else {
+                setHasCopiedCode(true);
+                setTimeout(() => setHasCopiedCode(false), 2000);
+            }
             toast.success("Đã sao chép mã lớp vào bộ nhớ tạm!");
         } catch {
             toast.error("Không thể sao chép mã lớp.");
@@ -212,7 +308,7 @@ export const AdminClassesPage: React.FC = () => {
 
         try {
             setIsCreating(true);
-            const created = await classroomService.createClassroom({
+            const created = await adminService.createClassroom({
                 name: className.trim(),
                 subject: subject.trim() || undefined,
                 description: description.trim() || undefined,
@@ -251,11 +347,21 @@ export const AdminClassesPage: React.FC = () => {
                         <span className="min-w-0">Quản lý Lớp học toàn hệ thống</span>
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Giám sát toàn bộ lớp học phần, nhập thời khóa biểu và khóa/mở/lưu trữ lớp ({totalElements} lớp).
+                        Tạo lớp, phân công chủ nhiệm/đồng giảng dạy, quản lý thành viên và trạng thái lớp ({totalElements} lớp).
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate("/admin/audit-logs")}
+                        className="h-9 text-xs gap-1.5"
+                    >
+                        <FileClock className="h-3.5 w-3.5 shrink-0" />
+                        <span>Nhật ký quản trị</span>
+                    </Button>
                     <Button
                         type="button"
                         variant="outline"
@@ -279,30 +385,56 @@ export const AdminClassesPage: React.FC = () => {
             </div>
 
             {/* Filters */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 w-full sm:w-96">
-                    <div className="relative flex-1 min-w-0">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <form
+                    onSubmit={handleSearchSubmit}
+                    className="flex flex-wrap items-center gap-2 flex-1"
+                >
+                    <div className="relative w-full sm:w-72">
                         <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                         <Input
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
-                            placeholder="Tìm theo tên lớp, mã lớp hoặc giảng viên..."
-                            className="pl-9 h-9 text-sm"
+                            placeholder="Tìm tên lớp, mã lớp hoặc giảng viên..."
+                            className="pl-9 h-9 text-xs"
                         />
                     </div>
+                    <Input
+                        value={subjectFilter}
+                        onChange={(e) => setSubjectFilter(e.target.value)}
+                        placeholder="Lọc theo môn học..."
+                        className="h-9 text-xs w-full sm:w-44"
+                    />
                     <Button type="submit" variant="outline" size="sm" className="h-9 text-xs shrink-0">
                         Tìm kiếm
                     </Button>
                 </form>
 
-                <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground font-medium whitespace-nowrap">Trạng thái:</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <select
+                        value={ownerFilter}
+                        onChange={(e) => {
+                            setOwnerFilter(e.target.value);
+                            setPage(0);
+                        }}
+                        aria-label="Lọc theo giảng viên chủ nhiệm"
+                        className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium max-w-[220px]"
+                    >
+                        <option value="">Tất cả giảng viên</option>
+                        {teachers.map((t) => (
+                            <option key={t.id} value={String(t.id)}>
+                                {t.fullName}
+                            </option>
+                        ))}
+                    </select>
+
                     <select
                         value={statusFilter}
                         onChange={(e) => {
                             setStatusFilter(e.target.value as "ALL" | ClassroomStatus);
                             setPage(0);
                         }}
+                        aria-label="Lọc theo trạng thái lớp"
                         className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium"
                     >
                         <option value="ALL">Tất cả trạng thái</option>
@@ -310,6 +442,19 @@ export const AdminClassesPage: React.FC = () => {
                         <option value="CLOSED">Đã đóng</option>
                         <option value="ARCHIVED">Lưu trữ</option>
                     </select>
+
+                    {hasActiveFilters && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={resetAllFilters}
+                            className="h-9 text-xs gap-1 text-slate-600"
+                        >
+                            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                            <span>Xóa lọc</span>
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -345,15 +490,34 @@ export const AdminClassesPage: React.FC = () => {
                                 </thead>
                                 <tbody className="divide-y divide-border">
                                     {classes.map((cls) => (
-                                        <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
+                                        <tr
+                                            key={cls.id}
+                                            onClick={() => openDetailModal(cls.id)}
+                                            className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                                        >
                                             <td className="py-3.5 px-4 min-w-0">
                                                 <p className="font-semibold text-slate-900">{cls.name}</p>
-                                                <p className="text-xs text-muted-foreground">{cls.subject}</p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {cls.subject || "Chưa gắn môn học"}
+                                                </p>
                                             </td>
                                             <td className="py-3.5 px-4 whitespace-nowrap">
-                                                <span className="font-mono text-xs font-bold bg-slate-100 px-2 py-1 rounded text-slate-800 whitespace-nowrap">
-                                                    {cls.code}
-                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        void handleCopyCode(cls.code, cls.id);
+                                                    }}
+                                                    className="inline-flex items-center gap-1.5 font-mono text-xs font-bold bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded text-slate-800 whitespace-nowrap transition-colors"
+                                                    title="Sao chép mã lớp"
+                                                >
+                                                    <span>{cls.code}</span>
+                                                    {copiedClassId === cls.id ? (
+                                                        <Check className="h-3 w-3 text-emerald-600" />
+                                                    ) : (
+                                                        <Copy className="h-3 w-3 text-slate-500" />
+                                                    )}
+                                                </button>
                                             </td>
                                             <td className="py-3.5 px-4 min-w-0">
                                                 <p className="text-xs font-semibold text-slate-800">
@@ -371,15 +535,34 @@ export const AdminClassesPage: React.FC = () => {
                                             </td>
                                             <td className="py-3.5 px-4">{getClassStatusBadge(cls.status)}</td>
                                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => openStatusModal(cls)}
-                                                    className="h-8 text-xs gap-1.5"
-                                                >
-                                                    <Settings2 className="h-3.5 w-3.5 shrink-0" />
-                                                    <span>Đổi trạng thái</span>
-                                                </Button>
+                                                <div className="inline-flex items-center gap-1.5">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openDetailModal(cls.id);
+                                                        }}
+                                                        className="h-8 text-xs gap-1 text-primary"
+                                                    >
+                                                        <Eye className="h-3.5 w-3.5 shrink-0" />
+                                                        <span>Chi tiết</span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openStatusModal(cls);
+                                                        }}
+                                                        className="h-8 text-xs gap-1.5"
+                                                    >
+                                                        <Settings2 className="h-3.5 w-3.5 shrink-0" />
+                                                        <span>Đổi trạng thái</span>
+                                                    </Button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -396,8 +579,19 @@ export const AdminClassesPage: React.FC = () => {
                 </div>
             )}
 
+            {/* Class Detail, Members & Owner Management Modal */}
+            <AdminClassDetailModal
+                classId={detailClassId}
+                teachers={teachers}
+                isLoadingTeachers={isLoadingTeachers}
+                refreshSignal={detailRefreshSignal}
+                onClose={closeDetailModal}
+                onClassUpdated={() => void fetchClasses()}
+                onRequestStatusChange={openStatusModal}
+            />
+
             {/* Confirm Status Dialog */}
-            <Dialog open={!!selectedClass} onOpenChange={(open) => !open && setSelectedClass(null)}>
+            <Dialog open={!!selectedClass} onOpenChange={(open) => !open && !isUpdating && setSelectedClass(null)}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle>Cập nhật trạng thái lớp học</DialogTitle>
@@ -415,7 +609,7 @@ export const AdminClassesPage: React.FC = () => {
                             disabled={isUpdating}
                             className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20"
                         >
-                            <option value="OPEN">Đang mở — Cho phép tham gia & hoạt động</option>
+                            <option value="OPEN">Đang mở — Cho phép tham gia &amp; hoạt động</option>
                             <option value="CLOSED">Đã đóng — Khóa nhận thành viên mới</option>
                             <option value="ARCHIVED">Lưu trữ — Kết thúc học phần</option>
                         </select>
@@ -440,6 +634,7 @@ export const AdminClassesPage: React.FC = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
             {/* Create Classroom Modal */}
             <Dialog
                 open={createModalOpen}

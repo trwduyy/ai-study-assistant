@@ -40,6 +40,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
     @EntityGraph(attributePaths = {"classroom", "creator", "quiz"})
     Optional<Assignment> findWithDetailsById(Long id);
 
+    long countByClassroomIdAndIsClassTestFalse(Long classId);
+
     @Query(
             value = """
                     SELECT new com.aistudy.assistant.assignment.dto.AssignmentSummaryResponse(

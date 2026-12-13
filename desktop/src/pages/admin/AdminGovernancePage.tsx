@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+    BookOpen,
     CheckCircle2,
     Clock,
+    ExternalLink,
     FileClock,
     Flag,
     Globe,
@@ -248,6 +250,7 @@ export const AdminGovernancePage: React.FC = () => {
                     setActiveTab(val);
                     if (val === "reports") navigate("/admin/reports");
                     if (val === "settings") navigate("/admin/settings");
+                    if (val === "audit") navigate("/admin/audit-logs");
                 }}
             >
                 <TabsList className="flex-wrap h-auto">
@@ -380,17 +383,37 @@ export const AdminGovernancePage: React.FC = () => {
                                                         {formatDateTime(report.createdAt)}
                                                     </td>
                                                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                openReportDialog(report);
-                                                            }}
-                                                            className="h-8 text-xs"
-                                                        >
-                                                            {report.status === "OPEN" ? "Xử lý" : "Xem chi tiết"}
-                                                        </Button>
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            {report.targetType?.toUpperCase() === "CLASSROOM" &&
+                                                                report.targetId > 0 && (
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="ghost"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            navigate(
+                                                                                `/admin/classes?classId=${report.targetId}`
+                                                                            );
+                                                                        }}
+                                                                        className="h-8 text-xs text-primary gap-1"
+                                                                        title="Mở chi tiết lớp học bị báo cáo"
+                                                                    >
+                                                                        <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                                                                        <span>Xem lớp</span>
+                                                                    </Button>
+                                                                )}
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    openReportDialog(report);
+                                                                }}
+                                                                className="h-8 text-xs"
+                                                            >
+                                                                {report.status === "OPEN" ? "Xử lý" : "Xem chi tiết"}
+                                                            </Button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -714,23 +737,42 @@ export const AdminGovernancePage: React.FC = () => {
                             </DialogHeader>
 
                             <form onSubmit={(e) => void handleResolveReport(e)} className="space-y-4 py-2">
-                                <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <Badge variant="outline" className="whitespace-nowrap">
-                                        {getReportTypeLabel(selectedReport.type)}
-                                    </Badge>
-                                    <Badge variant="info" className="whitespace-nowrap">
-                                        Đối tượng: {getObjectTypeLabel(selectedReport.targetType)}
-                                    </Badge>
-                                    <Badge
-                                        variant={
-                                            selectedReport.status === "RESOLVED" ? "success" : "warning"
-                                        }
-                                        className="whitespace-nowrap"
-                                    >
-                                        {selectedReport.status === "RESOLVED"
-                                            ? "Đã xử lý"
-                                            : "Chờ xử lý"}
-                                    </Badge>
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Badge variant="outline" className="whitespace-nowrap">
+                                            {getReportTypeLabel(selectedReport.type)}
+                                        </Badge>
+                                        <Badge variant="info" className="whitespace-nowrap">
+                                            Đối tượng: {getObjectTypeLabel(selectedReport.targetType)}
+                                        </Badge>
+                                        <Badge
+                                            variant={
+                                                selectedReport.status === "RESOLVED" ? "success" : "warning"
+                                            }
+                                            className="whitespace-nowrap"
+                                        >
+                                            {selectedReport.status === "RESOLVED"
+                                                ? "Đã xử lý"
+                                                : "Chờ xử lý"}
+                                        </Badge>
+                                    </div>
+                                    {selectedReport.targetType?.toUpperCase() === "CLASSROOM" &&
+                                        selectedReport.targetId > 0 && (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => {
+                                                    const classId = selectedReport.targetId;
+                                                    setSelectedReport(null);
+                                                    navigate(`/admin/classes?classId=${classId}`);
+                                                }}
+                                                className="h-8 text-xs gap-1.5 text-primary border-primary/30 hover:bg-primary/5"
+                                            >
+                                                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                                <span>Xem &amp; xử lý lớp</span>
+                                            </Button>
+                                        )}
                                 </div>
 
                                 <div className="p-3.5 rounded-xl bg-slate-50 border border-border text-sm text-slate-800 whitespace-pre-line">
