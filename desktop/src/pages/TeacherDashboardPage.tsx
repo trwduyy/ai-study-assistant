@@ -103,12 +103,9 @@ export const TeacherDashboardPage: React.FC = () => {
                                 Lớp đang phụ trách
                             </p>
                         </div>
-                        <div>
-                            <h3 className="text-3xl font-extrabold text-slate-900">
-                                {data.totalClasses}
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-1">Lớp học phần đang mở</p>
-                        </div>
+                        <h3 className="text-3xl font-extrabold text-slate-900">
+                            {data.totalClasses}
+                        </h3>
                     </CardContent>
                 </Card>
 
@@ -123,12 +120,9 @@ export const TeacherDashboardPage: React.FC = () => {
                                 Yêu cầu chờ duyệt
                             </p>
                         </div>
-                        <div>
-                            <h3 className="text-3xl font-extrabold text-amber-600">
-                                {data.pendingJoinRequests}
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-1">Sinh viên xin tham gia lớp</p>
-                        </div>
+                        <h3 className="text-3xl font-extrabold text-amber-600">
+                            {data.pendingJoinRequests}
+                        </h3>
                     </CardContent>
                 </Card>
 
@@ -143,12 +137,9 @@ export const TeacherDashboardPage: React.FC = () => {
                                 Bài tập sắp đến hạn
                             </p>
                         </div>
-                        <div>
-                            <h3 className="text-3xl font-extrabold text-teal-700">
-                                {data.upcomingAssignments.length}
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-1">Cần theo dõi thu bài</p>
-                        </div>
+                        <h3 className="text-3xl font-extrabold text-teal-700">
+                            {data.upcomingAssignments.length}
+                        </h3>
                     </CardContent>
                 </Card>
             </div>
