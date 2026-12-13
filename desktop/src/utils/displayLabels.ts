@@ -278,3 +278,28 @@ export function formatPercentage(part?: number | null, total?: number | null): n
     }
     return Math.round((part / total) * 100);
 }
+
+const BYTES_PER_KB = 1024;
+const BYTES_PER_MB = 1024 * 1024;
+const BYTES_PER_GB = 1024 * 1024 * 1024;
+
+/**
+ * Formats byte counts using B (< 1 KB), integer KB (< 1 MB), and compact MB/GB (>= 1 MB).
+ */
+export function formatFileSize(bytes?: number | null): string {
+    if (bytes === null || bytes === undefined || Number.isNaN(bytes) || bytes <= 0) {
+        return "0 B";
+    }
+    if (bytes < BYTES_PER_KB) {
+        return `${Math.round(bytes)} B`;
+    }
+    if (bytes < BYTES_PER_MB) {
+        return `${Math.round(bytes / BYTES_PER_KB)} KB`;
+    }
+    if (bytes < BYTES_PER_GB) {
+        const mb = bytes / BYTES_PER_MB;
+        return `${Number(mb.toFixed(mb >= 10 ? 1 : 2))} MB`;
+    }
+    const gb = bytes / BYTES_PER_GB;
+    return `${Number(gb.toFixed(2))} GB`;
+}

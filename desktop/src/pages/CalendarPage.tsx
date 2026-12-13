@@ -63,7 +63,7 @@ import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
 import { PageHeader } from "../components/common/PageHeader";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
-import { formatTimezoneLabel } from "../utils/displayLabels";
+import { formatFileSize, formatTimezoneLabel } from "../utils/displayLabels";
 
 const WEEKDAY_LABELS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
 
@@ -1586,8 +1586,8 @@ export const CalendarPage: React.FC = () => {
                                     />
                                 </label>
                                 {importFile && (
-                                    <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate">
-                                        {importFile.name} ({(importFile.size / 1024).toFixed(1)} KB)
+                                    <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate tabular-nums">
+                                        {importFile.name} ({formatFileSize(importFile.size)})
                                     </p>
                                 )}
                             </div>

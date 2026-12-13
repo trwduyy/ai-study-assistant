@@ -46,6 +46,7 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { formatDateTime, formatShortDateTime } from "../utils/dateFormat";
+import { formatFileSize } from "../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { EmptyState } from "../components/common/EmptyState";
 
@@ -502,8 +503,8 @@ export const AssignmentDetailPage: React.FC = () => {
                                         <Paperclip className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                                         <span className="truncate max-w-[220px]">{att.fileName}</span>
                                         {typeof att.sizeBytes === "number" && (
-                                            <span className="text-[11px] text-slate-400 shrink-0">
-                                                ({(att.sizeBytes / 1024).toFixed(1)} KB)
+                                            <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
+                                                ({formatFileSize(att.sizeBytes)})
                                             </span>
                                         )}
                                         <Download className="w-3.5 h-3.5 text-primary ml-1 shrink-0" />
@@ -617,8 +618,8 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     <div className="flex items-center gap-2 text-sm text-slate-800 min-w-0 flex-1">
                                                         <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
                                                         <span className="truncate min-w-0">{f.fileName}</span>
-                                                        <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap">
-                                                            ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                        <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                            ({formatFileSize(f.sizeBytes)})
                                                         </span>
                                                     </div>
                                                     <button
@@ -823,7 +824,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             <div className="flex items-center gap-2 min-w-0 flex-1">
                                                                 <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                                                 <span className="font-medium text-slate-800 truncate min-w-0">{file.name}</span>
-                                                                <span className="text-slate-400 shrink-0 whitespace-nowrap">({(file.size / 1024).toFixed(1)} KB)</span>
+                                                                <span className="text-slate-400 shrink-0 whitespace-nowrap tabular-nums">({formatFileSize(file.size)})</span>
                                                             </div>
                                                             <div className="flex items-center gap-1 shrink-0">
                                                                 <button
@@ -866,8 +867,8 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                 <div className="flex items-center gap-2 min-w-0 flex-1">
                                                                     <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                                                     <span className="font-medium text-slate-800 truncate min-w-0">{f.fileName}</span>
-                                                                    <span className="text-slate-400 shrink-0 whitespace-nowrap">
-                                                                        ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                                    <span className="text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                                        ({formatFileSize(f.sizeBytes)})
                                                                     </span>
                                                                 </div>
                                                                 <button
@@ -1109,8 +1110,8 @@ export const AssignmentDetailPage: React.FC = () => {
                                                 <div className="flex items-center gap-2 text-sm text-slate-800 min-w-0 flex-1">
                                                     <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
                                                     <span className="truncate min-w-0">{f.fileName}</span>
-                                                    <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap">
-                                                        ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                    <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                        ({formatFileSize(f.sizeBytes)})
                                                     </span>
                                                 </div>
                                                 <Button

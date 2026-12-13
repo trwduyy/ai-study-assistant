@@ -41,7 +41,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
-import { getMaterialCategoryLabel, getQuizDifficultyLabel } from "../utils/displayLabels";
+import { formatFileSize, getMaterialCategoryLabel, getQuizDifficultyLabel } from "../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
@@ -807,14 +807,7 @@ export const CourseDetailPage: React.FC = () => {
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {filteredMaterials.map((mat) => {
-                                                const formatBytes = (bytes: number) => {
-                                                    if (bytes < 1024) return `${bytes} B`;
-                                                    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-                                                    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-                                                };
-
-                                                return (
+                                            {filteredMaterials.map((mat) => (
                                                     <TableRow key={mat.id} className="hover:bg-slate-50/80">
                                                         <TableCell className="font-medium text-slate-900 max-w-xs">
                                                             <div className="flex items-center gap-2 min-w-0">
@@ -856,8 +849,8 @@ export const CourseDetailPage: React.FC = () => {
                                                                 </div>
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="text-xs text-slate-500 whitespace-nowrap">
-                                                            {formatBytes(mat.sizeBytes)}
+                                                        <TableCell className="text-xs text-slate-500 whitespace-nowrap tabular-nums">
+                                                            {formatFileSize(mat.sizeBytes)}
                                                         </TableCell>
                                                         <TableCell className="text-right">
                                                             <div className="flex items-center justify-end gap-1.5">
@@ -892,8 +885,7 @@ export const CourseDetailPage: React.FC = () => {
                                                             </div>
                                                         </TableCell>
                                                     </TableRow>
-                                                );
-                                            })}
+                                            ))}
                                         </TableBody>
                                     </Table>
                                 </div>

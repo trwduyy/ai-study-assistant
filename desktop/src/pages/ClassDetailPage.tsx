@@ -68,6 +68,7 @@ import { DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import {
+    formatFileSize,
     formatMimeTypeLabel,
     getClassStatusLabel,
     getQuizDifficultyLabel
@@ -1106,8 +1107,8 @@ export const ClassDetailPage: React.FC = () => {
                                                 <td className="py-3 px-4 text-xs text-slate-500">
                                                     {formatMimeTypeLabel(mat.mimeType)}
                                                 </td>
-                                                <td className="py-3 px-4 text-xs text-slate-500">
-                                                    {(mat.sizeBytes / (1024 * 1024)).toFixed(2)} MB
+                                                <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap tabular-nums">
+                                                    {formatFileSize(mat.sizeBytes)}
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-600">
                                                     {mat.uploaderName}
@@ -1253,8 +1254,8 @@ export const ClassDetailPage: React.FC = () => {
                                                     />
                                                     <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                                     <span className="truncate min-w-0 flex-1">{mat.fileName}</span>
-                                                    <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
-                                                        {(mat.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                                                    <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                        {formatFileSize(mat.sizeBytes)}
                                                     </span>
                                                 </label>
                                             );
@@ -1961,8 +1962,8 @@ export const ClassDetailPage: React.FC = () => {
                                 </p>
                             </div>
                             {uploadFile && (
-                                <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate">
-                                    {uploadFile.name} ({(uploadFile.size / (1024 * 1024)).toFixed(2)} MB)
+                                <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate tabular-nums">
+                                    {uploadFile.name} ({formatFileSize(uploadFile.size)})
                                 </p>
                             )}
                         </div>
