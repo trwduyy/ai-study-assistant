@@ -28,6 +28,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface EventTypeDisplayMeta {
@@ -364,35 +365,28 @@ export const NotificationsPage: React.FC = () => {
 
     return (
         <div className="space-y-6 max-w-5xl mx-auto">
-            {/* Page Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Bell className="h-6 w-6 shrink-0 text-primary" />
-                        <span>Thông báo & Cài đặt</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Theo dõi cập nhật lớp học, hạn nộp bài tập và tùy chỉnh kênh nhận thông báo.
-                    </p>
-                </div>
-
-                {activeMainTab === "list" && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isMarkingAll || unreadCount === 0}
-                        onClick={() => void handleMarkAll()}
-                        className="gap-2 text-xs self-start sm:self-auto shrink-0 whitespace-nowrap"
-                    >
-                        <CheckCheck className="h-4 w-4 shrink-0 text-primary" />
-                        <span>
-                            {isMarkingAll
-                                ? "Đang xử lý..."
-                                : `Đánh dấu tất cả đã đọc${unreadCount > 0 ? ` (${unreadCount})` : ""}`}
-                        </span>
-                    </Button>
-                )}
-            </div>
+            <PageHeader
+                title={activeMainTab === "settings" ? "Cài đặt thông báo" : "Thông báo"}
+                description="Theo dõi cập nhật lớp học, hạn nộp bài tập và tùy chỉnh kênh nhận thông báo."
+                actions={
+                    activeMainTab === "list" ? (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isMarkingAll || unreadCount === 0}
+                            onClick={() => void handleMarkAll()}
+                            className="gap-2 whitespace-nowrap"
+                        >
+                            <CheckCheck className="h-4 w-4 shrink-0 text-primary" />
+                            <span>
+                                {isMarkingAll
+                                    ? "Đang xử lý..."
+                                    : `Đánh dấu tất cả đã đọc${unreadCount > 0 ? ` (${unreadCount})` : ""}`}
+                            </span>
+                        </Button>
+                    ) : undefined
+                }
+            />
 
             {/* Main Tabs: Notifications vs Settings */}
             <Tabs

@@ -40,6 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
+import { PageHeader } from "../../components/common/PageHeader";
 import {
     AUDIT_ACTION_LABELS,
     formatAuditMetadata,
@@ -229,20 +230,31 @@ export const AdminGovernancePage: React.FC = () => {
     const googlePersonalAllowed =
         (settingValues.GOOGLE_ALLOW_PERSONAL_ACCOUNTS ?? "false").toLowerCase() === "true";
 
+    const headerMeta =
+        activeTab === "settings"
+            ? {
+                  title: "Cấu hình hệ thống",
+                  description:
+                      "Thiết lập hạn mức AI, dung lượng tệp tải lên và cấu hình vận hành hệ thống."
+              }
+            : activeTab === "audit"
+            ? {
+                  title: "Nhật ký hệ thống",
+                  description:
+                      "Theo dõi lịch sử thao tác quản trị và các thay đổi dữ liệu trong hệ thống."
+              }
+            : {
+                  title: "Báo cáo & Nhật ký",
+                  description:
+                      "Xử lý phản hồi vi phạm, thiết lập cấu hình và theo dõi nhật ký kiểm toán quản trị."
+              };
+
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <ShieldCheck className="h-6 w-6 text-primary shrink-0" />
-                        <span className="min-w-0">Báo cáo, Cấu hình &amp; Nhật ký Hệ thống</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Xử lý phản hồi vi phạm, thiết lập hạn mức AI/tệp tải lên và theo dõi nhật ký kiểm toán quản trị.
-                    </p>
-                </div>
-            </div>
+            <PageHeader
+                title={headerMeta.title}
+                description={headerMeta.description}
+            />
 
             <Tabs
                 value={activeTab}

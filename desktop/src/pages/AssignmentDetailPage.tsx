@@ -393,9 +393,9 @@ export const AssignmentDetailPage: React.FC = () => {
     );
 
     return (
-        <div className="space-y-6 p-6 max-w-5xl mx-auto">
+        <div className="space-y-6 max-w-5xl mx-auto">
             {/* Header Navigation */}
-            <div className="space-y-3 pb-4 border-b border-slate-200">
+            <div className="space-y-3 pb-4 border-b border-border">
                 <Button
                     variant="ghost"
                     size="sm"
@@ -424,7 +424,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                 {isOverdue ? "Đã hết hạn" : "Đang mở nộp"}
                             </Badge>
                         </div>
-                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">
                             {assignment.title}
                         </h1>
                     </div>

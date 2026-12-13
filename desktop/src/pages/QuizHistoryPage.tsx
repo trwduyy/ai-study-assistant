@@ -5,7 +5,6 @@ import {
     Calendar,
     ChevronRight,
     FileQuestion,
-    History,
     RotateCcw
 } from "lucide-react";
 import learningService from "../services/learningService";
@@ -18,6 +17,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { PageHeader } from "../components/common/PageHeader";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface HistoryEntry {
@@ -91,15 +91,10 @@ export const QuizHistoryPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                    <History className="w-6 h-6 text-primary shrink-0" />
-                    <span>Lịch sử luyện tập Quiz</span>
-                </h1>
-                <p className="text-sm text-slate-500 mt-1">
-                    Xem lại kết quả các bài trắc nghiệm đã làm và giải thích câu hỏi chi tiết
-                </p>
-            </div>
+            <PageHeader
+                title="Lịch sử luyện tập"
+                description="Xem lại kết quả các bài trắc nghiệm đã làm và giải thích câu hỏi chi tiết."
+            />
 
             {entries.length === 0 ? (
                 <EmptyState

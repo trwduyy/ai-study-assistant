@@ -15,6 +15,7 @@ import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
+import { PageHeader } from "../../components/common/PageHeader";
 import { getReportTypeLabel, getRoleLabel } from "../../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
@@ -79,29 +80,32 @@ export const AdminDashboardPage: React.FC = () => {
     }
 
     return (
-        <div className="space-y-8 pb-12">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <ShieldCheck className="w-7 h-7 text-primary shrink-0" />
-                        <span className="min-w-0">Tổng quan quản trị hệ thống</span>
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Theo dõi nhanh người dùng, lớp học, báo cáo vi phạm và truy cập cấu hình hệ thống.
-                    </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
-                    <Button variant="outline" onClick={() => navigate("/admin/settings")} className="gap-2">
-                        <Settings className="w-4 h-4 shrink-0" />
-                        <span>Cấu hình hệ thống</span>
-                    </Button>
-                    <Button onClick={() => navigate("/admin/users")} className="gap-2">
-                        <Users className="w-4 h-4 shrink-0" />
-                        <span>Quản lý người dùng</span>
-                    </Button>
-                </div>
-            </div>
+        <div className="space-y-6 pb-12">
+            <PageHeader
+                title="Tổng quan quản trị"
+                description="Theo dõi người dùng, lớp học, báo cáo vi phạm và cấu hình hệ thống."
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate("/admin/settings")}
+                            className="gap-2"
+                        >
+                            <Settings className="w-4 h-4 shrink-0" />
+                            <span>Cấu hình hệ thống</span>
+                        </Button>
+                        <Button
+                            size="sm"
+                            onClick={() => navigate("/admin/users")}
+                            className="gap-2"
+                        >
+                            <Users className="w-4 h-4 shrink-0" />
+                            <span>Quản lý người dùng</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* Summary KPI Cards & Quick Shortcuts */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

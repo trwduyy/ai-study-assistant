@@ -141,7 +141,7 @@ export const ClassTestTakePage: React.FC = () => {
 
     if (error || !attemptData) {
         return (
-            <div className="max-w-xl mx-auto p-6 space-y-4">
+            <div className="max-w-xl mx-auto space-y-4">
                 <ErrorBanner
                     title="Không thể làm bài kiểm tra"
                     message={error || "Bài kiểm tra chưa mở hoặc bạn đã hết số lượt làm bài cho phép."}
@@ -163,13 +163,13 @@ export const ClassTestTakePage: React.FC = () => {
         const percentage = formatPercentage(submitResult.correctCount, submitResult.totalQuestions);
 
         return (
-            <div className="max-w-2xl mx-auto p-6 space-y-6">
+            <div className="max-w-2xl mx-auto space-y-6">
                 <Card className="border-slate-200 shadow-md overflow-hidden text-center">
                     <div className="bg-primary/5 p-8 border-b border-primary/10 space-y-3">
                         <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
                             <Award className="w-8 h-8" />
                         </div>
-                        <h1 className="text-2xl font-bold text-slate-900">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">
                             Hoàn thành bài kiểm tra!
                         </h1>
                         <p className="text-sm text-slate-500">
@@ -232,7 +232,7 @@ export const ClassTestTakePage: React.FC = () => {
     const isWarningTime = remainingSeconds > 0 && remainingSeconds <= 120; // 2 minutes warning
 
     return (
-        <div className="space-y-6 p-6 max-w-4xl mx-auto">
+        <div className="space-y-6 max-w-4xl mx-auto">
             {/* Sticky Header with Timer & Progress */}
             <div className="sticky top-2 z-20 bg-white/95 backdrop-blur-md p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">

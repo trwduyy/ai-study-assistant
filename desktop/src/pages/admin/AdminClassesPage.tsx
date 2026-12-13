@@ -35,6 +35,7 @@ import { Pagination } from "../../components/ui/pagination";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
+import { PageHeader } from "../../components/common/PageHeader";
 import { AdminClassDetailModal } from "../../components/admin/AdminClassDetailModal";
 import { TimetableImportModal } from "../../components/admin/TimetableImportModal";
 import { getFriendlyErrorMessage } from "../../utils/errorMessages";
@@ -337,40 +338,33 @@ export const AdminClassesPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <BookOpen className="h-6 w-6 text-primary shrink-0" />
-                        <span className="min-w-0">Quản lý Lớp học toàn hệ thống</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Tạo lớp, gán giảng viên phụ trách hoặc hỗ trợ, quản lý thành viên và trạng thái lớp ({totalElements} lớp).
-                    </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setTimetableModalOpen(true)}
-                        className="h-9 text-xs gap-1.5"
-                    >
-                        <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
-                        <span>Nhập thời khóa biểu (Excel)</span>
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        onClick={openCreateModal}
-                        className="h-9 text-xs gap-1.5"
-                    >
-                        <Plus className="h-3.5 w-3.5 shrink-0" />
-                        <span>Tạo lớp học mới</span>
-                    </Button>
-                </div>
-            </div>
+            <PageHeader
+                title="Quản lý lớp học"
+                description={`Tạo lớp, gán giảng viên phụ trách hoặc hỗ trợ, quản lý thành viên và trạng thái lớp (${totalElements} lớp).`}
+                actions={
+                    <>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setTimetableModalOpen(true)}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                            <span>Nhập thời khóa biểu (Excel)</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={openCreateModal}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
+                            <span>Tạo lớp học mới</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* Filters */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

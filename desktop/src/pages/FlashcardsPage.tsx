@@ -34,6 +34,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDate } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { PageHeader } from "../components/common/PageHeader";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
@@ -243,36 +244,31 @@ export const FlashcardsPage: React.FC = () => {
 
     return (
         <div className="space-y-6 pb-12">
-            {/* Header Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Layers className="w-6 h-6 text-emerald-600 shrink-0" />
-                        <span>Bộ thẻ Flashcards</span>
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Ghi nhớ lâu hơn với phương pháp lặp lại ngắt quãng
-                    </p>
-                </div>
-
-                <div className="flex items-center gap-3 flex-wrap shrink-0">
-                    <Button
-                        variant="secondary"
-                        onClick={() => setIsAiModalOpen(true)}
-                        className="gap-2"
-                    >
-                        <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
-                        <span>Tạo thẻ bằng AI</span>
-                    </Button>
-                    <Button
-                        onClick={() => setIsManualModalOpen(true)}
-                        className="gap-2"
-                    >
-                        <Plus className="w-4 h-4 shrink-0" />
-                        <span>Tạo bộ thẻ mới</span>
-                    </Button>
-                </div>
-            </div>
+            <PageHeader
+                title="Flashcards"
+                description="Ghi nhớ lâu hơn với phương pháp lặp lại ngắt quãng."
+                actions={
+                    <>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setIsAiModalOpen(true)}
+                            className="gap-2"
+                        >
+                            <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
+                            <span>Tạo thẻ bằng AI</span>
+                        </Button>
+                        <Button
+                            size="sm"
+                            onClick={() => setIsManualModalOpen(true)}
+                            className="gap-2"
+                        >
+                            <Plus className="w-4 h-4 shrink-0" />
+                            <span>Tạo bộ thẻ mới</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* Course Filter Bar */}
             <div className="flex items-center gap-3">

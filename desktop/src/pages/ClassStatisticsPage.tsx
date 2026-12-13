@@ -25,6 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 export const ClassStatisticsPage: React.FC = () => {
@@ -82,17 +83,10 @@ export const ClassStatisticsPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <BarChart3 className="h-6 w-6 text-primary shrink-0" />
-                        <span>Thống kê Lớp học & Kết quả</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Theo dõi sĩ số, tiến độ nộp bài tập và điểm trung bình kiểm tra theo từng lớp phụ trách.
-                    </p>
-                </div>
-            </div>
+            <PageHeader
+                title="Thống kê lớp"
+                description="Theo dõi sĩ số, tiến độ nộp bài tập và điểm trung bình kiểm tra theo từng lớp phụ trách."
+            />
 
             {/* Summary KPIs */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

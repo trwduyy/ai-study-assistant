@@ -61,6 +61,7 @@ import {
 } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { formatTimezoneLabel } from "../utils/displayLabels";
 
@@ -752,63 +753,61 @@ export const CalendarPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Top Header & Actions */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <CalendarIcon className="h-6 w-6 text-primary shrink-0" />
-                        <span>Lịch học tổng hợp & Sự kiện</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Hợp nhất lịch học lớp, bài kiểm tra, cuộc họp Google Meet, sự kiện cá nhân và Google Calendar (múi giờ {formatTimezoneLabel(defaultTimezone)}).
-                    </p>
-                </div>
+            <PageHeader
+                title="Lịch học"
+                description={`Hợp nhất lịch lớp, bài kiểm tra, cuộc họp và sự kiện cá nhân (${formatTimezoneLabel(defaultTimezone)}).`}
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsGoogleModalOpen(true)}
+                            title={googleStatus.connected ? "Google Calendar (Đã kết nối)" : "Kết nối Google Calendar"}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <Globe className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>Google Calendar</span>
+                            {googleStatus.connected && (
+                                <span
+                                    className="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+                                    aria-label="Đã kết nối"
+                                />
+                            )}
+                        </Button>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsGoogleModalOpen(true)}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Globe className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                        <span>
-                            {googleStatus.connected ? "Google Calendar (Đã kết nối)" : "Google Calendar"}
-                        </span>
-                    </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsImportModalOpen(true)}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <UploadCloud className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span>Nhập lịch</span>
+                        </Button>
 
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsImportModalOpen(true)}
-                        className="gap-1.5 text-xs"
-                    >
-                        <UploadCloud className="h-3.5 w-3.5 text-primary shrink-0" />
-                        <span>Nhập lịch từ tệp</span>
-                    </Button>
+                        {isTeacherOrAdmin && (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={openCreateClassEventModal}
+                                className="gap-1.5 whitespace-nowrap"
+                            >
+                                <Video className="h-3.5 w-3.5 shrink-0" />
+                                <span>Tạo sự kiện lớp</span>
+                            </Button>
+                        )}
 
-                    {isTeacherOrAdmin && (
                         <Button
                             size="sm"
-                            variant="secondary"
-                            onClick={openCreateClassEventModal}
-                            className="gap-1.5 text-xs"
+                            onClick={openCreatePersonalModal}
+                            className="gap-1.5 whitespace-nowrap"
                         >
-                            <Video className="h-3.5 w-3.5 shrink-0" />
-                            <span>Tạo sự kiện lớp</span>
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
+                            <span>Thêm sự kiện</span>
                         </Button>
-                    )}
-
-                    <Button
-                        size="sm"
-                        onClick={openCreatePersonalModal}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Plus className="h-3.5 w-3.5 shrink-0" />
-                        <span>Thêm sự kiện cá nhân</span>
-                    </Button>
-                </div>
-            </div>
+                    </>
+                }
+            />
 
             {/* Google Calendar Read-Only Status Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-2.5 text-xs">

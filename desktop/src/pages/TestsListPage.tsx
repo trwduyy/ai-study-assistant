@@ -21,6 +21,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { PageHeader } from "../components/common/PageHeader";
 import { formatDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
@@ -78,19 +79,11 @@ export const TestsListPage: React.FC = () => {
     );
 
     return (
-        <div className="space-y-6 p-6 max-w-7xl mx-auto">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <FileText className="w-7 h-7 text-primary shrink-0" />
-                        <span>Danh sách Bài kiểm tra</span>
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Quản lý và theo dõi các bài kiểm tra định thời trong các lớp học phần
-                    </p>
-                </div>
-            </div>
+        <div className="space-y-6">
+            <PageHeader
+                title="Bài kiểm tra"
+                description="Quản lý và theo dõi các bài kiểm tra định thời trong các lớp học phần."
+            />
 
             {/* Search */}
             <div className="relative w-full sm:w-80">

@@ -9,7 +9,7 @@ export const NotFoundPage: React.FC = () => {
     const homePath = "/dashboard";
 
     return (
-        <div className="min-h-[70vh] flex items-center justify-center p-6">
+        <div className="min-h-[70vh] flex items-center justify-center">
             <Card className="max-w-md w-full border-border shadow-sm text-center">
                 <CardContent className="p-8 space-y-4">
                     <div className="h-14 w-14 rounded-2xl bg-blue-50 text-primary flex items-center justify-center mx-auto">

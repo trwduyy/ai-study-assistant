@@ -34,6 +34,7 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { PageHeader } from "../components/common/PageHeader";
 import { DateInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
@@ -242,42 +243,38 @@ export const ClassesPage: React.FC = () => {
     };
 
     return (
-        <div className="space-y-6 p-6 max-w-7xl mx-auto">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <GraduationCap className="w-7 h-7 text-primary shrink-0" />
-                        <span>{isTeacher ? "Quản lý Lớp học phần" : "Lớp học của tôi"}</span>
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        {isTeacher
-                            ? "Theo dõi các lớp đang phụ trách, tạo lớp mới và quản lý sinh viên"
-                            : "Tham gia lớp học phần bằng mã lớp, xem tài liệu, bài tập và bảng tin"}
-                    </p>
-                </div>
-                <div className="flex items-center gap-3">
-                    {isTeacher ? (
+        <div className="space-y-6">
+            <PageHeader
+                title={isTeacher ? "Lớp của tôi" : "Lớp học"}
+                description={
+                    isTeacher
+                        ? "Theo dõi các lớp đang phụ trách, tạo lớp mới và quản lý sinh viên."
+                        : "Tham gia lớp học phần bằng mã lớp, xem tài liệu, bài tập và bảng tin."
+                }
+                actions={
+                    isTeacher ? (
                         <Button
                             variant="default"
+                            size="sm"
                             onClick={() => setIsCreateOpen(true)}
                             className="gap-2"
                         >
                             <Plus className="w-4 h-4 shrink-0" />
-                            Tạo lớp mới
+                            <span>Tạo lớp mới</span>
                         </Button>
                     ) : (
                         <Button
                             variant="default"
+                            size="sm"
                             onClick={() => setIsJoinOpen(true)}
                             className="gap-2 bg-teal-700 hover:bg-teal-800"
                         >
                             <Plus className="w-4 h-4 shrink-0" />
-                            Tham gia lớp
+                            <span>Tham gia lớp</span>
                         </Button>
-                    )}
-                </div>
-            </div>
+                    )
+                }
+            />
 
             {/* Filters Bar */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">

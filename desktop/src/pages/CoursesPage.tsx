@@ -22,6 +22,7 @@ import { Badge } from "../components/ui/badge";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { PageHeader } from "../components/common/PageHeader";
 import { Pagination } from "../components/ui/pagination";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
@@ -147,29 +148,31 @@ export const CoursesPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Header Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Khóa học & Tài liệu học tập</h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Quản lý khóa học, cấu trúc chương mục và không gian học tập tích hợp AI
-                    </p>
-                </div>
-                <div className="flex items-center gap-3 flex-wrap">
-                    <Button
-                        variant="outline"
-                        onClick={() => navigate("/flashcards")}
-                        className="gap-2"
-                    >
-                        <Layers className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>Bộ thẻ Flashcards</span>
-                    </Button>
-                    <Button onClick={handleOpenCreateModal} className="gap-2">
-                        <Plus className="w-4 h-4 shrink-0" />
-                        <span>Tạo khóa học mới</span>
-                    </Button>
-                </div>
-            </div>
+            <PageHeader
+                title="Tài liệu AI"
+                description="Quản lý khóa học, cấu trúc chương mục và không gian học tập tích hợp AI."
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate("/flashcards")}
+                            className="gap-2"
+                        >
+                            <Layers className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>Bộ thẻ Flashcards</span>
+                        </Button>
+                        <Button
+                            size="sm"
+                            onClick={handleOpenCreateModal}
+                            className="gap-2"
+                        >
+                            <Plus className="w-4 h-4 shrink-0" />
+                            <span>Tạo khóa học mới</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* Search Bar */}
             <div className="flex items-center gap-3">

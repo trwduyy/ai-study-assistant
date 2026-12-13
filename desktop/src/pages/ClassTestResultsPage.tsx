@@ -85,9 +85,9 @@ export const ClassTestResultsPage: React.FC = () => {
         : 0;
 
     return (
-        <div className="space-y-6 p-6 max-w-6xl mx-auto">
+        <div className="space-y-6 max-w-6xl mx-auto">
             {/* Header Navigation */}
-            <div className="space-y-3 pb-4 border-b border-slate-200">
+            <div className="space-y-3 pb-4 border-b border-border">
                 <Button
                     variant="ghost"
                     size="sm"
@@ -108,7 +108,7 @@ export const ClassTestResultsPage: React.FC = () => {
                                 Bài kiểm tra định thời
                             </Badge>
                         </div>
-                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground mt-1">
                             {results.title}
                         </h1>
                     </div>

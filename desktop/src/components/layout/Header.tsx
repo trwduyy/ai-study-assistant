@@ -20,10 +20,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 
-interface HeaderProps {
-    title?: string;
-}
-
 const statusText = {
     CONNECTED: "Đã kết nối trực tiếp",
     CONNECTING: "Đang kết nối trực tiếp",
@@ -59,7 +55,7 @@ function formatRelativeTime(isoDate: string): string {
     return formatShortDate(isoDate, "");
 }
 
-export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
+export const Header: React.FC = () => {
     const { user, logout } = useAuth();
     const { status } = useWebSocket();
     const {
@@ -99,8 +95,7 @@ export const Header: React.FC<HeaderProps> = ({ title = "Tổng quan" }) => {
         status === "CONNECTED" ? "success" : status === "ERROR" ? "danger" : "warning";
 
     return (
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-surface px-6 shadow-sm">
-            <h2 className="min-w-0 truncate text-lg font-semibold text-foreground">{title}</h2>
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-end gap-4 border-b border-border bg-surface px-6 shadow-sm">
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                 <Badge
                     variant={connectionVariant}

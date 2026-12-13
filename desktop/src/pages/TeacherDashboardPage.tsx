@@ -20,6 +20,7 @@ import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { PageHeader } from "../components/common/PageHeader";
 import { formatDate, formatShortDateTime } from "../utils/dateFormat";
 import { formatScore } from "../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
@@ -62,36 +63,32 @@ export const TeacherDashboardPage: React.FC = () => {
     }
 
     return (
-        <div className="space-y-8 p-6 max-w-7xl mx-auto">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <GraduationCap className="w-7 h-7 shrink-0 text-primary" />
-                        <span>Tổng quan giảng dạy</span>
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Tổng quan hoạt động giảng dạy, theo dõi tiến độ nộp bài và kết quả kiểm tra.
-                    </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
-                    <Button
-                        variant="outline"
-                        onClick={() => navigate("/classes")}
-                        className="text-slate-700"
-                    >
-                        Quản lý lớp học
-                    </Button>
-                    <Button
-                        variant="default"
-                        onClick={() => navigate("/classes")}
-                        className="gap-2"
-                    >
-                        <Users className="w-4 h-4 shrink-0" />
-                        <span>Tạo lớp mới</span>
-                    </Button>
-                </div>
-            </div>
+        <div className="space-y-6 pb-8">
+            <PageHeader
+                title="Tổng quan giảng dạy"
+                description="Theo dõi hoạt động giảng dạy, tiến độ nộp bài và kết quả kiểm tra."
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate("/classes")}
+                            className="text-slate-700"
+                        >
+                            Quản lý lớp học
+                        </Button>
+                        <Button
+                            variant="default"
+                            size="sm"
+                            onClick={() => navigate("/classes")}
+                            className="gap-2"
+                        >
+                            <Users className="w-4 h-4 shrink-0" />
+                            <span>Tạo lớp mới</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* KPI Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">

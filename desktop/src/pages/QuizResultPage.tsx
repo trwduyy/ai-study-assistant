@@ -119,7 +119,7 @@ export const QuizResultPage: React.FC = () => {
                             </div>
 
                             <div className="space-y-1 min-w-0 flex-1">
-                                <h1 className="text-xl font-bold text-slate-900 break-words">{attempt.quizTitle}</h1>
+                                <h1 className="text-2xl font-bold tracking-tight text-foreground break-words">{attempt.quizTitle}</h1>
                                 <p className="text-xs text-slate-500">
                                     Nộp bài lúc {formatDateTime(attempt.submittedAt)}
                                 </p>

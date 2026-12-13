@@ -39,6 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
+import { PageHeader } from "../../components/common/PageHeader";
 import { UserExcelImportModal } from "../../components/admin/UserExcelImportModal";
 import { getRoleLabel } from "../../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../../utils/errorMessages";
@@ -423,50 +424,43 @@ export const AdminUsersPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Users className="h-6 w-6 text-primary shrink-0" />
-                        <span className="min-w-0">Quản lý Người dùng</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Tra cứu, cấp mới tài khoản, nhập Excel và phân quyền người dùng ({totalElements} tài khoản).
-                    </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <Button
-                        type="button"
-                        size="sm"
-                        onClick={openCreateModal}
-                        className="h-9 text-xs gap-1.5"
-                    >
-                        <UserPlus className="h-3.5 w-3.5 shrink-0" />
-                        <span>Tạo tài khoản</span>
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setImportModalMode("STUDENTS")}
-                        className="h-9 text-xs gap-1.5"
-                    >
-                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                        <span>Nhập Excel Sinh viên</span>
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setImportModalMode("TEACHERS")}
-                        className="h-9 text-xs gap-1.5"
-                    >
-                        <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                        <span>Nhập Excel Giảng viên</span>
-                    </Button>
-                </div>
-            </div>
+            <PageHeader
+                title="Quản lý người dùng"
+                description={`Tra cứu, cấp mới tài khoản, nhập Excel và phân quyền người dùng (${totalElements} tài khoản).`}
+                actions={
+                    <>
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={openCreateModal}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                            <span>Tạo tài khoản</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setImportModalMode("STUDENTS")}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>Nhập Excel Sinh viên</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setImportModalMode("TEACHERS")}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                            <span>Nhập Excel Giảng viên</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* Filters */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

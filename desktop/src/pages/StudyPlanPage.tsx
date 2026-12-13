@@ -45,6 +45,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
 import { DateInput, DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatTime, formatWeekdayDate } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
@@ -612,48 +613,41 @@ export const StudyPlanPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div className="min-w-0 flex-1">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <ClipboardCheck className="h-6 w-6 text-primary shrink-0" />
-                        <span>Kế hoạch học tập & Mục tiêu AI</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Quản lý nhiệm vụ hàng ngày, đặt mục tiêu môn học và duyệt lộ trình do AI đề xuất.
-                    </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={openCreateGoalModal}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Target className="h-3.5 w-3.5 text-teal-700 shrink-0" />
-                        <span>Thêm mục tiêu</span>
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={openCreateTaskModal}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
-                        <span>Thêm nhiệm vụ</span>
-                    </Button>
-                    <Button
-                        size="sm"
-                        onClick={() => openRequestAiModal()}
-                        disabled={aiJob.isLoading}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                        <span>Nhờ AI đề xuất lộ trình</span>
-                    </Button>
-                </div>
-            </div>
+            <PageHeader
+                title="Kế hoạch học tập"
+                description="Quản lý nhiệm vụ hàng ngày, đặt mục tiêu môn học và duyệt lộ trình do AI đề xuất."
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={openCreateGoalModal}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <Target className="h-3.5 w-3.5 text-teal-700 shrink-0" />
+                            <span>Thêm mục tiêu</span>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={openCreateTaskModal}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span>Thêm nhiệm vụ</span>
+                        </Button>
+                        <Button
+                            size="sm"
+                            onClick={() => openRequestAiModal()}
+                            disabled={aiJob.isLoading}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            <span>Nhờ AI đề xuất lộ trình</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* 3 Tabs */}
             <Tabs value={activeTab} onValueChange={setActiveTab}>

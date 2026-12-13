@@ -390,47 +390,51 @@ export const MaterialStudyPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Top Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
-                    <button
-                        onClick={() => navigate(`/courses/${material.courseId}`)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition whitespace-nowrap shrink-0"
-                    >
-                        <ArrowLeft className="w-4 h-4 shrink-0" />
-                        <span>Môn học</span>
-                    </button>
-                    <span className="text-slate-300 shrink-0">/</span>
-                    <h1 className="text-lg font-bold text-slate-900 truncate min-w-0 max-w-md">
-                        {material.fileName}
-                    </h1>
-                    <Badge
-                        variant={
-                            material.status === "EXTRACTED"
-                                ? "success"
+            {/* Top Navigation & Material Header */}
+            <div className="space-y-3 pb-4 border-b border-border">
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate(`/courses/${material.courseId}`)}
+                    className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
+                >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Quay lại khóa học</span>
+                </Button>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground truncate min-w-0 max-w-2xl">
+                            {material.fileName}
+                        </h1>
+                        <Badge
+                            variant={
+                                material.status === "EXTRACTED"
+                                    ? "success"
+                                    : material.status === "EXTRACTING"
+                                    ? "warning"
+                                    : "danger"
+                            }
+                            className="text-xs whitespace-nowrap shrink-0"
+                        >
+                            {material.status === "EXTRACTED"
+                                ? "Đã sẵn sàng học"
                                 : material.status === "EXTRACTING"
-                                ? "warning"
-                                : "danger"
-                        }
-                        className="text-xs whitespace-nowrap shrink-0"
-                    >
-                        {material.status === "EXTRACTED"
-                            ? "Đã sẵn sàng học"
-                            : material.status === "EXTRACTING"
-                            ? "Đang đọc nội dung tài liệu..."
-                            : "Không đọc được tệp"}
-                    </Badge>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => learningService.downloadMaterial(material.id, material.fileName)}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Download className="w-3.5 h-3.5 shrink-0" />
-                        <span>Tải tệp gốc</span>
-                    </Button>
+                                ? "Đang đọc nội dung tài liệu..."
+                                : "Không đọc được tệp"}
+                        </Badge>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => learningService.downloadMaterial(material.id, material.fileName)}
+                            className="gap-1.5"
+                        >
+                            <Download className="w-3.5 h-3.5 shrink-0" />
+                            <span>Tải tệp gốc</span>
+                        </Button>
+                    </div>
                 </div>
             </div>
 

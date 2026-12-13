@@ -23,6 +23,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { PageHeader } from "../components/common/PageHeader";
 import { formatDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
@@ -81,19 +82,11 @@ export const AssignmentsListPage: React.FC = () => {
     );
 
     return (
-        <div className="space-y-6 p-6 max-w-7xl mx-auto">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <ClipboardList className="w-7 h-7 text-teal-700 shrink-0" />
-                        <span>Danh sách Bài tập</span>
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Tổng hợp bài tập cần hoàn thành và theo dõi tiến độ từ các lớp học phần
-                    </p>
-                </div>
-            </div>
+        <div className="space-y-6">
+            <PageHeader
+                title="Bài tập"
+                description="Tổng hợp bài tập cần hoàn thành và theo dõi tiến độ từ các lớp học phần."
+            />
 
             {/* Search */}
             <div className="relative w-full sm:w-80">

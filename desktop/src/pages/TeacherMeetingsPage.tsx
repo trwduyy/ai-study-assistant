@@ -5,7 +5,6 @@ import {
     Clock,
     ExternalLink,
     Plus,
-    Presentation,
     Trash2,
     Video
 } from "lucide-react";
@@ -28,6 +27,7 @@ import { Input } from "../components/ui/input";
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatTime, formatWeekdayDate } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
@@ -160,26 +160,21 @@ export const TeacherMeetingsPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Presentation className="h-6 w-6 text-teal-700 shrink-0" />
-                        <span>Cuộc họp & Giảng dạy trực tuyến</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Quản lý lịch họp Google Meet của các lớp học phần bạn đang phụ trách.
-                    </p>
-                </div>
-
-                <Button
-                    onClick={openCreateModal}
-                    disabled={taughtClasses.length === 0}
-                    className="gap-2 text-xs"
-                >
-                    <Plus className="h-4 w-4 shrink-0" />
-                    <span>Tạo cuộc họp Google Meet mới</span>
-                </Button>
-            </div>
+            <PageHeader
+                title="Cuộc họp"
+                description="Quản lý lịch họp Google Meet của các lớp học phần bạn đang phụ trách."
+                actions={
+                    <Button
+                        size="sm"
+                        onClick={openCreateModal}
+                        disabled={taughtClasses.length === 0}
+                        className="gap-2"
+                    >
+                        <Plus className="h-4 w-4 shrink-0" />
+                        <span>Tạo cuộc họp Google Meet mới</span>
+                    </Button>
+                }
+            />
 
             {isLoading ? (
                 <LoadingState label="Đang tải danh sách cuộc họp..." />

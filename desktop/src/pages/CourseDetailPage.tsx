@@ -477,28 +477,31 @@ export const CourseDetailPage: React.FC = () => {
     }
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
             {/* Top Navigation & Course Header */}
-            <div>
-                <button
+            <div className="space-y-3 pb-4 border-b border-border">
+                <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => navigate("/courses")}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition mb-3 whitespace-nowrap"
+                    className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
                     <ArrowLeft className="w-4 h-4 shrink-0" />
                     <span>Quay lại danh sách khóa học</span>
-                </button>
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                </Button>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-1 min-w-0 flex-1">
-                        <div className="flex items-center gap-2.5">
-                            <h1 className="text-2xl font-bold text-slate-900 min-w-0 break-words">{course.name}</h1>
-                        </div>
-                        <p className="text-sm text-slate-500 max-w-2xl">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground min-w-0 break-words">
+                            {course.name}
+                        </h1>
+                        <p className="text-sm text-muted-foreground max-w-2xl">
                             {course.description || "Chưa có mô tả cho khóa học này."}
                         </p>
                     </div>
-                    <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
                         <Button
                             variant="secondary"
+                            size="sm"
                             onClick={handleOpenGenerateQuiz}
                             className="gap-2"
                         >
@@ -506,6 +509,7 @@ export const CourseDetailPage: React.FC = () => {
                             <span>Tạo Quiz bằng AI</span>
                         </Button>
                         <Button
+                            size="sm"
                             onClick={() => setIsUploadModalOpen(true)}
                             className="gap-2"
                         >

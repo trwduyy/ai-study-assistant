@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { ImagePickerField } from "../components/common/ImagePickerField";
+import { PageHeader } from "../components/common/PageHeader";
 
 const ProfilePage: React.FC = () => {
     const { user, updateUser } = useAuth();
@@ -80,7 +81,10 @@ const ProfilePage: React.FC = () => {
 
     return (
         <div className="mx-auto max-w-4xl space-y-6">
-            <div><h1 className="text-2xl font-bold text-foreground">Hồ sơ cá nhân</h1><p className="mt-1 text-muted-foreground">Quản lý thông tin tài khoản và bảo mật đăng nhập.</p></div>
+            <PageHeader
+                title="Hồ sơ cá nhân"
+                description="Quản lý thông tin tài khoản và bảo mật đăng nhập."
+            />
             <Card><CardContent className="flex flex-col items-center gap-4 p-6 sm:flex-row sm:items-start"><Avatar className="h-16 w-16 shrink-0"><AvatarImage src={user.avatarUrl ?? undefined} alt="Ảnh đại diện" /><AvatarFallback className="text-lg">{initials}</AvatarFallback></Avatar><div className="min-w-0 flex-1 text-center sm:text-left"><h2 className="truncate text-lg font-semibold text-foreground">{user.fullName || "Chưa cập nhật"}</h2><p className="mt-1 flex items-center justify-center gap-2 text-sm text-muted-foreground sm:justify-start"><Mail className="h-4 w-4 shrink-0" /><span className="truncate">{user.email}</span></p><div className="mt-3"><Badge variant="info" icon={<ShieldCheck className="h-3.5 w-3.5 shrink-0" />}>{user.role === "STUDENT" ? "Sinh viên" : user.role === "TEACHER" ? "Giảng viên" : "Quản trị viên"}</Badge></div></div></CardContent></Card>
             <div className="grid gap-6 lg:grid-cols-2">
                 <Card><CardHeader><CardTitle className="flex items-center gap-2"><UserRound className="h-5 w-5 shrink-0 text-primary" /><span>Thông tin cá nhân</span></CardTitle></CardHeader><CardContent><form onSubmit={onProfileSubmit} className="space-y-4">{profileError && <ErrorBanner message={profileError} />}<label className="block"><span className="mb-1.5 block text-sm font-medium">Họ và tên</span><Input value={fullName} onChange={(event) => setFullName(event.target.value)} required /></label><label className="block"><span className="mb-1.5 block text-sm font-medium">Email</span><Input value={user.email} disabled /></label><ImagePickerField label="Ảnh đại diện" currentUrl={avatarUrl || null} selectedFile={pendingAvatarFile} onFileChange={setPendingAvatarFile} onClearExisting={() => setAvatarUrl("")} shape="circle" disabled={savingProfile} /><Button type="submit" isLoading={savingProfile}><Save className="h-4 w-4 shrink-0" /><span>Lưu thay đổi</span></Button></form></CardContent></Card>

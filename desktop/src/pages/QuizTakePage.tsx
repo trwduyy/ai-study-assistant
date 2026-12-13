@@ -216,7 +216,7 @@ export const QuizTakePage: React.FC = () => {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                                <h1 className="text-xl font-bold text-slate-900 min-w-0">{quiz.title}</h1>
+                                <h1 className="text-2xl font-bold tracking-tight text-foreground min-w-0">{quiz.title}</h1>
                                 <Badge
                                     variant={
                                         quiz.difficulty === "EASY"

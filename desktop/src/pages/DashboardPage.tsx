@@ -49,6 +49,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { PageHeader } from "../components/common/PageHeader";
 import { formatDateTime, formatShortDate, formatTime, formatWeekdayDate } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
@@ -157,32 +158,32 @@ export const DashboardPage: React.FC = () => {
     }));
 
     return (
-        <div className="space-y-8 pb-12">
-            {/* Top Welcome Banner */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                        Tổng quan học tập
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Theo dõi tiến độ học tập, bài thi trắc nghiệm và các chủ đề AI gợi ý ôn tập
-                    </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
-                    <Button
-                        variant="outline"
-                        onClick={() => navigate("/flashcards")}
-                        className="gap-2"
-                    >
-                        <Layers className="w-4 h-4 shrink-0 text-emerald-600" />
-                        <span>Ôn Flashcards</span>
-                    </Button>
-                    <Button onClick={() => navigate("/courses")} className="gap-2">
-                        <BookOpen className="w-4 h-4 shrink-0" />
-                        <span>Khóa học của tôi</span>
-                    </Button>
-                </div>
-            </div>
+        <div className="space-y-6 pb-12">
+            <PageHeader
+                title="Tổng quan học tập"
+                description="Theo dõi tiến độ học tập, bài thi trắc nghiệm và các chủ đề AI gợi ý ôn tập."
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate("/flashcards")}
+                            className="gap-2"
+                        >
+                            <Layers className="w-4 h-4 shrink-0 text-emerald-600" />
+                            <span>Ôn Flashcards</span>
+                        </Button>
+                        <Button
+                            size="sm"
+                            onClick={() => navigate("/courses")}
+                            className="gap-2"
+                        >
+                            <BookOpen className="w-4 h-4 shrink-0" />
+                            <span>Khóa học của tôi</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* KPI Cards */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
