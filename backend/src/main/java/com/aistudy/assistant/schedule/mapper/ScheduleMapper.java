@@ -39,7 +39,8 @@ public class ScheduleMapper {
                 event.getVersion(),
                 event.getCreatedAt(),
                 event.getUpdatedAt(),
-                googleMeetGenerated
+                googleMeetGenerated,
+                event.isLocallyModified()
         );
     }
 
@@ -58,7 +59,8 @@ public class ScheduleMapper {
                 event.getSource(),
                 event.getVersion(),
                 event.getCreatedAt(),
-                event.getUpdatedAt()
+                event.getUpdatedAt(),
+                event.isLocallyModified()
         );
     }
 }

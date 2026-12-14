@@ -92,6 +92,13 @@ export const scheduleService = {
         await apiClient.delete<ApiResponse<null>>(`/personal-events/${id}`);
     },
 
+    async resetGoogleLocalOverride(id: number): Promise<CalendarEvent> {
+        const response = await apiClient.post<ApiResponse<CalendarEvent>>(
+            `/personal-events/${id}/reset-google`
+        );
+        return response.data.data;
+    },
+
     // -------------------------------------------------------------
     // Classroom Events & Meetings (Teacher)
     // -------------------------------------------------------------

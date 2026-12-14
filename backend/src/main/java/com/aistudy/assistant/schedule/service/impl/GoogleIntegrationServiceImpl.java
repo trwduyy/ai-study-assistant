@@ -226,6 +226,10 @@ public class GoogleIntegrationServiceImpl implements GoogleIntegrationService {
                 }
 
                 Event existing = existingByExternalId.get(item.externalId());
+                if (existing != null && existing.isLocallyModified()) {
+                    continue;
+                }
+
                 if ("cancelled".equalsIgnoreCase(item.status())) {
                     if (existing != null && existing.getStatus() != EventStatus.CANCELLED) {
                         existing.setStatus(EventStatus.CANCELLED);

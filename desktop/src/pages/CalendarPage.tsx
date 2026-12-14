@@ -33,6 +33,7 @@ import {
     GeneratedMeetSummaryCard,
     MeetingLinkModeSelector
 } from "../components/schedule/MeetingLinkModeSelector";
+import { useGoogleConnectionStatus } from "../hooks/useGoogleConnectionStatus";
 import {
     CalendarEvent,
     CalendarImportPreview,
@@ -258,57 +259,21 @@ export const CalendarPage: React.FC = () => {
     const [acceptedIndices, setAcceptedIndices] = useState<number[]>([]);
     const [isConfirmingImport, setIsConfirmingImport] = useState<boolean>(false);
 
-    // Google Calendar Integration Modal & Status
-    const [googleStatus, setGoogleStatus] = useState<GoogleIntegrationStatus>(() =>
-        scheduleService.getStoredGoogleStatus(user?.id)
-    );
-    const [isLoadingGoogleStatus, setIsLoadingGoogleStatus] = useState<boolean>(false);
+    // Google Calendar Integration Modal & Status (auto-sync on focus/visibility return)
+    const {
+        googleStatus,
+        setGoogleStatus,
+        isLoadingGoogleStatus,
+        isAuthorizingGoogle,
+        isWaitingOAuthConsent,
+        setIsWaitingOAuthConsent,
+        refreshGoogleStatus,
+        authorizeGoogle,
+        resetDisconnectedStatus
+    } = useGoogleConnectionStatus(user?.id);
     const [isGoogleModalOpen, setIsGoogleModalOpen] = useState<boolean>(false);
-    const [isAuthorizingGoogle, setIsAuthorizingGoogle] = useState<boolean>(false);
-    const [isWaitingOAuthConsent, setIsWaitingOAuthConsent] = useState<boolean>(false);
     const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
     const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState<boolean>(false);
-
-    const refreshGoogleStatus = useCallback(
-        async (showFeedback = false): Promise<GoogleIntegrationStatus | null> => {
-            try {
-                setIsLoadingGoogleStatus(true);
-                const status = await scheduleService.getGoogleStatus();
-                setGoogleStatus(status);
-                scheduleService.saveStoredGoogleStatus(user?.id, status);
-                if (status.connected) {
-                    setIsWaitingOAuthConsent(false);
-                }
-                if (showFeedback) {
-                    if (!status.connected) {
-                        toast.info(
-                            "Chưa thấy tài khoản Google được liên kết. Vui lòng hoàn tất xác nhận trên trình duyệt rồi kiểm tra lại."
-                        );
-                    } else if (status.canCreateGoogleMeet) {
-                        toast.success("Đã bật tạo Google Meet tự động từ tài khoản Google!");
-                    } else {
-                        toast.info("Tài khoản Google đang kết nối ở chế độ chỉ xem lịch.");
-                    }
-                }
-                return status;
-            } catch {
-                if (showFeedback) {
-                    toast.error("Không thể kiểm tra trạng thái kết nối Google lúc này.");
-                }
-                return null;
-            } finally {
-                setIsLoadingGoogleStatus(false);
-            }
-        },
-        [user?.id]
-    );
-
-    useEffect(() => {
-        setGoogleStatus(scheduleService.getStoredGoogleStatus(user?.id));
-        if (user?.id) {
-            void refreshGoogleStatus(false);
-        }
-    }, [user?.id, refreshGoogleStatus]);
 
     // Compute visible date range [from, to]
     const visibleRange = useMemo(() => {
@@ -505,7 +470,11 @@ export const CalendarPage: React.FC = () => {
                     meetingUrl: personalMeetUrl.trim() || null,
                     version: editingPersonalEvent.version
                 });
-                toast.success("Đã cập nhật sự kiện cá nhân!");
+                toast.success(
+                    editingPersonalEvent.source === "GOOGLE"
+                        ? "Đã lưu chỉnh sửa trên StudyNest (không làm thay đổi Google Calendar)!"
+                        : "Đã cập nhật sự kiện cá nhân!"
+                );
             } else {
                 await scheduleService.createPersonalEvent({
                     title: personalTitle.trim(),
@@ -654,10 +623,13 @@ export const CalendarPage: React.FC = () => {
 
     const handleDeleteOrCancelEvent = async (ev: CalendarEvent) => {
         const isClass = ev.classId !== null;
+        const isGooglePersonal = !isClass && ev.source === "GOOGLE";
         const confirmMsg = isClass
             ? ev.googleMeetGenerated
                 ? `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch tới sinh viên và đồng bộ hủy sự kiện trên lịch Google liên kết.`
                 : `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch đến sinh viên.`
+            : isGooglePersonal
+            ? `Bạn có chắc muốn xóa sự kiện "${ev.title}"? Sự kiện chỉ bị ẩn/xóa trên ứng dụng này và không ảnh hưởng đến Google Calendar của bạn.`
             : `Bạn có chắc muốn xóa sự kiện cá nhân "${ev.title}" không?`;
         if (!window.confirm(confirmMsg)) return;
 
@@ -668,7 +640,11 @@ export const CalendarPage: React.FC = () => {
                 toast.success("Đã hủy sự kiện lớp học.");
             } else {
                 await scheduleService.deletePersonalEvent(ev.id);
-                toast.success("Đã xóa sự kiện cá nhân.");
+                toast.success(
+                    isGooglePersonal
+                        ? "Đã xóa sự kiện khỏi StudyNest (lịch trên Google Calendar vẫn được giữ nguyên)."
+                        : "Đã xóa sự kiện cá nhân."
+                );
             }
             setSelectedEvent(null);
             void fetchCalendarEvents();
@@ -676,6 +652,22 @@ export const CalendarPage: React.FC = () => {
             toast.error(getFriendlyErrorMessage(err, "Không thể xóa/hủy sự kiện."));
         } finally {
             setIsDeletingEvent(false);
+        }
+    };
+
+    const handleResetGoogleLocalOverride = async (ev: CalendarEvent) => {
+        try {
+            setIsSavingPersonal(true);
+            await scheduleService.resetGoogleLocalOverride(ev.id);
+            setIsPersonalModalOpen(false);
+            toast.success(
+                "Đã bỏ đánh dấu chỉnh sửa cục bộ. Bạn có thể bấm 'Đồng bộ ngay' để cập nhật lại từ Google Calendar."
+            );
+            void fetchCalendarEvents();
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Không thể khôi phục trạng thái đồng bộ."));
+        } finally {
+            setIsSavingPersonal(false);
         }
     };
 
@@ -756,23 +748,7 @@ export const CalendarPage: React.FC = () => {
     // -------------------------------------------------------------------------
     const handleAuthorizeGoogle = async (requestedMode?: GoogleAuthorizeMode) => {
         const mode: GoogleAuthorizeMode = requestedMode ?? (isTeacherOrAdmin ? "meet" : "read");
-        try {
-            setIsAuthorizingGoogle(true);
-            const res = await scheduleService.authorizeGoogle(mode);
-            openExternalBrowserUrl(res.authorizeUrl);
-            setIsWaitingOAuthConsent(true);
-            toast.info(
-                mode === "meet"
-                    ? "Đã mở trình duyệt để bạn liên kết tài khoản Google và bật quyền tạo phòng họp Google Meet. Sau khi xác nhận xong, hãy nhấn 'Kiểm tra kết nối' hoặc 'Đồng bộ ngay'."
-                    : "Đã mở trình duyệt để bạn cấp quyền xem lịch Google Calendar. Sau khi hoàn tất, hãy nhấn 'Kiểm tra kết nối' hoặc 'Đồng bộ ngay'."
-            );
-        } catch (err: unknown) {
-            toast.error(
-                getFriendlyErrorMessage(err, "Không thể khởi tạo kết nối Google Calendar.")
-            );
-        } finally {
-            setIsAuthorizingGoogle(false);
-        }
+        await authorizeGoogle(mode);
     };
 
     const handleSyncGoogle = async () => {
@@ -784,15 +760,13 @@ export const CalendarPage: React.FC = () => {
             });
             const latestStatus = await refreshGoogleStatus(false);
             if (!latestStatus) {
-                const updated: GoogleIntegrationStatus = {
-                    ...googleStatus,
+                setGoogleStatus((prev) => ({
+                    ...prev,
                     provider: "GOOGLE",
                     connected: true,
-                    connectedAt: googleStatus.connectedAt || res.lastSyncedAt,
+                    connectedAt: prev.connectedAt || res.lastSyncedAt,
                     lastSyncedAt: res.lastSyncedAt
-                };
-                setGoogleStatus(updated);
-                scheduleService.saveStoredGoogleStatus(user?.id, updated);
+                }));
             }
             setIsWaitingOAuthConsent(false);
             toast.success(
@@ -823,18 +797,7 @@ export const CalendarPage: React.FC = () => {
         try {
             setIsDisconnectingGoogle(true);
             await scheduleService.disconnectGoogle();
-            const resetStatus: GoogleIntegrationStatus = {
-                provider: "GOOGLE",
-                connected: false,
-                googleEmail: null,
-                canCreateGoogleMeet: false,
-                scopes: [],
-                connectedAt: null,
-                lastSyncedAt: null
-            };
-            setGoogleStatus(resetStatus);
-            scheduleService.saveStoredGoogleStatus(user?.id, resetStatus);
-            setIsWaitingOAuthConsent(false);
+            resetDisconnectedStatus();
             toast.success("Đã ngắt kết nối Google Calendar.");
             void fetchCalendarEvents();
         } catch (err: unknown) {
@@ -1314,7 +1277,14 @@ export const CalendarPage: React.FC = () => {
                                     })()}
                                     {getSourceBadge(selectedEvent.source)}
                                     {getStatusBadge(selectedEvent.status)}
-                                    {(selectedEvent.readOnly || selectedEvent.source === "GOOGLE") && (
+                                    {selectedEvent.source === "GOOGLE" &&
+                                        !selectedEvent.readOnly &&
+                                        selectedEvent.locallyModified && (
+                                            <Badge variant="warning" className="text-[11px] whitespace-nowrap">
+                                                Đã chỉnh sửa tại app
+                                            </Badge>
+                                        )}
+                                    {selectedEvent.readOnly && (
                                         <Badge variant="outline" icon={<Lock className="h-3 w-3" />} className="text-[11px] whitespace-nowrap">
                                             Chỉ xem
                                         </Badge>
@@ -1380,14 +1350,23 @@ export const CalendarPage: React.FC = () => {
                                         </div>
                                     )}
 
-                                {(selectedEvent.readOnly || selectedEvent.source === "GOOGLE") && (
+                                {selectedEvent.source === "GOOGLE" && !selectedEvent.readOnly && (
+                                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+                                        <Globe className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                                        <span className="min-w-0 flex-1">
+                                            Chỉnh sửa tại đây chỉ lưu trên StudyNest, không làm thay đổi lịch gốc trên Google Calendar.
+                                        </span>
+                                    </div>
+                                )}
+
+                                {selectedEvent.readOnly && (
                                     <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
                                         <Lock className="h-4 w-4 shrink-0 text-slate-500 mt-0.5" />
                                         <span className="min-w-0 flex-1">
                                             <strong>Chỉ xem:</strong>{" "}
-                                            {selectedEvent.source === "GOOGLE"
-                                                ? "Sự kiện được đồng bộ từ Google Calendar nên chỉ hỗ trợ xem."
-                                                : "Lịch do giảng viên tạo, bạn không thể chỉnh sửa."}
+                                            {selectedEvent.classId !== null
+                                                ? "Lịch do giảng viên tạo, bạn không thể chỉnh sửa."
+                                                : "Sự kiện này hiện chỉ hỗ trợ xem."}
                                         </span>
                                     </div>
                                 )}
@@ -1395,7 +1374,6 @@ export const CalendarPage: React.FC = () => {
 
                             <DialogFooter className="gap-2">
                                 {!selectedEvent.readOnly &&
-                                    selectedEvent.source !== "GOOGLE" &&
                                     (selectedEvent.classId === null || isTeacherOrAdmin) && (
                                         <>
                                             <Button
@@ -1450,6 +1428,27 @@ export const CalendarPage: React.FC = () => {
                     </DialogHeader>
 
                     <form onSubmit={(e) => void handleSavePersonalEvent(e)} className="space-y-4">
+                        {editingPersonalEvent?.source === "GOOGLE" && (
+                            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
+                                <p className="flex items-start gap-2">
+                                    <Globe className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                                    <span className="min-w-0 flex-1">
+                                        Chỉnh sửa tại đây chỉ lưu trên StudyNest, không làm thay đổi lịch gốc trên Google Calendar.
+                                    </span>
+                                </p>
+                                {editingPersonalEvent.locallyModified && (
+                                    <button
+                                        type="button"
+                                        disabled={isSavingPersonal}
+                                        onClick={() => void handleResetGoogleLocalOverride(editingPersonalEvent)}
+                                        className="text-[11px] font-semibold text-primary hover:underline pl-6 disabled:opacity-50"
+                                    >
+                                        Cho phép đồng bộ lại theo Google Calendar ở lần tới
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
                                 Tiêu đề sự kiện <span className="text-rose-500">*</span>
@@ -1949,7 +1948,7 @@ export const CalendarPage: React.FC = () => {
                         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5">
                             <p className="font-semibold">Phạm vi hoạt động:</p>
                             <p>
-                                • Lịch cá nhân và công việc cá nhân luôn ở chế độ chỉ đọc từ Google.
+                                • Lịch cá nhân chỉ đồng bộ một chiều từ Google Calendar về StudyNest; chỉnh sửa hoặc xóa tại app không làm thay đổi lịch gốc trên Google.
                             </p>
                             {isTeacherOrAdmin && (
                                 <p>

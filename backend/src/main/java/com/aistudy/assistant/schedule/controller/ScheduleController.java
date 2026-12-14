@@ -90,9 +90,15 @@ public class ScheduleController {
     }
 
     @DeleteMapping("/personal-events/{id}")
-    @Operation(summary = "Xóa (hủy) sự kiện cá nhân (kiểm tra chủ sở hữu)")
+    @Operation(summary = "Xóa (hủy) sự kiện cá nhân cục bộ (kiểm tra chủ sở hữu)")
     public ResponseEntity<ApiResponse<Void>> deletePersonalEvent(@PathVariable Long id) {
         scheduleService.deletePersonalEvent(id);
         return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PostMapping("/personal-events/{id}/reset-google")
+    @Operation(summary = "Bỏ đánh dấu chỉnh sửa cục bộ để đồng bộ lại sự kiện Google Calendar ở lần sync tiếp theo")
+    public ResponseEntity<ApiResponse<PersonalEventResponse>> resetGoogleLocalOverride(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(scheduleService.resetGoogleLocalOverride(id)));
     }
 }

@@ -433,6 +433,133 @@ class GoogleIntegrationServiceTest {
         assertEquals("gcal-personal-02", captor.getValue().get(0).getExternalId());
     }
 
+    @Test
+    @DisplayName("syncCalendar skips locallyModified Google events (both edited and locally cancelled) and excludes them from stats")
+    void syncCalendar_PreservesLocallyEditedAndDeletedGoogleEvents() {
+        when(transactionTemplate.execute(any())).thenAnswer(inv -> {
+            TransactionCallback<?> callback = inv.getArgument(0);
+            return callback.doInTransaction(mock(TransactionStatus.class));
+        });
+
+        String encryptedToken = tokenEncryptionService.encrypt("1//studentRefresh");
+        ExternalAccount account = ExternalAccount.builder()
+                .id(1L)
+                .user(orgUser)
+                .provider("GOOGLE")
+                .scopes(GoogleCalendarClient.READONLY_SCOPE)
+                .refreshTokenEncrypted(encryptedToken)
+                .connectedAt(Instant.now())
+                .build();
+
+        when(externalAccountRepository.findByUserIdAndProvider(11L, "GOOGLE")).thenReturn(Optional.of(account));
+        when(googleCalendarClient.refreshAccessToken("1//studentRefresh")).thenReturn("ya29.access");
+        when(userRepository.getReferenceById(11L)).thenReturn(orgUser);
+
+        Instant baseTime = Instant.parse("2026-11-28T01:00:00Z");
+        GoogleCalendarEventItem gEditedOnRemote = new GoogleCalendarEventItem(
+                "gcal-edited",
+                "confirmed",
+                "Tiêu đề mới trên Google (không được đè)",
+                null,
+                baseTime.plusSeconds(3600),
+                baseTime.plusSeconds(7200),
+                "Asia/Ho_Chi_Minh",
+                null
+        );
+        GoogleCalendarEventItem gStillActiveOnRemote = new GoogleCalendarEventItem(
+                "gcal-deleted-locally",
+                "confirmed",
+                "Sự kiện đã bị user xóa trên app",
+                null,
+                baseTime.plusSeconds(10800),
+                baseTime.plusSeconds(14400),
+                "Asia/Ho_Chi_Minh",
+                null
+        );
+        GoogleCalendarEventItem gUnmodifiedOnRemote = new GoogleCalendarEventItem(
+                "gcal-unmodified",
+                "confirmed",
+                "Lịch Google mới chưa từng sửa cục bộ",
+                null,
+                baseTime.plusSeconds(18000),
+                baseTime.plusSeconds(21600),
+                "Asia/Ho_Chi_Minh",
+                null
+        );
+
+        when(googleCalendarClient.fetchPrimaryEvents(any(), any(), any()))
+                .thenReturn(List.of(gEditedOnRemote, gStillActiveOnRemote, gUnmodifiedOnRemote));
+
+        Event locallyEdited = Event.builder()
+                .id(9101L)
+                .owner(orgUser)
+                .type(EventType.PERSONAL)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-edited")
+                .title("Tiêu đề đã sửa tại app")
+                .startAt(baseTime)
+                .endAt(baseTime.plusSeconds(1800))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.UPCOMING)
+                .locallyModified(true)
+                .build();
+
+        Event locallyDeleted = Event.builder()
+                .id(9102L)
+                .owner(orgUser)
+                .type(EventType.PERSONAL)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-deleted-locally")
+                .title("Sự kiện đã bị user xóa trên app")
+                .startAt(baseTime.plusSeconds(10800))
+                .endAt(baseTime.plusSeconds(14400))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.CANCELLED)
+                .locallyModified(true)
+                .build();
+
+        Event unmodified = Event.builder()
+                .id(9103L)
+                .owner(orgUser)
+                .type(EventType.PERSONAL)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-unmodified")
+                .title("Lịch Google cũ")
+                .startAt(baseTime.plusSeconds(18000))
+                .endAt(baseTime.plusSeconds(21600))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.UPCOMING)
+                .locallyModified(false)
+                .build();
+
+        when(eventRepository.findByOwnerIdAndSourceAndExternalIdIn(
+                11L, EventSource.GOOGLE, List.of("gcal-edited", "gcal-deleted-locally", "gcal-unmodified")
+        )).thenReturn(List.of(locallyEdited, locallyDeleted, unmodified));
+        when(eventRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(externalAccountRepository.save(any(ExternalAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GoogleSyncResponse response = googleIntegrationService.syncCalendar(new GoogleSyncRequest(
+                Instant.parse("2026-11-25T00:00:00Z"),
+                Instant.parse("2026-12-25T00:00:00Z")
+        ));
+
+        assertEquals(1, response.syncedCount());
+        assertEquals(0, response.createdCount());
+        assertEquals(1, response.updatedCount());
+        assertEquals(0, response.cancelledCount());
+
+        assertEquals("Tiêu đề đã sửa tại app", locallyEdited.getTitle());
+        assertEquals(baseTime, locallyEdited.getStartAt());
+        assertEquals(EventStatus.CANCELLED, locallyDeleted.getStatus());
+        assertEquals("Lịch Google mới chưa từng sửa cục bộ", unmodified.getTitle());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Event>> captor = ArgumentCaptor.forClass(List.class);
+        verify(eventRepository).saveAll(captor.capture());
+        assertEquals(1, captor.getValue().size());
+        assertSame(unmodified, captor.getValue().get(0));
+    }
+
     private void authenticateAs(User user) {
         UserPrincipal principal = UserPrincipal.create(user);
         SecurityContextHolder.getContext().setAuthentication(

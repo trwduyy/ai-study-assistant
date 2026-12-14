@@ -21,7 +21,8 @@ import {
     MeetingLinkModeSelector,
     copyMeetingLinkToClipboard
 } from "../components/schedule/MeetingLinkModeSelector";
-import { CalendarEvent, Classroom, GoogleIntegrationStatus } from "../types";
+import { useGoogleConnectionStatus } from "../hooks/useGoogleConnectionStatus";
+import { CalendarEvent, Classroom } from "../types";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -59,13 +60,15 @@ export const TeacherMeetingsPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    // Google Meet authorization status
-    const [googleStatus, setGoogleStatus] = useState<GoogleIntegrationStatus>(() =>
-        scheduleService.getStoredGoogleStatus(user?.id)
-    );
-    const [isLoadingGoogleStatus, setIsLoadingGoogleStatus] = useState<boolean>(false);
-    const [isAuthorizingGoogle, setIsAuthorizingGoogle] = useState<boolean>(false);
-    const [isWaitingOAuthConsent, setIsWaitingOAuthConsent] = useState<boolean>(false);
+    // Google Meet authorization status (auto-sync on focus/visibility return)
+    const {
+        googleStatus,
+        isLoadingGoogleStatus,
+        isAuthorizingGoogle,
+        isWaitingOAuthConsent,
+        refreshGoogleStatus,
+        authorizeGoogle
+    } = useGoogleConnectionStatus(user?.id);
 
     // Create / Edit Meeting Modal
     const [isFormOpen, setIsFormOpen] = useState<boolean>(false);
@@ -79,40 +82,6 @@ export const TeacherMeetingsPage: React.FC = () => {
     const [meetingUrl, setMeetingUrl] = useState<string>("");
     const [autoCreateGoogleMeet, setAutoCreateGoogleMeet] = useState<boolean>(false);
     const [isSaving, setIsSaving] = useState<boolean>(false);
-
-    const refreshGoogleStatus = useCallback(
-        async (showFeedback = false): Promise<GoogleIntegrationStatus | null> => {
-            try {
-                setIsLoadingGoogleStatus(true);
-                const status = await scheduleService.getGoogleStatus();
-                setGoogleStatus(status);
-                scheduleService.saveStoredGoogleStatus(user?.id, status);
-                if (status.connected) {
-                    setIsWaitingOAuthConsent(false);
-                }
-                if (showFeedback) {
-                    if (!status.connected) {
-                        toast.info(
-                            "Chưa thấy tài khoản Google được liên kết. Vui lòng hoàn tất xác nhận trên trình duyệt rồi kiểm tra lại."
-                        );
-                    } else if (status.canCreateGoogleMeet) {
-                        toast.success("Tài khoản Google đã sẵn sàng tạo Google Meet tự động!");
-                    } else {
-                        toast.info("Tài khoản Google hiện mới bật quyền xem lịch.");
-                    }
-                }
-                return status;
-            } catch {
-                if (showFeedback) {
-                    toast.error("Không thể kiểm tra trạng thái kết nối Google lúc này.");
-                }
-                return null;
-            } finally {
-                setIsLoadingGoogleStatus(false);
-            }
-        },
-        [user?.id]
-    );
 
     const fetchMeetings = useCallback(async (): Promise<void> => {
         try {
@@ -152,27 +121,8 @@ export const TeacherMeetingsPage: React.FC = () => {
         void fetchMeetings();
     }, [fetchMeetings]);
 
-    useEffect(() => {
-        setGoogleStatus(scheduleService.getStoredGoogleStatus(user?.id));
-        if (user?.id) {
-            void refreshGoogleStatus(false);
-        }
-    }, [user?.id, refreshGoogleStatus]);
-
     const handleAuthorizeGoogleMeet = async () => {
-        try {
-            setIsAuthorizingGoogle(true);
-            const res = await scheduleService.authorizeGoogle("meet");
-            openExternalBrowserUrl(res.authorizeUrl);
-            setIsWaitingOAuthConsent(true);
-            toast.info(
-                "Đã mở trình duyệt để bạn liên kết tài khoản Google và bật quyền tạo Google Meet. Sau khi hoàn tất, hãy nhấn 'Kiểm tra kết nối'."
-            );
-        } catch (err: unknown) {
-            toast.error(getFriendlyErrorMessage(err, "Không thể khởi tạo kết nối Google."));
-        } finally {
-            setIsAuthorizingGoogle(false);
-        }
+        await authorizeGoogle("meet");
     };
 
     const openCreateModal = () => {

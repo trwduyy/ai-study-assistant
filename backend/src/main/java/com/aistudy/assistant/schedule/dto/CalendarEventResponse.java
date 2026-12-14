@@ -26,6 +26,7 @@ public record CalendarEventResponse(
         Integer version,
         Instant createdAt,
         Instant updatedAt,
-        boolean googleMeetGenerated
+        boolean googleMeetGenerated,
+        boolean locallyModified
 ) {
 }

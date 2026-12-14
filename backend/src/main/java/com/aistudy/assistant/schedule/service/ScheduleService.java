@@ -22,4 +22,6 @@ public interface ScheduleService {
     PersonalEventResponse updatePersonalEvent(Long eventId, UpdatePersonalEventRequest request, Integer ifMatchVersion);
 
     void deletePersonalEvent(Long eventId);
+
+    PersonalEventResponse resetGoogleLocalOverride(Long eventId);
 }

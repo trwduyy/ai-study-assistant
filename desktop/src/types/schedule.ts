@@ -24,6 +24,7 @@ export interface CalendarEvent {
     createdAt: string;
     updatedAt: string;
     googleMeetGenerated?: boolean;
+    locallyModified?: boolean;
 }
 
 export interface CreateClassEventRequest {
