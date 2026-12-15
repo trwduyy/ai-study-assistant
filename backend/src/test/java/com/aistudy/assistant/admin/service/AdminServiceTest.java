@@ -47,7 +47,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -516,5 +520,40 @@ class AdminServiceTest {
         );
         assertEquals(ErrorCode.UNPROCESSABLE_ENTITY, ex.getErrorCode());
         verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("getClassroomMembers strips external sort and preserves totalElements for paginated role order")
+    void getClassroomMembers_StripsExternalSortAndPreservesTotalElements() {
+        when(classroomRepository.existsById(100L)).thenReturn(true);
+
+        ClassMemberResponse owner = ClassMemberResponse.builder()
+                .id(1L).classId(100L).userId(2L)
+                .fullName("GV Phụ trách").email("teacher@kma.edu.vn")
+                .classRole(ClassRole.OWNER_TEACHER)
+                .status(ClassMemberStatus.ACTIVE)
+                .joinedAt(Instant.parse("2026-12-10T10:00:00Z"))
+                .build();
+        ClassMemberResponse student = ClassMemberResponse.builder()
+                .id(2L).classId(100L).userId(11L)
+                .fullName("Sinh viên 1").email("sv1@kma.edu.vn")
+                .classRole(ClassRole.STUDENT)
+                .status(ClassMemberStatus.ACTIVE)
+                .joinedAt(Instant.parse("2026-12-08T10:00:00Z"))
+                .build();
+
+        when(classMemberRepository.findProjectedActiveMembers(eq(100L), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(owner, student), PageRequest.of(0, 10), 25L));
+
+        Pageable incoming = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "joinedAt"));
+        Page<ClassMemberResponse> page = adminService.getClassroomMembers(100L, null, incoming);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(classMemberRepository).findProjectedActiveMembers(eq(100L), isNull(), pageableCaptor.capture());
+        assertEquals(0, pageableCaptor.getValue().getPageNumber());
+        assertEquals(10, pageableCaptor.getValue().getPageSize());
+        assertTrue(pageableCaptor.getValue().getSort().isUnsorted());
+        assertEquals(25L, page.getTotalElements());
+        assertEquals(ClassRole.OWNER_TEACHER, page.getContent().get(0).getClassRole());
     }
 }

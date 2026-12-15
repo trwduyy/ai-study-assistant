@@ -330,45 +330,10 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             String systemPrompt,
             String userPrompt,
             Consumer<String> deltaConsumer,
-            BooleanSupplier cancelledSupplier) {
-        if (!isConfigured()) {
-            throw new AppException(
-                    ErrorCode.AI_PROVIDER_ERROR,
-                    "Dịch vụ AI chưa được cấu hình GEMINI_API_KEY."
-            );
-        }
-
-        String targetModel = StringUtils.hasText(modelOverride) ? modelOverride.trim() : model;
-        int thinkingBudget = resolveThinkingBudget(task);
-        int maxOutputTokens = resolveMaxOutputTokens(task);
-        boolean includeThinking = thinkingBudget >= 0 && !modelsWithoutThinkingConfig.contains(targetModel);
-
-        Map<String, Object> requestPayload = buildRequestPayload(
-                systemPrompt,
-                userPrompt,
-                false,
-                null,
-                maxOutputTokens,
-                includeThinking ? thinkingBudget : -1
+            BooleanSupplier cancelledCheck) {
+        return executeStreamingGeneration(
+                task, modelOverride, systemPrompt, userPrompt, false, null, deltaConsumer, cancelledCheck
         );
-
-        String url = String.format("%s/%s:streamGenerateContent?alt=sse&key=%s", GEMINI_API_BASE_URL, targetModel, apiKey);
-        try {
-            return executeStreamWithRetry(url, targetModel, requestPayload, includeThinking, deltaConsumer, cancelledSupplier);
-        } catch (ThinkingConfigUnsupportedException ex) {
-            modelsWithoutThinkingConfig.add(targetModel);
-            log.warn("Gemini model '{}' rejected thinkingConfig on stream (HTTP 400); disabling thinkingConfig for this model at runtime and retrying once.",
-                    targetModel);
-            Map<String, Object> fallbackPayload = buildRequestPayload(
-                    systemPrompt,
-                    userPrompt,
-                    false,
-                    null,
-                    maxOutputTokens,
-                    -1
-            );
-            return executeStreamWithRetry(url, targetModel, fallbackPayload, false, deltaConsumer, cancelledSupplier);
-        }
     }
 
     @Override
@@ -393,6 +358,77 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             String userPrompt,
             Map<String, Object> jsonSchema) {
         return executeGeneration(task, modelOverride, systemPrompt, userPrompt, true, jsonSchema);
+    }
+
+    @Override
+    public GeminiGenerationResult streamStructuredJson(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> jsonSchema,
+            Consumer<String> deltaConsumer,
+            BooleanSupplier cancelledCheck) {
+        return executeStreamingGeneration(
+                task, modelOverride, systemPrompt, userPrompt, true, jsonSchema, deltaConsumer, cancelledCheck
+        );
+    }
+
+    private GeminiGenerationResult executeStreamingGeneration(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            boolean isJsonOutput,
+            Map<String, Object> jsonSchema,
+            Consumer<String> deltaConsumer,
+            BooleanSupplier cancelledCheck) {
+        if (!isConfigured()) {
+            throw new AppException(
+                    ErrorCode.AI_PROVIDER_ERROR,
+                    "Dịch vụ AI chưa được cấu hình GEMINI_API_KEY."
+            );
+        }
+
+        String targetModel = StringUtils.hasText(modelOverride) ? modelOverride.trim() : model;
+        if (isCancelled(cancelledCheck)) {
+            return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
+        }
+
+        int thinkingBudget = resolveThinkingBudget(task);
+        int maxOutputTokens = resolveMaxOutputTokens(task);
+        boolean includeThinking = thinkingBudget >= 0 && !modelsWithoutThinkingConfig.contains(targetModel);
+
+        Map<String, Object> requestPayload = buildRequestPayload(
+                systemPrompt,
+                userPrompt,
+                isJsonOutput,
+                jsonSchema,
+                maxOutputTokens,
+                includeThinking ? thinkingBudget : -1
+        );
+
+        String url = String.format("%s/%s:streamGenerateContent?alt=sse&key=%s", GEMINI_API_BASE_URL, targetModel, apiKey);
+        try {
+            return executeStreamWithRetry(
+                    url, targetModel, requestPayload, isJsonOutput, includeThinking, deltaConsumer, cancelledCheck
+            );
+        } catch (ThinkingConfigUnsupportedException ex) {
+            modelsWithoutThinkingConfig.add(targetModel);
+            log.warn("Gemini model '{}' rejected thinkingConfig on stream (HTTP 400); disabling thinkingConfig for this model at runtime and retrying once.",
+                    targetModel);
+            Map<String, Object> fallbackPayload = buildRequestPayload(
+                    systemPrompt,
+                    userPrompt,
+                    isJsonOutput,
+                    jsonSchema,
+                    maxOutputTokens,
+                    -1
+            );
+            return executeStreamWithRetry(
+                    url, targetModel, fallbackPayload, isJsonOutput, false, deltaConsumer, cancelledCheck
+            );
+        }
     }
 
     @Override
@@ -618,9 +654,10 @@ public class GeminiClientServiceImpl implements GeminiClientService {
             String url,
             String targetModel,
             Map<String, Object> requestPayload,
+            boolean isJsonOutput,
             boolean allowThinkingFallback,
             Consumer<String> deltaConsumer,
-            BooleanSupplier cancelledSupplier) {
+            BooleanSupplier cancelledCheck) {
         String bodyJson;
         try {
             bodyJson = objectMapper.writeValueAsString(requestPayload);
@@ -630,7 +667,7 @@ public class GeminiClientServiceImpl implements GeminiClientService {
 
         int attempts = 0;
         while (attempts <= MAX_RETRIES) {
-            if (isCancelled(cancelledSupplier)) {
+            if (isCancelled(cancelledCheck)) {
                 return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
             }
             attempts++;
@@ -660,9 +697,12 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                     log.warn("Gemini stream API returned HTTP {} on attempt {}: {}", statusCode, attempts, errorSummary);
 
                     boolean retryable = statusCode >= 500;
-                    if (retryable && attempts <= MAX_RETRIES) {
+                    if (retryable && attempts <= MAX_RETRIES && !isCancelled(cancelledCheck)) {
                         sleepBackoff(attempts);
                         continue;
+                    }
+                    if (isCancelled(cancelledCheck)) {
+                        return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
                     }
                     if (statusCode == 504) {
                         throw new AppException(ErrorCode.AI_TIMEOUT);
@@ -679,6 +719,11 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                     );
                 }
 
+                if (isCancelled(cancelledCheck)) {
+                    closeQuietly(response.body());
+                    return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
+                }
+
                 StringBuilder fullText = new StringBuilder();
                 TokenUsage latestUsage = TokenUsage.EMPTY;
                 StringBuilder eventDataBuffer = new StringBuilder();
@@ -687,7 +732,8 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                      BufferedReader reader = new BufferedReader(new InputStreamReader(bodyStream, StandardCharsets.UTF_8))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
-                        if (isCancelled(cancelledSupplier)) {
+                        if (isCancelled(cancelledCheck)) {
+                            closeQuietly(bodyStream);
                             break;
                         }
                         if (line.isEmpty()) {
@@ -697,9 +743,14 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                                         eventDataBuffer.toString(),
                                         fullText,
                                         latestUsage,
-                                        deltaConsumer
+                                        deltaConsumer,
+                                        cancelledCheck
                                 );
                                 eventDataBuffer.setLength(0);
+                                if (isCancelled(cancelledCheck)) {
+                                    closeQuietly(bodyStream);
+                                    break;
+                                }
                             }
                             continue;
                         }
@@ -717,28 +768,33 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                             eventDataBuffer.append(dataPart);
                         }
                     }
-                    if (!isCancelled(cancelledSupplier) && !eventDataBuffer.isEmpty()) {
+                    if (!isCancelled(cancelledCheck) && !eventDataBuffer.isEmpty()) {
                         streamStarted = true;
                         latestUsage = processSseJsonEvent(
                                 eventDataBuffer.toString(),
                                 fullText,
                                 latestUsage,
-                                deltaConsumer
+                                deltaConsumer,
+                                cancelledCheck
                         );
                     }
                 }
 
-                if (isCancelled(cancelledSupplier)) {
+                if (isCancelled(cancelledCheck)) {
                     return new GeminiGenerationResult(fullText.toString(), targetModel, latestUsage);
                 }
                 if (fullText.isEmpty()) {
                     throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "Không nhận được nội dung hợp lệ từ mô hình AI.");
                 }
-                return new GeminiGenerationResult(fullText.toString(), targetModel, latestUsage);
+                String content = isJsonOutput ? cleanJsonOutput(fullText.toString()) : fullText.toString();
+                return new GeminiGenerationResult(content, targetModel, latestUsage);
 
             } catch (ThinkingConfigUnsupportedException | AppException ex) {
                 throw ex;
             } catch (HttpTimeoutException | SocketTimeoutException ex) {
+                if (isCancelled(cancelledCheck)) {
+                    return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
+                }
                 log.warn("Gemini stream timeout on attempt {}: {}", attempts, ex.getMessage());
                 if (!streamStarted && attempts <= MAX_RETRIES) {
                     sleepBackoff(attempts);
@@ -747,12 +803,12 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                 throw new AppException(ErrorCode.AI_TIMEOUT);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
-                if (isCancelled(cancelledSupplier)) {
+                if (isCancelled(cancelledCheck)) {
                     return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
                 }
                 throw new AppException(ErrorCode.AI_PROVIDER_ERROR, "Yêu cầu tới dịch vụ AI bị gián đoạn.");
             } catch (IOException ex) {
-                if (isCancelled(cancelledSupplier)) {
+                if (isCancelled(cancelledCheck)) {
                     return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
                 }
                 log.warn("Gemini stream I/O error on attempt {}: {}", attempts, ex.getMessage());
@@ -765,6 +821,9 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                         "Không thể kết nối tới dịch vụ AI sau nhiều lần thử."
                 );
             } catch (Exception ex) {
+                if (isCancelled(cancelledCheck)) {
+                    return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
+                }
                 log.error("Unexpected error during Gemini SSE stream: {}", ex.getMessage(), ex);
                 if (!streamStarted && attempts <= MAX_RETRIES) {
                     sleepBackoff(attempts);
@@ -777,11 +836,25 @@ public class GeminiClientServiceImpl implements GeminiClientService {
         throw new AppException(ErrorCode.AI_PROVIDER_ERROR);
     }
 
+    private void closeQuietly(InputStream stream) {
+        if (stream == null) {
+            return;
+        }
+        try {
+            stream.close();
+        } catch (IOException ignored) {
+        }
+    }
+
     private TokenUsage processSseJsonEvent(
             String rawData,
             StringBuilder fullText,
             TokenUsage currentUsage,
-            Consumer<String> deltaConsumer) {
+            Consumer<String> deltaConsumer,
+            BooleanSupplier cancelledCheck) {
+        if (isCancelled(cancelledCheck)) {
+            return currentUsage;
+        }
         String trimmed = rawData != null ? rawData.trim() : "";
         if (!StringUtils.hasText(trimmed) || "[DONE]".equals(trimmed)) {
             return currentUsage;
@@ -804,6 +877,9 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                 JsonNode parts = candidates.get(0).path("content").path("parts");
                 if (parts.isArray()) {
                     for (JsonNode part : parts) {
+                        if (isCancelled(cancelledCheck)) {
+                            return effectiveUsage;
+                        }
                         if (part.path("thought").asBoolean(false)) {
                             continue;
                         }
@@ -811,7 +887,7 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                             String delta = part.get("text").asText();
                             if (delta != null && !delta.isEmpty()) {
                                 fullText.append(delta);
-                                if (deltaConsumer != null) {
+                                if (deltaConsumer != null && !isCancelled(cancelledCheck)) {
                                     deltaConsumer.accept(delta);
                                 }
                             }

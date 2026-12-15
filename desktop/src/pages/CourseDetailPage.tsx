@@ -29,10 +29,12 @@ import {
     Material,
     MaterialCategory,
     QuizDifficulty,
+    QuizQuestionPreview,
     QuizSummary,
     Topic
 } from "../types";
 import { useAiJob } from "../hooks/useAiJob";
+import { QuizLivePreview } from "../components/ai/QuizLivePreview";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Card, CardContent } from "../components/ui/card";
@@ -92,16 +94,20 @@ export const CourseDetailPage: React.FC = () => {
 
     // AI Job Hook for Quiz Generation
     const {
-        jobId: quizJobId,
         isLoading: isQuizJobLoading,
         progressText: quizProgressText,
+        stageMessage: quizStageMessage,
+        streamedItems: quizStreamedItems,
+        completedCount: quizCompletedCount,
+        totalExpected: quizTotalExpected,
         startJob: startQuizJob,
-        cancel: cancelQuizJob
-    } = useAiJob(null, {
-        onCompleted: () => {
+        cancel: cancelQuizJob,
+        reset: resetQuizJob
+    } = useAiJob<QuizQuestionPreview>(null, {
+        onCompleted: async () => {
             toast.success("Tạo bài kiểm tra AI thành công!");
             setIsQuizModalOpen(false);
-            void fetchQuizzes();
+            await fetchQuizzes();
         },
         onError: (errMsg) => {
             toast.error(getFriendlyErrorMessage(errMsg, "Không thể tạo bài Quiz. Vui lòng thử lại."));
@@ -412,6 +418,7 @@ export const CourseDetailPage: React.FC = () => {
     // AI Quiz Generation
     // -------------------------------------------------------------
     const handleOpenGenerateQuiz = () => {
+        resetQuizJob();
         setQuizTitle(`Quiz ${course?.name || "Môn học"}`);
         setQuizDifficulty("MEDIUM");
         setQuizQuestionCount(10);
@@ -1121,11 +1128,19 @@ export const CourseDetailPage: React.FC = () => {
             {/* Modal: AI Quiz Generator */}
             {isQuizModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
-                    <div className="w-full max-w-lg bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
+                    <div
+                        className={`w-full ${
+                            isQuizJobLoading ? "max-w-2xl" : "max-w-lg"
+                        } bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden transition-all duration-200`}
+                    >
                         <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
                             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
                                 <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
-                                <span className="truncate">Sinh bài kiểm tra trắc nghiệm bằng AI</span>
+                                <span className="truncate">
+                                    {isQuizJobLoading
+                                        ? `Đang tạo: ${quizTitle}`
+                                        : "Sinh bài kiểm tra trắc nghiệm bằng AI"}
+                                </span>
                             </h2>
                             <Button
                                 variant="ghost"
@@ -1137,6 +1152,19 @@ export const CourseDetailPage: React.FC = () => {
                                 <X className="w-4 h-4" />
                             </Button>
                         </div>
+
+                        {isQuizJobLoading ? (
+                            <div className="p-6 space-y-4">
+                                <QuizLivePreview
+                                    stageMessage={quizStageMessage}
+                                    progressText={quizProgressText}
+                                    items={quizStreamedItems}
+                                    completedCount={quizCompletedCount}
+                                    totalExpected={quizTotalExpected ?? quizQuestionCount}
+                                    onCancel={cancelQuizJob}
+                                />
+                            </div>
+                        ) : (
                         <form onSubmit={handleStartGenerateQuiz} className="p-6 space-y-4">
                             <div>
                                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1.5">
@@ -1147,7 +1175,6 @@ export const CourseDetailPage: React.FC = () => {
                                     value={quizTitle}
                                     onChange={(e) => setQuizTitle(e.target.value)}
                                     required
-                                    disabled={isQuizJobLoading}
                                 />
                             </div>
 
@@ -1159,7 +1186,6 @@ export const CourseDetailPage: React.FC = () => {
                                     <select
                                         value={quizQuestionCount}
                                         onChange={(e) => setQuizQuestionCount(Number(e.target.value))}
-                                        disabled={isQuizJobLoading}
                                         className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                     >
                                         <option value={5}>5 câu</option>
@@ -1175,7 +1201,6 @@ export const CourseDetailPage: React.FC = () => {
                                     <select
                                         value={quizDifficulty}
                                         onChange={(e) => setQuizDifficulty(e.target.value as QuizDifficulty)}
-                                        disabled={isQuizJobLoading}
                                         className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                     >
                                         <option value="EASY">Dễ (Khái niệm cơ bản)</option>
@@ -1194,7 +1219,6 @@ export const CourseDetailPage: React.FC = () => {
                                     placeholder="Ví dụ: Kiểm soát tắc nghẽn, Cửa sổ trượt..."
                                     value={quizTopic}
                                     onChange={(e) => setQuizTopic(e.target.value)}
-                                    disabled={isQuizJobLoading}
                                 />
                             </div>
 
@@ -1220,7 +1244,6 @@ export const CourseDetailPage: React.FC = () => {
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
-                                                            disabled={isQuizJobLoading}
                                                             onChange={(e) => {
                                                                 if (e.target.checked) {
                                                                     setQuizSelectedMaterialIds((prev) => [...prev, mat.id]);
@@ -1240,38 +1263,16 @@ export const CourseDetailPage: React.FC = () => {
                                 </div>
                             </div>
 
-                            {isQuizJobLoading && (
-                                <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                        <Sparkles className="w-4 h-4 text-primary animate-spin shrink-0" />
-                                        <span className="text-xs font-medium text-slate-800 min-w-0 flex-1">
-                                            {quizProgressText}
-                                        </span>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={cancelQuizJob}
-                                        className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 shrink-0"
-                                    >
-                                        Hủy yêu cầu
-                                    </Button>
-                                </div>
-                            )}
-
                             <div className="pt-2 flex items-center justify-end gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"
                                     onClick={() => setIsQuizModalOpen(false)}
-                                    disabled={isQuizJobLoading}
                                 >
                                     Đóng
                                 </Button>
                                 <Button
                                     type="submit"
-                                    isLoading={isQuizJobLoading}
                                     className="gap-2"
                                 >
                                     <Sparkles className="w-4 h-4 shrink-0" />
@@ -1279,6 +1280,7 @@ export const CourseDetailPage: React.FC = () => {
                                 </Button>
                             </div>
                         </form>
+                        )}
                     </div>
                 </div>
             )}

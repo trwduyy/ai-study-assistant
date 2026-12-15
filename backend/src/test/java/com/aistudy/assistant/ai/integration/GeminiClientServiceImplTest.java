@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,7 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -409,5 +412,102 @@ class GeminiClientServiceImplTest {
 
         assertEquals(ErrorCode.RATE_LIMITED, ex.getErrorCode());
         verify(mockHttpClient, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("streamStructuredJson sends responseMimeType/responseSchema/thinkingConfig, emits deltas, and parses final usageMetadata")
+    @SuppressWarnings("unchecked")
+    void streamStructuredJson_SendsSchemaAndStreamsChunks() throws Exception {
+        HttpClient mockHttpClient = mock(HttpClient.class);
+        GeminiClientServiceImpl streamClient = new GeminiClientServiceImpl(
+                "test-key",
+                "gemini-4-hydrogen",
+                0L,
+                mockHttpClient,
+                RestClient.builder().build(),
+                new ObjectMapper()
+        );
+
+        String sseBody = """
+                data: {"candidates":[{"content":{"parts":[{"text":"Thinking...","thought":true}]}}]}
+
+                data: {"candidates":[{"content":{"parts":[{"text":"{\\"cards\\":[{\\"front\\":\\"TCP\\","}]}}]}
+
+                data: {"candidates":[{"content":{"parts":[{"text":"\\"back\\":\\"Giao thức hướng kết nối\\"}]}"}]}}],"usageMetadata":{"promptTokenCount":520,"candidatesTokenCount":35,"thoughtsTokenCount":12,"cachedContentTokenCount":100}}
+
+                data: [DONE]
+
+                """;
+
+        HttpResponse<InputStream> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn(new ByteArrayInputStream(sseBody.getBytes(StandardCharsets.UTF_8)));
+        when(mockHttpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+
+        List<String> deltas = new ArrayList<>();
+        Map<String, Object> schema = Map.of("type", "OBJECT", "properties", Map.of("cards", Map.of("type", "ARRAY")));
+        GeminiGenerationResult result = streamClient.streamStructuredJson(
+                GeminiTask.FLASHCARD,
+                null,
+                "sys",
+                "user",
+                schema,
+                deltas::add,
+                () -> false
+        );
+
+        assertEquals(2, deltas.size());
+        assertEquals("{\"cards\":[{\"front\":\"TCP\",\"back\":\"Giao thức hướng kết nối\"}]}", result.content());
+        assertEquals(520, result.usage().promptTokens());
+        assertEquals(35, result.usage().outputTokens());
+        assertEquals(12, result.usage().thoughtsTokens());
+        assertEquals(100, result.usage().cachedTokens());
+    }
+
+    @Test
+    @DisplayName("streamStructuredJson stops reading SSE chunks and closes HTTP stream early when cancelled")
+    @SuppressWarnings("unchecked")
+    void streamStructuredJson_StopsEarlyAndClosesStreamWhenCancelled() throws Exception {
+        HttpClient mockHttpClient = mock(HttpClient.class);
+        GeminiClientServiceImpl streamClient = new GeminiClientServiceImpl(
+                "test-key",
+                "gemini-4-hydrogen",
+                0L,
+                mockHttpClient,
+                RestClient.builder().build(),
+                new ObjectMapper()
+        );
+
+        String sseBody = """
+                data: {"candidates":[{"content":{"parts":[{"text":"{\\"questions\\":[{\\"content\\":\\"Q1\\"},"}]}}]}
+
+                data: {"candidates":[{"content":{"parts":[{"text":"{\\"content\\":\\"Q2\\"}]}"}]}}]}
+
+                """;
+        InputStream bodyStream = spy(new ByteArrayInputStream(sseBody.getBytes(StandardCharsets.UTF_8)));
+
+        HttpResponse<InputStream> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn(bodyStream);
+        when(mockHttpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        List<String> deltas = new ArrayList<>();
+        streamClient.streamStructuredJson(
+                GeminiTask.QUIZ,
+                null,
+                "sys",
+                "user",
+                Map.of("type", "OBJECT"),
+                delta -> {
+                    deltas.add(delta);
+                    cancelled.set(true);
+                },
+                cancelled::get
+        );
+
+        assertEquals(1, deltas.size());
+        assertTrue(deltas.get(0).contains("Q1"));
+        verify(bodyStream, atLeastOnce()).close();
     }
 }

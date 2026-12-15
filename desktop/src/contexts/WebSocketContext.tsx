@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { IMessage } from "@stomp/stompjs";
 import {
     AiJobResponse,
+    AiJobStreamEvent,
     ChatMessage,
     NotificationItem,
     SendMessageRequest,
@@ -14,6 +15,7 @@ interface WebSocketContextValue {
     status: WsConnectionStatus;
     subscribeNotifications: (callback: (notification: NotificationItem) => void) => () => void;
     subscribeAiJobs: (callback: (job: AiJobResponse) => void) => () => void;
+    subscribeAiJobStream: (callback: (event: AiJobStreamEvent) => void) => () => void;
     subscribeConversation: (
         conversationId: number,
         callback: (message: ChatMessage) => void
@@ -61,6 +63,14 @@ export const WebSocketProvider: React.FC<React.PropsWithChildren> = ({ children 
         []
     );
 
+    const subscribeAiJobStream = useCallback(
+        (callback: (event: AiJobStreamEvent) => void) =>
+            wsClient.subscribe("/user/queue/ai-job-stream", (message) =>
+                parseMessage(message, callback)
+            ),
+        []
+    );
+
     const subscribeConversation = useCallback(
         (conversationId: number, callback: (chatMessage: ChatMessage) => void) =>
             wsClient.subscribe(`/topic/conversations/${conversationId}`, (message) =>
@@ -80,12 +90,14 @@ export const WebSocketProvider: React.FC<React.PropsWithChildren> = ({ children 
             status,
             subscribeNotifications,
             subscribeAiJobs,
+            subscribeAiJobStream,
             subscribeConversation,
             sendConversationMessage
         }),
         [
             status,
             subscribeAiJobs,
+            subscribeAiJobStream,
             subscribeConversation,
             subscribeNotifications,
             sendConversationMessage

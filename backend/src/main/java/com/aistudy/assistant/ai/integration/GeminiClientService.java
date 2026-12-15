@@ -84,9 +84,14 @@ public interface GeminiClientService {
             String systemPrompt,
             String userPrompt,
             Consumer<String> deltaConsumer,
-            BooleanSupplier cancelledSupplier) {
+            BooleanSupplier cancelledCheck) {
+        if (cancelledCheck != null && cancelledCheck.getAsBoolean()) {
+            String targetModel = (modelOverride != null && !modelOverride.isBlank()) ? modelOverride.trim() : getModel();
+            return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
+        }
         GeminiGenerationResult result = generateTextWithMetadata(task, modelOverride, systemPrompt, userPrompt);
-        if (result != null && result.content() != null && !result.content().isEmpty() && deltaConsumer != null) {
+        if (result != null && result.content() != null && !result.content().isEmpty()
+                && deltaConsumer != null && (cancelledCheck == null || !cancelledCheck.getAsBoolean())) {
             deltaConsumer.accept(result.content());
         }
         return result;
@@ -114,6 +119,38 @@ public interface GeminiClientService {
                 ? generateStructuredJson(targetModel, systemPrompt, userPrompt, jsonSchema)
                 : generateStructuredJson(systemPrompt, userPrompt, jsonSchema);
         return new GeminiGenerationResult(json, targetModel, TokenUsage.EMPTY);
+    }
+
+    default GeminiGenerationResult streamStructuredJson(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> jsonSchema,
+            Consumer<String> deltaConsumer) {
+        return streamStructuredJson(task, modelOverride, systemPrompt, userPrompt, jsonSchema, deltaConsumer, () -> false);
+    }
+
+    default GeminiGenerationResult streamStructuredJson(
+            GeminiTask task,
+            String modelOverride,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> jsonSchema,
+            Consumer<String> deltaConsumer,
+            BooleanSupplier cancelledCheck) {
+        if (cancelledCheck != null && cancelledCheck.getAsBoolean()) {
+            String targetModel = (modelOverride != null && !modelOverride.isBlank()) ? modelOverride.trim() : getModel();
+            return new GeminiGenerationResult("", targetModel, TokenUsage.EMPTY);
+        }
+        GeminiGenerationResult result = generateStructuredJsonWithMetadata(
+                task, modelOverride, systemPrompt, userPrompt, jsonSchema
+        );
+        if (result != null && result.content() != null && !result.content().isEmpty()
+                && deltaConsumer != null && (cancelledCheck == null || !cancelledCheck.getAsBoolean())) {
+            deltaConsumer.accept(result.content());
+        }
+        return result;
     }
 
     float[] embedText(String text);

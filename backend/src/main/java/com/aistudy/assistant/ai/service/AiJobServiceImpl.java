@@ -160,7 +160,8 @@ public class AiJobServiceImpl implements AiJobService {
         if (job.getStatus() != AiJobStatus.CANCELLED) {
             job.setStatus(AiJobStatus.CANCELLED);
             job.setFinishedAt(Instant.now());
-            aiJobRepository.save(job);
+            job = aiJobRepository.save(job);
+            eventPublisher.publishEvent(new AiJobCompletedEvent(job.getUser().getId(), aiMapper.toJobResponse(job)));
         }
         return new AiJobCancelResponse(job.getId(), job.getStatus());
     }

@@ -464,7 +464,11 @@ public class ClassroomServiceImpl implements ClassroomService {
     public Page<ClassMemberResponse> getMembers(Long classId, ClassRole role, Pageable pageable) {
         Long currentUserId = SecurityUtils.currentUserId();
         classroomAccessService.requireActiveMember(classId, currentUserId);
-        return classMemberRepository.findProjectedActiveMembers(classId, role, pageable);
+        return classMemberRepository.findProjectedActiveMembers(
+                classId,
+                role,
+                ClassMemberRepository.toPageOnly(pageable)
+        );
     }
 
     @Override

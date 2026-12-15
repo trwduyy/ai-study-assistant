@@ -40,7 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { ErrorBanner } from "../common/ErrorBanner";
 import { LoadingState } from "../common/LoadingState";
 import { formatDate, formatDateTime, toDateTimeInputValue } from "../../utils/dateFormat";
-import { getClassRoleLabel, getClassStatusLabel } from "../../utils/displayLabels";
+import { getClassRoleLabel, getClassStatusLabel, sortClassMembersByRole } from "../../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
 interface AdminClassDetailModalProps {
@@ -672,7 +672,7 @@ export const AdminClassDetailModal: React.FC<AdminClassDetailModalProps> = ({
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-border bg-white">
-                                                        {members.map((m) => (
+                                                        {sortClassMembersByRole(members).map((m) => (
                                                             <tr key={m.id} className="hover:bg-slate-50/70">
                                                                 <td className="py-2.5 px-3">
                                                                     <div className="flex items-center gap-2.5">

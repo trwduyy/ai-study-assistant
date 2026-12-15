@@ -26,6 +26,7 @@ import {
     GoalStatus,
     StudyPlan,
     StudyPlanItem,
+    StudyPlanItemPreview,
     Task,
     TaskStatus
 } from "../types";
@@ -282,12 +283,12 @@ export const StudyPlanPage: React.FC = () => {
     }, [loadStudyPlanById, user?.id]);
 
     // AI Job tracking hook
-    const aiJob = useAiJob(null, {
-        onCompleted: (job) => {
+    const aiJob = useAiJob<StudyPlanItemPreview>(null, {
+        onCompleted: async (job) => {
             if (job.resultId) {
                 toast.success("AI đã tạo xong lộ trình học tập đề xuất!");
                 setActiveTab("ai-plan");
-                void loadStudyPlanById(job.resultId);
+                await loadStudyPlanById(job.resultId);
             } else {
                 toast.error("Đã tạo lộ trình nhưng chưa thể mở ngay. Vui lòng tải lại trang.");
             }
@@ -972,29 +973,86 @@ export const StudyPlanPage: React.FC = () => {
 
                 {/* TAB 3: AI STUDY PLAN (BR-11) */}
                 <TabsContent value="ai-plan" className="space-y-5">
-                    {/* Active AI Job Progress */}
+                    {/* Active AI Job Progress & Live Preview */}
                     {aiJob.isLoading && (
-                        <Card className="border-primary/30 bg-blue-50/50 shadow-sm">
-                            <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                                    <Loader2 className="h-6 w-6 text-primary animate-spin shrink-0 mt-0.5 sm:mt-0" />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="text-sm font-bold text-slate-900">
-                                            AI đang xây dựng lộ trình học tập đề xuất
-                                        </p>
-                                        <p className="text-xs text-slate-600 mt-0.5">
-                                            {aiJob.progressText || "Đang phân tích mục tiêu, lịch bận và chủ đề yếu..."}
-                                        </p>
+                        <Card className="border-primary/30 bg-blue-50/40 shadow-sm">
+                            <CardContent className="p-5 space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                                        <Loader2 className="h-6 w-6 text-primary animate-spin shrink-0 mt-0.5 sm:mt-0" />
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <p className="text-sm font-bold text-slate-900">
+                                                    AI đang xây dựng lộ trình học tập đề xuất
+                                                </p>
+                                                {aiJob.completedCount > 0 && (
+                                                    <Badge variant="info" className="text-[11px] whitespace-nowrap">
+                                                        Đã gợi ý {aiJob.completedCount} buổi học
+                                                    </Badge>
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-slate-600 mt-0.5">
+                                                {aiJob.stageMessage ||
+                                                    aiJob.progressText ||
+                                                    "Đang phân tích mục tiêu, lịch bận và chủ đề yếu..."}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => void aiJob.cancel()}
+                                        className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50 shrink-0"
+                                    >
+                                        Hủy yêu cầu
+                                    </Button>
+                                </div>
+
+                                {/* Live Streaming Study Plan Items */}
+                                <div className="space-y-2.5">
+                                    {aiJob.streamedItems.map((item, idx) => {
+                                        const hasStart = item.plannedStart && !Number.isNaN(new Date(item.plannedStart).getTime());
+                                        const hasEnd = item.plannedEnd && !Number.isNaN(new Date(item.plannedEnd).getTime());
+                                        return (
+                                            <div
+                                                key={`plan-preview-${idx}`}
+                                                className="animate-live-item p-3.5 rounded-xl border border-blue-200/80 bg-white shadow-sm space-y-1.5"
+                                            >
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <Badge variant="info" className="text-[10px] px-1.5 py-0.5 whitespace-nowrap">
+                                                        Buổi gợi ý #{idx + 1}
+                                                    </Badge>
+                                                    <h4 className="font-bold text-sm text-slate-900">
+                                                        {item.title}
+                                                    </h4>
+                                                </div>
+                                                {item.description && (
+                                                    <p className="text-xs text-slate-600 leading-relaxed">
+                                                        {item.description}
+                                                    </p>
+                                                )}
+                                                {hasStart && hasEnd && (
+                                                    <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                                                        <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                                        <span>
+                                                            {formatWeekdayDate(item.plannedStart)}{" "}
+                                                            {formatTime(item.plannedStart)} →{" "}
+                                                            {formatTime(item.plannedEnd)}
+                                                        </span>
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+
+                                    <div className="p-3.5 rounded-xl border border-dashed border-blue-200 bg-white/60 space-y-2 animate-pulse">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-4 w-20 rounded bg-slate-200" />
+                                            <div className="h-3.5 w-1/2 rounded bg-slate-200" />
+                                        </div>
+                                        <div className="h-3 w-40 rounded bg-slate-200/70" />
                                     </div>
                                 </div>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => void aiJob.cancel()}
-                                    className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50 shrink-0"
-                                >
-                                    Hủy yêu cầu
-                                </Button>
                             </CardContent>
                         </Card>
                     )}

@@ -23,9 +23,11 @@ import {
     FlashcardDeckDetail,
     FlashcardDeckSummary,
     FlashcardItem,
+    FlashcardPreview,
     Material
 } from "../types";
 import { useAiJob } from "../hooks/useAiJob";
+import { FlashcardLivePreview } from "../components/ai/FlashcardLivePreview";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Card, CardContent } from "../components/ui/card";
@@ -69,16 +71,20 @@ export const FlashcardsPage: React.FC = () => {
 
     // AI Job Hook
     const {
-        jobId: aiJobId,
         isLoading: isAiJobLoading,
         progressText: aiJobProgressText,
+        stageMessage: aiJobStageMessage,
+        streamedItems: aiJobStreamedItems,
+        completedCount: aiJobCompletedCount,
+        totalExpected: aiJobTotalExpected,
         startJob: startAiJob,
-        cancel: cancelAiJob
-    } = useAiJob(null, {
-        onCompleted: () => {
+        cancel: cancelAiJob,
+        reset: resetAiJob
+    } = useAiJob<FlashcardPreview>(null, {
+        onCompleted: async () => {
             toast.success("Tạo bộ Flashcards AI thành công!");
             setIsAiModalOpen(false);
-            void fetchDecks();
+            await fetchDecks(selectedCourseId);
         },
         onError: (err) => toast.error(getFriendlyErrorMessage(err, "Không thể tạo bộ Flashcards. Vui lòng thử lại."))
     });
@@ -252,7 +258,10 @@ export const FlashcardsPage: React.FC = () => {
                         <Button
                             variant="secondary"
                             size="sm"
-                            onClick={() => setIsAiModalOpen(true)}
+                            onClick={() => {
+                                resetAiJob();
+                                setIsAiModalOpen(true);
+                            }}
                             className="gap-2"
                         >
                             <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
@@ -458,11 +467,19 @@ export const FlashcardsPage: React.FC = () => {
             {/* Modal: AI Flashcard Generator */}
             {isAiModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
-                    <div className="w-full max-w-lg bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
+                    <div
+                        className={`w-full ${
+                            isAiJobLoading ? "max-w-2xl" : "max-w-lg"
+                        } bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden transition-all duration-200`}
+                    >
                         <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
                             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
                                 <Sparkles className="w-5 h-5 text-emerald-600 shrink-0" />
-                                <span className="truncate">Sinh bộ thẻ Flashcards bằng AI</span>
+                                <span className="truncate">
+                                    {isAiJobLoading
+                                        ? `Đang tạo bộ thẻ: ${aiDeckTitle}`
+                                        : "Sinh bộ thẻ Flashcards bằng AI"}
+                                </span>
                             </h2>
                             <Button
                                 variant="ghost"
@@ -474,6 +491,19 @@ export const FlashcardsPage: React.FC = () => {
                                 <X className="w-4 h-4" />
                             </Button>
                         </div>
+
+                        {isAiJobLoading ? (
+                            <div className="p-6">
+                                <FlashcardLivePreview
+                                    stageMessage={aiJobStageMessage}
+                                    progressText={aiJobProgressText}
+                                    items={aiJobStreamedItems}
+                                    completedCount={aiJobCompletedCount}
+                                    totalExpected={aiJobTotalExpected ?? aiCardCount}
+                                    onCancel={cancelAiJob}
+                                />
+                            </div>
+                        ) : (
                         <form onSubmit={handleStartAiGeneration} className="p-6 space-y-4">
                             <div>
                                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1.5">
@@ -482,7 +512,6 @@ export const FlashcardsPage: React.FC = () => {
                                 <select
                                     value={aiCourseId}
                                     onChange={(e) => setAiCourseId(Number(e.target.value))}
-                                    disabled={isAiJobLoading}
                                     className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                 >
                                     {courses.map((c) => (
@@ -503,7 +532,6 @@ export const FlashcardsPage: React.FC = () => {
                                     value={aiDeckTitle}
                                     onChange={(e) => setAiDeckTitle(e.target.value)}
                                     required
-                                    disabled={isAiJobLoading}
                                 />
                             </div>
 
@@ -514,7 +542,6 @@ export const FlashcardsPage: React.FC = () => {
                                 <select
                                     value={aiCardCount}
                                     onChange={(e) => setAiCardCount(Number(e.target.value))}
-                                    disabled={isAiJobLoading}
                                     className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                 >
                                     <option value={5}>5 thẻ</option>
@@ -544,7 +571,6 @@ export const FlashcardsPage: React.FC = () => {
                                                     <input
                                                         type="checkbox"
                                                         checked={checked}
-                                                        disabled={isAiJobLoading}
                                                         onChange={(e) => {
                                                             if (e.target.checked) {
                                                                 setAiSelectedMaterialIds((prev) => [...prev, mat.id]);
@@ -564,39 +590,21 @@ export const FlashcardsPage: React.FC = () => {
                                 </div>
                             </div>
 
-                            {isAiJobLoading && (
-                                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3 text-xs text-slate-800">
-                                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                                        <Sparkles className="w-4 h-4 text-emerald-600 animate-spin shrink-0" />
-                                        <span className="min-w-0 flex-1">{aiJobProgressText}</span>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={cancelAiJob}
-                                        className="h-7 text-xs text-rose-600 border-rose-200 shrink-0"
-                                    >
-                                        Hủy
-                                    </Button>
-                                </div>
-                            )}
-
                             <div className="pt-2 flex items-center justify-end gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"
                                     onClick={() => setIsAiModalOpen(false)}
-                                    disabled={isAiJobLoading}
                                 >
                                     Đóng
                                 </Button>
-                                <Button type="submit" isLoading={isAiJobLoading} className="gap-2">
+                                <Button type="submit" className="gap-2">
                                     <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
                                     <span>Sinh bộ thẻ ngay</span>
                                 </Button>
                             </div>
                         </form>
+                        )}
                     </div>
                 </div>
             )}

@@ -1,5 +1,10 @@
 package com.aistudy.assistant.ai.worker;
 
+import com.aistudy.assistant.ai.dto.AiJobStreamEvent;
+import com.aistudy.assistant.ai.dto.AiJobStreamEventType;
+import com.aistudy.assistant.ai.dto.FlashcardPreviewDto;
+import com.aistudy.assistant.ai.dto.QuizQuestionPreviewDto;
+import com.aistudy.assistant.ai.dto.StudyPlanItemPreviewDto;
 import com.aistudy.assistant.ai.entity.AiJobType;
 import com.aistudy.assistant.ai.entity.SummaryLength;
 import com.aistudy.assistant.ai.integration.GeminiClientService;
@@ -43,13 +48,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -70,13 +81,14 @@ class AiJobWorkerTest {
     @Mock
     private SimpMessagingTemplate messagingTemplate;
 
+    private ObjectMapper objectMapper;
     private ExecutorService executorService;
     private AiJobWorker worker;
 
     @BeforeEach
     void setUp() {
         executorService = Executors.newFixedThreadPool(4);
-        ObjectMapper objectMapper = new ObjectMapper();
+        objectMapper = new ObjectMapper();
         worker = new AiJobWorker(
                 aiJobRepository,
                 aiJobTxService,
@@ -131,20 +143,173 @@ class AiJobWorkerTest {
         when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
         when(aiJobTxService.loadChunksWithStats(List.of(401L)))
                 .thenReturn(new ChunkLoadResult(List.of(chunk), 1L, false));
-        when(geminiClientService.generateStructuredJsonWithMetadata(
-                eq(GeminiTask.QUIZ), anyString(), anyString(), anyString(), any()))
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.QUIZ), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(new GeminiGenerationResult("{ \"questions\": [] }", "gemini-4-hydrogen", TokenUsage.EMPTY));
 
         worker.processJob(jobId);
 
-        verify(geminiClientService, times(3)).generateStructuredJsonWithMetadata(
-                eq(GeminiTask.QUIZ), anyString(), anyString(), anyString(), any()
+        verify(geminiClientService, times(3)).streamStructuredJson(
+                eq(GeminiTask.QUIZ), anyString(), anyString(), anyString(), any(), any(), any()
         );
         verify(aiJobTxService).failJob(eq(jobId), eq(ErrorCode.AI_OUTPUT_INVALID.name()), anyString());
     }
 
     @Test
-    @DisplayName("processJob generates and persists flashcards when FLASHCARD job succeeds")
+    @DisplayName("processJob emits QUIZ ITEM_READY previews strictly without isCorrect or explanation")
+    void processJob_Quiz_EmitsItemReadyWithoutAnswerOrExplanation() throws Exception {
+        String jobId = "job-uuid-quiz-stream";
+        ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
+                jobId,
+                10L,
+                AiJobType.QUIZ,
+                Map.of(
+                        "courseId", 101L,
+                        "materialIds", List.of(401L),
+                        "title", "Quiz Stream",
+                        "questionCount", 2,
+                        "difficulty", "MEDIUM",
+                        "type", "SINGLE_CHOICE"
+                )
+        );
+        ChunkCandidate chunk = new ChunkCandidate(
+                884L, 401L, "Slide.pdf", 1, 2, "TCP là giao thức hướng kết nối sử dụng bắt tay 3 bước.", 0
+        );
+
+        when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
+        when(aiJobTxService.loadChunksWithStats(List.of(401L)))
+                .thenReturn(new ChunkLoadResult(List.of(chunk), 1L, false));
+        when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
+
+        String quizJson = buildQuizJson("Câu hỏi", 2, 884L);
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(5);
+                    int mid = quizJson.length() / 2;
+                    deltaConsumer.accept(quizJson.substring(0, mid));
+                    deltaConsumer.accept(quizJson.substring(mid));
+                    return new GeminiGenerationResult(quizJson, "gemini-4-hydrogen", new TokenUsage(300, 120, 0, 0));
+                });
+
+        worker.processJob(jobId);
+
+        List<AiJobStreamEvent> events = captureStreamEvents("10");
+        List<AiJobStreamEvent> stageEvents = events.stream()
+                .filter(e -> e.eventType() == AiJobStreamEventType.STAGE)
+                .toList();
+        List<AiJobStreamEvent> itemEvents = events.stream()
+                .filter(e -> e.eventType() == AiJobStreamEventType.ITEM_READY)
+                .toList();
+
+        assertTrue(stageEvents.size() >= 2);
+        assertEquals(2, itemEvents.size());
+        for (int i = 0; i < itemEvents.size(); i++) {
+            AiJobStreamEvent event = itemEvents.get(i);
+            assertEquals(jobId, event.jobId());
+            assertEquals(AiJobType.QUIZ, event.jobType());
+            assertEquals(i + 1, event.completedCount());
+            assertEquals(2, event.totalExpected());
+
+            QuizQuestionPreviewDto preview = assertInstanceOf(QuizQuestionPreviewDto.class, event.item());
+            assertEquals(4, preview.options().size());
+            String serializedItem = objectMapper.writeValueAsString(preview);
+            assertFalse(serializedItem.contains("isCorrect"), "Quiz preview must never leak isCorrect");
+            assertFalse(serializedItem.contains("explanation"), "Quiz preview must never leak explanation");
+            assertFalse(serializedItem.contains("Giải thích ngắn"));
+        }
+
+        verify(aiJobTxService).completeQuizJob(
+                eq(jobId), eq(101L), eq(List.of(401L)), eq(null),
+                eq("Quiz Stream"), eq(QuizDifficulty.MEDIUM), eq(QuestionType.SINGLE_CHOICE),
+                any(), eq("gemini-4-hydrogen"), eq(AiJobWorker.PROMPT_VERSION_QUIZ)
+        );
+    }
+
+    @Test
+    @DisplayName("processJob emits RESET event before retrying quiz generation when validation fails")
+    void processJob_Quiz_EmitsResetOnValidationRetry() {
+        String jobId = "job-uuid-quiz-retry-reset";
+        ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
+                jobId,
+                10L,
+                AiJobType.QUIZ,
+                Map.of(
+                        "courseId", 101L,
+                        "materialIds", List.of(401L),
+                        "title", "Quiz Retry",
+                        "questionCount", 1,
+                        "difficulty", "EASY",
+                        "type", "SINGLE_CHOICE"
+                )
+        );
+        ChunkCandidate chunk = new ChunkCandidate(
+                884L, 401L, "Slide.pdf", 1, 2, "TCP là giao thức hướng kết nối.", 0
+        );
+
+        when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
+        when(aiJobTxService.loadChunksWithStats(List.of(401L)))
+                .thenReturn(new ChunkLoadResult(List.of(chunk), 1L, false));
+        when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
+
+        // Attempt 0: missing explanation -> streams 1 item preview, then fails validation
+        String invalidQuizJson = """
+                {
+                  "questions": [
+                    {
+                      "content": "Câu lỗi thiếu giải thích",
+                      "sourceChunkId": 884,
+                      "options": [
+                        {"label": "A", "content": "Opt A", "isCorrect": true},
+                        {"label": "B", "content": "Opt B", "isCorrect": false}
+                      ]
+                    }
+                  ]
+                }
+                """;
+        String validQuizJson = buildQuizJson("Câu hợp lệ", 1, 884L);
+
+        AtomicInteger callCount = new AtomicInteger(0);
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(5);
+                    if (callCount.getAndIncrement() == 0) {
+                        deltaConsumer.accept(invalidQuizJson);
+                        return new GeminiGenerationResult(invalidQuizJson, "gemini-4-hydrogen", TokenUsage.EMPTY);
+                    }
+                    deltaConsumer.accept(validQuizJson);
+                    return new GeminiGenerationResult(validQuizJson, "gemini-4-hydrogen", TokenUsage.EMPTY);
+                });
+
+        worker.processJob(jobId);
+
+        List<AiJobStreamEvent> events = captureStreamEvents("10");
+        List<AiJobStreamEventType> sequence = events.stream().map(AiJobStreamEvent::eventType).toList();
+
+        int firstItemIdx = sequence.indexOf(AiJobStreamEventType.ITEM_READY);
+        int resetIdx = sequence.indexOf(AiJobStreamEventType.RESET);
+        int lastItemIdx = sequence.lastIndexOf(AiJobStreamEventType.ITEM_READY);
+
+        assertTrue(firstItemIdx >= 0);
+        assertTrue(resetIdx > firstItemIdx, "RESET must follow failed attempt's streamed items");
+        assertTrue(lastItemIdx > resetIdx, "Retry attempt must stream new ITEM_READY after RESET");
+
+        AiJobStreamEvent resetEvent = events.get(resetIdx);
+        assertEquals(2, resetEvent.attempt());
+        assertEquals(0, resetEvent.completedCount());
+        assertEquals(1, resetEvent.totalExpected());
+        assertTrue(resetEvent.stageMessage().contains("rà soát"));
+
+        verify(aiJobTxService).completeQuizJob(
+                eq(jobId), eq(101L), eq(List.of(401L)), eq(null),
+                eq("Quiz Retry"), eq(QuizDifficulty.EASY), eq(QuestionType.SINGLE_CHOICE),
+                any(), eq("gemini-4-hydrogen"), eq(AiJobWorker.PROMPT_VERSION_QUIZ)
+        );
+    }
+
+    @Test
+    @DisplayName("processJob generates, streams ITEM_READY, and persists flashcards when FLASHCARD job succeeds")
     void processJob_Flashcard_GeneratesAndSavesCards() {
         String jobId = "job-uuid-fc-1";
         ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
@@ -161,28 +326,39 @@ class AiJobWorkerTest {
                 884L, 401L, "Slide.pdf", 1, 2, "TCP là giao thức hướng kết nối.", 0
         );
 
+        String cardJson = """
+                {
+                    "cards": [
+                        {
+                            "front": "TCP là gì?",
+                            "back": "Giao thức hướng kết nối tin cậy.",
+                            "sourceChunkId": 884
+                        }
+                    ]
+                }
+                """;
+
         when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
         when(aiJobTxService.loadChunksWithStats(List.of(401L)))
                 .thenReturn(new ChunkLoadResult(List.of(chunk), 1L, false));
-        when(geminiClientService.generateStructuredJsonWithMetadata(
-                eq(GeminiTask.FLASHCARD), anyString(), anyString(), anyString(), any()))
-                .thenReturn(new GeminiGenerationResult(
-                        """
-                        {
-                            "cards": [
-                                {
-                                    "front": "TCP là gì?",
-                                    "back": "Giao thức hướng kết nối tin cậy.",
-                                    "sourceChunkId": 884
-                                }
-                            ]
-                        }
-                        """,
-                        "gemini-4-hydrogen",
-                        new TokenUsage(100, 40, 0, 50)
-                ));
+        when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.FLASHCARD), anyString(), anyString(), anyString(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(5);
+                    deltaConsumer.accept(cardJson);
+                    return new GeminiGenerationResult(cardJson, "gemini-4-hydrogen", new TokenUsage(100, 40, 0, 50));
+                });
 
         worker.processJob(jobId);
+
+        List<AiJobStreamEvent> itemEvents = captureStreamEvents("10").stream()
+                .filter(e -> e.eventType() == AiJobStreamEventType.ITEM_READY)
+                .toList();
+        assertEquals(1, itemEvents.size());
+        FlashcardPreviewDto preview = assertInstanceOf(FlashcardPreviewDto.class, itemEvents.get(0).item());
+        assertEquals("TCP là gì?", preview.front());
+        assertEquals("Giao thức hướng kết nối tin cậy.", preview.back());
 
         verify(aiJobTxService).completeFlashcardJob(
                 eq(jobId),
@@ -194,7 +370,7 @@ class AiJobWorkerTest {
     }
 
     @Test
-    @DisplayName("processJob generates and persists PROPOSED study plan when PLAN job succeeds")
+    @DisplayName("processJob streams PLAN items and persists PROPOSED study plan when PLAN job succeeds")
     void processJob_Plan_AggregatesContextAndSavesProposedPlan() {
         String jobId = "job-uuid-plan-1";
         ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
@@ -218,30 +394,42 @@ class AiJobWorkerTest {
                 List.of()
         );
 
+        String planJson = """
+                {
+                    "rationale": "Ưu tiên ôn lại TCP Congestion Control vào buổi tối.",
+                    "items": [
+                        {
+                            "title": "Ôn tập Slow Start & Fast Recovery",
+                            "description": "Đọc lại slide chương 3",
+                            "plannedStart": "2026-11-26T12:30:00Z",
+                            "plannedEnd": "2026-11-26T13:30:00Z"
+                        }
+                    ]
+                }
+                """;
+
         when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
         when(aiJobTxService.loadStudyPlanContext(
                 10L, 51L, LocalDate.of(2026, 11, 26), LocalDate.of(2026, 12, 2)
         )).thenReturn(context);
-        when(geminiClientService.generateStructuredJsonWithMetadata(
-                eq(GeminiTask.PLAN), anyString(), anyString(), anyString(), any()))
-                .thenReturn(new GeminiGenerationResult(
-                        """
-                        {
-                            "rationale": "Ưu tiên ôn lại TCP Congestion Control vào buổi tối.",
-                            "items": [
-                                {
-                                    "title": "Ôn tập Slow Start & Fast Recovery",
-                                    "plannedStart": "2026-11-26T12:30:00Z",
-                                    "plannedEnd": "2026-11-26T13:30:00Z"
-                                }
-                            ]
-                        }
-                        """,
-                        "gemini-4-hydrogen",
-                        new TokenUsage(250, 90, 64, 0)
-                ));
+        when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.PLAN), anyString(), anyString(), anyString(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(5);
+                    deltaConsumer.accept(planJson);
+                    return new GeminiGenerationResult(planJson, "gemini-4-hydrogen", new TokenUsage(250, 90, 64, 0));
+                });
 
         worker.processJob(jobId);
+
+        List<AiJobStreamEvent> itemEvents = captureStreamEvents("10").stream()
+                .filter(e -> e.eventType() == AiJobStreamEventType.ITEM_READY)
+                .toList();
+        assertEquals(1, itemEvents.size());
+        StudyPlanItemPreviewDto preview = assertInstanceOf(StudyPlanItemPreviewDto.class, itemEvents.get(0).item());
+        assertEquals("Ôn tập Slow Start & Fast Recovery", preview.title());
+        assertEquals("Đọc lại slide chương 3", preview.description());
 
         verify(aiJobTxService).completeStudyPlanJob(
                 eq(jobId),
@@ -252,7 +440,7 @@ class AiJobWorkerTest {
     }
 
     @Test
-    @DisplayName("processJob summarizes documents <= 80,000 chars in a single pass without Map-Reduce")
+    @DisplayName("processJob summarizes documents <= 80,000 chars in a single pass and streams TEXT_DELTA")
     void processJob_Summary_UnderThresholdRunsSinglePass() {
         String jobId = "job-uuid-sum-single";
         ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
@@ -272,21 +460,34 @@ class AiJobWorkerTest {
         when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
 
         ArgumentCaptor<String> userPromptCaptor = ArgumentCaptor.forClass(String.class);
-        when(geminiClientService.generateTextWithMetadata(
-                eq(GeminiTask.SUMMARY_DETAILED), eq("gemini-4-hydrogen"), anyString(), userPromptCaptor.capture()))
-                .thenReturn(new GeminiGenerationResult(
-                        "# Tóm tắt single-pass\n\n- Nội dung đầy đủ",
-                        "gemini-4-hydrogen",
-                        new TokenUsage(8000, 300, 128, 0)
-                ));
+        when(geminiClientService.streamGenerateText(
+                eq(GeminiTask.SUMMARY_DETAILED), eq("gemini-4-hydrogen"), anyString(), userPromptCaptor.capture(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(4);
+                    deltaConsumer.accept("# Tóm tắt single-pass\n\n");
+                    deltaConsumer.accept("- Nội dung đầy đủ");
+                    return new GeminiGenerationResult(
+                            "# Tóm tắt single-pass\n\n- Nội dung đầy đủ",
+                            "gemini-4-hydrogen",
+                            new TokenUsage(8000, 300, 128, 0)
+                    );
+                });
 
         worker.processJob(jobId);
 
-        verify(geminiClientService, times(1)).generateTextWithMetadata(
-                any(), anyString(), anyString(), anyString()
+        verify(geminiClientService, times(1)).streamGenerateText(
+                any(), anyString(), anyString(), anyString(), any(), any()
         );
         // Verify full 30,000 chars were included without the old 14,000-char truncation
         assertTrue(userPromptCaptor.getValue().contains(block2));
+
+        List<AiJobStreamEvent> textEvents = captureStreamEvents("10").stream()
+                .filter(e -> e.eventType() == AiJobStreamEventType.TEXT_DELTA)
+                .toList();
+        assertFalse(textEvents.isEmpty());
+        String reconstructed = textEvents.stream().map(AiJobStreamEvent::textDelta).reduce("", String::concat);
+        assertEquals("# Tóm tắt single-pass\n\n- Nội dung đầy đủ", reconstructed);
+
         verify(aiJobTxService).completeSummaryJob(
                 eq(jobId),
                 eq(401L),
@@ -298,7 +499,61 @@ class AiJobWorkerTest {
     }
 
     @Test
-    @DisplayName("processJob summarizes documents exceeding 80,000 chars using parallel Map-Reduce")
+    @DisplayName("processJob streams TEXT_DELTA for EXPLAIN and persists grounded explanation")
+    void processJob_Explain_StreamsTextDeltaAndPersists() {
+        String jobId = "job-uuid-explain-stream";
+        ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
+                jobId,
+                10L,
+                AiJobType.EXPLAIN,
+                Map.of(
+                        "materialId", 401L,
+                        "concept", "Sliding Window",
+                        "allowExternalKnowledge", true
+                )
+        );
+        ChunkCandidate chunk = new ChunkCandidate(
+                884L, 401L, "Mang.pdf", 14, 14,
+                "TCP kiểm soát luồng bằng Sliding Window.", 0
+        );
+
+        when(aiJobTxService.claimPendingJob(jobId)).thenReturn(Optional.of(snapshot));
+        when(aiJobTxService.loadChunksWithStats(List.of(401L)))
+                .thenReturn(new ChunkLoadResult(List.of(chunk), 1L, false));
+        when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
+
+        String streamedAnswer = "Sliding Window điều tiết tốc độ gửi gói tin.\n\nPhần giải thích thêm của AI: Giúp tránh nghẽn bên nhận.";
+        when(geminiClientService.streamGenerateText(
+                eq(GeminiTask.EXPLAIN), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(4);
+                    deltaConsumer.accept("Sliding Window điều tiết tốc độ gửi gói tin.");
+                    deltaConsumer.accept("\n\nPhần giải thích thêm của AI: Giúp tránh nghẽn bên nhận.");
+                    return new GeminiGenerationResult(
+                            streamedAnswer, "gemini-4-hydrogen", new TokenUsage(200, 50, 0, 0)
+                    );
+                });
+
+        worker.processJob(jobId);
+
+        List<AiJobStreamEvent> events = captureStreamEvents("10");
+        assertTrue(events.stream().anyMatch(e -> e.eventType() == AiJobStreamEventType.STAGE));
+        String deltaText = events.stream()
+                .filter(e -> e.eventType() == AiJobStreamEventType.TEXT_DELTA)
+                .map(AiJobStreamEvent::textDelta)
+                .reduce("", String::concat);
+        assertEquals(streamedAnswer, deltaText);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> outputCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(aiJobTxService).completeExplainJob(eq(jobId), eq(401L), outputCaptor.capture());
+        assertEquals("Sliding Window điều tiết tốc độ gửi gói tin.", outputCaptor.getValue().get("explanation"));
+        assertEquals(true, outputCaptor.getValue().get("grounded"));
+        assertEquals("Phần giải thích thêm của AI: Giúp tránh nghẽn bên nhận.", outputCaptor.getValue().get("aiAddedNote"));
+    }
+
+    @Test
+    @DisplayName("processJob summarizes documents exceeding 80,000 chars using parallel Map-Reduce with stage progress and reduce stream")
     void processJob_Summary_LongDocumentExceedingThresholdRunsMapReduce() {
         String jobId = "job-uuid-sum-long";
         ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
@@ -322,18 +577,30 @@ class AiJobWorkerTest {
         when(geminiClientService.generateTextWithMetadata(
                 eq(GeminiTask.SUMMARY_MAP), eq("gemini-4-hydrogen"), anyString(), anyString()))
                 .thenReturn(new GeminiGenerationResult("- Ý chính từng phần", "gemini-4-hydrogen", new TokenUsage(4000, 100, 0, 0)));
-        when(geminiClientService.generateTextWithMetadata(
-                eq(GeminiTask.SUMMARY_DETAILED), eq("gemini-4-hydrogen"), anyString(), anyString()))
-                .thenReturn(new GeminiGenerationResult("# Tóm tắt tổng hợp\n\n- Nội dung đầy đủ", "gemini-4-hydrogen", new TokenUsage(1200, 400, 200, 0)));
+        when(geminiClientService.streamGenerateText(
+                eq(GeminiTask.SUMMARY_DETAILED), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(4);
+                    deltaConsumer.accept("# Tóm tắt tổng hợp\n\n- Nội dung đầy đủ");
+                    return new GeminiGenerationResult("# Tóm tắt tổng hợp\n\n- Nội dung đầy đủ", "gemini-4-hydrogen", new TokenUsage(1200, 400, 200, 0));
+                });
 
         worker.processJob(jobId);
 
         verify(geminiClientService, times(6)).generateTextWithMetadata(
                 eq(GeminiTask.SUMMARY_MAP), eq("gemini-4-hydrogen"), anyString(), anyString()
         );
-        verify(geminiClientService, times(1)).generateTextWithMetadata(
-                eq(GeminiTask.SUMMARY_DETAILED), eq("gemini-4-hydrogen"), anyString(), anyString()
+        verify(geminiClientService, times(1)).streamGenerateText(
+                eq(GeminiTask.SUMMARY_DETAILED), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any()
         );
+
+        List<AiJobStreamEvent> events = captureStreamEvents("10");
+        assertTrue(events.stream().anyMatch(e ->
+                e.eventType() == AiJobStreamEventType.STAGE
+                        && e.stageMessage() != null
+                        && e.stageMessage().contains("Đang phân tích phần")));
+        assertTrue(events.stream().anyMatch(e -> e.eventType() == AiJobStreamEventType.TEXT_DELTA));
+
         verify(aiJobTxService).completeSummaryJob(
                 eq(jobId),
                 eq(401L),
@@ -345,7 +612,7 @@ class AiJobWorkerTest {
     }
 
     @Test
-    @DisplayName("processJob stops summary early when job is already cancelled")
+    @DisplayName("processJob stops summary early when job is already cancelled or cancelled mid-stream")
     void processJob_Summary_StopsEarlyWhenCancelled() {
         String jobId = "job-uuid-sum-cancel";
         ClaimedJobSnapshot snapshot = new ClaimedJobSnapshot(
@@ -363,8 +630,35 @@ class AiJobWorkerTest {
 
         worker.processJob(jobId);
 
-        verify(geminiClientService, never()).generateTextWithMetadata(any(), anyString(), anyString(), anyString());
+        verify(geminiClientService, never()).streamGenerateText(any(), anyString(), anyString(), anyString(), any(), any());
         verify(aiJobTxService, never()).completeSummaryJob(anyString(), any(), any(), anyString(), anyString(), anyString());
+
+        // Mid-stream cancellation
+        String midCancelJobId = "job-uuid-sum-mid-cancel";
+        ClaimedJobSnapshot midSnapshot = new ClaimedJobSnapshot(
+                midCancelJobId,
+                10L,
+                AiJobType.SUMMARY,
+                Map.of("materialId", 401L, "length", "SHORT")
+        );
+        AtomicBoolean cancelledFlag = new AtomicBoolean(false);
+        when(aiJobTxService.claimPendingJob(midCancelJobId)).thenReturn(Optional.of(midSnapshot));
+        when(aiJobTxService.isJobCancelled(midCancelJobId)).thenAnswer(inv -> cancelledFlag.get());
+        when(geminiClientService.streamGenerateText(
+                eq(GeminiTask.SUMMARY_SHORT), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any()))
+                .thenAnswer(inv -> {
+                    Consumer<String> deltaConsumer = inv.getArgument(4);
+                    BooleanSupplier cancelledCheck = inv.getArgument(5);
+                    deltaConsumer.accept("Phần 1...");
+                    cancelledFlag.set(true);
+                    assertTrue(cancelledCheck.getAsBoolean());
+                    return new GeminiGenerationResult("Phần 1...", "gemini-4-hydrogen", TokenUsage.EMPTY);
+                });
+
+        worker.processJob(midCancelJobId);
+
+        verify(aiJobTxService, never()).completeSummaryJob(eq(midCancelJobId), any(), any(), anyString(), anyString(), anyString());
+        verify(aiJobTxService, never()).failJob(eq(midCancelJobId), anyString(), anyString());
     }
 
     @Test
@@ -396,43 +690,38 @@ class AiJobWorkerTest {
                 .thenReturn(new ChunkLoadResult(chunks, 1L, false));
         when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
 
-        when(geminiClientService.generateStructuredJsonWithMetadata(
-                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any()))
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any(), any()))
                 .thenAnswer(inv -> {
                     String prompt = inv.getArgument(3);
+                    Consumer<String> deltaConsumer = inv.getArgument(5);
+                    String json;
                     if (prompt.contains("bổ sung thêm")) {
-                        return new GeminiGenerationResult(
-                                buildQuizJson("Câu bổ sung", 1, 104L),
-                                "gemini-4-hydrogen",
-                                new TokenUsage(300, 100, 32, 0)
-                        );
+                        json = buildQuizJson("Câu bổ sung", 1, 104L);
+                        deltaConsumer.accept(json);
+                        return new GeminiGenerationResult(json, "gemini-4-hydrogen", new TokenUsage(300, 100, 32, 0));
                     }
                     if (prompt.contains("chunkId=101")) {
                         assertFalse(prompt.contains("chunkId=103"));
-                        return new GeminiGenerationResult(
-                                buildQuizJson("Câu A", 6, 101L),
-                                "gemini-4-hydrogen",
-                                new TokenUsage(500, 200, 64, 0)
-                        );
+                        json = buildQuizJson("Câu A", 6, 101L);
+                        deltaConsumer.accept(json);
+                        return new GeminiGenerationResult(json, "gemini-4-hydrogen", new TokenUsage(500, 200, 64, 0));
                     }
                     assertTrue(prompt.contains("chunkId=103"));
                     assertFalse(prompt.contains("chunkId=101"));
                     // Include 1 duplicate ("Câu A 1") + 5 new -> dedup leaves 11 -> triggers top-up for 1!
-                    String batch2Json = buildQuizJsonWithCustomPrefix(
+                    json = buildQuizJsonWithCustomPrefix(
                             List.of("Câu A 1", "Câu B 1", "Câu B 2", "Câu B 3", "Câu B 4", "Câu B 5"),
                             103L
                     );
-                    return new GeminiGenerationResult(
-                            batch2Json,
-                            "gemini-4-hydrogen",
-                            new TokenUsage(500, 200, 64, 0)
-                    );
+                    deltaConsumer.accept(json);
+                    return new GeminiGenerationResult(json, "gemini-4-hydrogen", new TokenUsage(500, 200, 64, 0));
                 });
 
         worker.processJob(jobId);
 
-        verify(geminiClientService, times(3)).generateStructuredJsonWithMetadata(
-                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any()
+        verify(geminiClientService, times(3)).streamStructuredJson(
+                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any(), any()
         );
 
         @SuppressWarnings("unchecked")
@@ -481,23 +770,20 @@ class AiJobWorkerTest {
                 .thenReturn(new ChunkLoadResult(chunks, 1L, false));
         when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
 
-        when(geminiClientService.generateStructuredJsonWithMetadata(
-                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any()))
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.QUIZ), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any(), any()))
                 .thenAnswer(inv -> {
                     String prompt = inv.getArgument(3);
+                    Consumer<String> deltaConsumer = inv.getArgument(5);
                     if (prompt.contains("bổ sung thêm")) {
-                        return new GeminiGenerationResult(
-                                buildQuizJson("Câu Bù", 6, 102L),
-                                "gemini-4-hydrogen",
-                                new TokenUsage(400, 200, 32, 0)
-                        );
+                        String json = buildQuizJson("Câu Bù", 6, 102L);
+                        deltaConsumer.accept(json);
+                        return new GeminiGenerationResult(json, "gemini-4-hydrogen", new TokenUsage(400, 200, 32, 0));
                     }
                     if (prompt.contains("Lô 1/2")) {
-                        return new GeminiGenerationResult(
-                                buildQuizJson("Câu Lô 1", 6, 101L),
-                                "gemini-4-hydrogen",
-                                new TokenUsage(400, 200, 32, 0)
-                        );
+                        String json = buildQuizJson("Câu Lô 1", 6, 101L);
+                        deltaConsumer.accept(json);
+                        return new GeminiGenerationResult(json, "gemini-4-hydrogen", new TokenUsage(400, 200, 32, 0));
                     }
                     throw new AppException(ErrorCode.AI_TIMEOUT);
                 });
@@ -538,22 +824,16 @@ class AiJobWorkerTest {
                 .thenReturn(new ChunkLoadResult(chunks, 1L, false));
         when(aiJobTxService.isJobCancelled(jobId)).thenReturn(false);
 
-        when(geminiClientService.generateStructuredJsonWithMetadata(
-                eq(GeminiTask.FLASHCARD), eq("gemini-4-hydrogen"), anyString(), anyString(), any()))
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.FLASHCARD), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any(), any()))
                 .thenAnswer(inv -> {
                     String prompt = inv.getArgument(3);
-                    if (prompt.contains("Lô 1/2")) {
-                        return new GeminiGenerationResult(
-                                buildFlashcardJson("Card A", 7, 101L),
-                                "gemini-4-hydrogen",
-                                new TokenUsage(300, 150, 0, 0)
-                        );
-                    }
-                    return new GeminiGenerationResult(
-                            buildFlashcardJson("Card B", 7, 102L),
-                            "gemini-4-hydrogen",
-                            new TokenUsage(300, 150, 0, 0)
-                    );
+                    Consumer<String> deltaConsumer = inv.getArgument(5);
+                    String json = prompt.contains("Lô 1/2")
+                            ? buildFlashcardJson("Card A", 7, 101L)
+                            : buildFlashcardJson("Card B", 7, 102L);
+                    deltaConsumer.accept(json);
+                    return new GeminiGenerationResult(json, "gemini-4-hydrogen", new TokenUsage(300, 150, 0, 0));
                 });
 
         worker.processJob(jobId);
@@ -571,13 +851,33 @@ class AiJobWorkerTest {
                 cancelJobId, 10L, AiJobType.FLASHCARD,
                 Map.of("materialIds", List.of(401L), "deckTitle", "Deck Cancel", "cardCount", 12)
         );
+        AtomicBoolean cancelledBeforeSave = new AtomicBoolean(false);
+        AtomicInteger streamCalls = new AtomicInteger(0);
         when(aiJobTxService.claimPendingJob(cancelJobId)).thenReturn(Optional.of(cancelSnapshot));
-        // 1st in processJob, 2nd in handleFlashcardJob, 3rd & 4th in batches, 5th right before save -> true
-        when(aiJobTxService.isJobCancelled(cancelJobId)).thenReturn(false, false, false, false, true);
+        when(aiJobTxService.isJobCancelled(cancelJobId)).thenAnswer(inv -> cancelledBeforeSave.get());
+        when(geminiClientService.streamStructuredJson(
+                eq(GeminiTask.FLASHCARD), eq("gemini-4-hydrogen"), anyString(), anyString(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    String json = buildFlashcardJson("Card C", 6, 101L);
+                    if (streamCalls.incrementAndGet() >= 2) {
+                        cancelledBeforeSave.set(true);
+                    }
+                    return new GeminiGenerationResult(json, "gemini-4-hydrogen", new TokenUsage(100, 50, 0, 0));
+                });
 
         worker.processJob(cancelJobId);
 
         verify(aiJobTxService, never()).completeFlashcardJob(eq(cancelJobId), any(), any(), any(), any());
+    }
+
+    private List<AiJobStreamEvent> captureStreamEvents(String userId) {
+        ArgumentCaptor<AiJobStreamEvent> captor = ArgumentCaptor.forClass(AiJobStreamEvent.class);
+        verify(messagingTemplate, atLeastOnce()).convertAndSendToUser(
+                eq(userId),
+                eq("/queue/ai-job-stream"),
+                captor.capture()
+        );
+        return captor.getAllValues();
     }
 
     private String buildQuizJson(String prefix, int count, long chunkId) {

@@ -38,7 +38,6 @@ import { classroomService } from "../services/classroomService";
 import { assignmentService } from "../services/assignmentService";
 import { testService } from "../services/testService";
 import { quizService } from "../services/quizService";
-import { aiService } from "../services/aiService";
 import {
     Classroom,
     ClassRole,
@@ -50,9 +49,12 @@ import {
     ClassMember,
     ClassJoinRequest,
     QuizDetail,
+    QuizQuestionPreview,
     QuizSummary
 } from "../types";
 import { useAuth } from "../contexts/AuthContext";
+import { useAiJob } from "../hooks/useAiJob";
+import { QuizLivePreview } from "../components/ai/QuizLivePreview";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
@@ -76,7 +78,8 @@ import {
     formatFileSize,
     formatMimeTypeLabel,
     getClassStatusLabel,
-    getQuizDifficultyLabel
+    getQuizDifficultyLabel,
+    sortClassMembersByRole
 } from "../utils/displayLabels";
 
 type TabKey = "feed" | "materials" | "ai-quiz" | "assignments" | "tests" | "members";
@@ -198,7 +201,7 @@ export const ClassDetailPage: React.FC = () => {
     const [quickQuizCount, setQuickQuizCount] = useState<number>(10);
     const [quickQuizDifficulty, setQuickQuizDifficulty] = useState<"EASY" | "MEDIUM" | "HARD">("MEDIUM");
     const [quickQuizMaterialIds, setQuickQuizMaterialIds] = useState<number[]>([]);
-    const [isGeneratingQuickQuiz, setIsGeneratingQuickQuiz] = useState<boolean>(false);
+    const [isSubmittingQuickQuiz, setIsSubmittingQuickQuiz] = useState<boolean>(false);
     const [deletingQuizId, setDeletingQuizId] = useState<number | null>(null);
     const [isPreviewQuizOpen, setIsPreviewQuizOpen] = useState<boolean>(false);
     const [previewQuizSummary, setPreviewQuizSummary] = useState<QuizSummary | null>(null);
@@ -211,6 +214,11 @@ export const ClassDetailPage: React.FC = () => {
     const lastAutoQuickQuizTitleRef = useRef<string>("");
     const quickQuizTitleRef = useRef<string>(quickQuizTitle);
     quickQuizTitleRef.current = quickQuizTitle;
+    const pendingQuickQuizTitleRef = useRef<string>("");
+    const isCreateAssignmentOpenRef = useRef<boolean>(isCreateAssignmentOpen);
+    isCreateAssignmentOpenRef.current = isCreateAssignmentOpen;
+    const isCreateTestOpenRef = useRef<boolean>(isCreateTestOpen);
+    isCreateTestOpenRef.current = isCreateTestOpen;
 
     // -------------------------------------------------------------------------
     // TAB 5: Thành viên & Yêu cầu chờ duyệt (Members)
@@ -588,59 +596,19 @@ export const ClassDetailPage: React.FC = () => {
         lastAutoQuickQuizTitleRef.current = nextSuggestedTitle;
     }, [quickQuizMaterialIds, materials]);
 
-    const handleGenerateQuizFromClassMaterials = async () => {
-        if (quickQuizMaterialIds.length === 0) {
-            toast.error("Vui lòng chọn ít nhất một tài liệu lớp để tạo Quiz.");
-            return;
-        }
-        if (!quickQuizTitle.trim()) {
-            toast.error("Vui lòng nhập tiêu đề cho bộ câu hỏi Quiz.");
-            return;
-        }
-
-        try {
-            setIsGeneratingQuickQuiz(true);
-            const accepted = await classroomService.generateQuizFromMaterials(numericClassId, {
-                classMaterialIds: quickQuizMaterialIds,
-                title: quickQuizTitle.trim(),
-                topic: quickQuizTopic.trim() || undefined,
-                questionCount: Number(quickQuizCount) || 10,
-                difficulty: quickQuizDifficulty
-            });
-
-            // Poll AI job until succeeded or failed
-            let finished = false;
-            let createdQuizId: number | null = null;
-            for (let attempt = 0; attempt < 45; attempt++) {
-                await new Promise((resolve) => setTimeout(resolve, 1500));
-                const job = await aiService.getJob(accepted.jobId);
-                if (job.status === "SUCCEEDED") {
-                    finished = true;
-                    createdQuizId = job.resultId ?? null;
-                    break;
-                }
-                if (job.status === "FAILED" || job.status === "CANCELLED") {
-                    throw new Error(
-                        getFriendlyErrorMessage(
-                            job.errorMessage,
-                            "AI không thể tạo Quiz từ tài liệu này."
-                        )
-                    );
-                }
-            }
-            if (!finished) {
-                throw new Error("Quá thời gian chờ tạo Quiz. Vui lòng thử tải lại danh sách sau ít giây.");
-            }
-
+    const quickQuizJob = useAiJob<QuizQuestionPreview>(null, {
+        onCompleted: async (completedJob) => {
+            const createdQuizId = completedJob.resultId ?? null;
+            const targetTitle = pendingQuickQuizTitleRef.current;
             const items = await fetchAvailableQuizzes();
             const matched =
                 (createdQuizId ? items.find((q) => q.id === createdQuizId) : undefined) ||
-                items.find((q) => q.title === quickQuizTitle.trim()) ||
+                (targetTitle ? items.find((q) => q.title === targetTitle) : undefined) ||
                 items[0];
             if (matched) {
                 setSelectedQuizId(matched.id);
                 setTestTitle(matched.title);
-                if (isCreateAssignmentOpen) {
+                if (isCreateAssignmentOpenRef.current) {
                     setSelectedAssignQuizId(matched.id);
                     setAssignTitle(matched.title);
                 }
@@ -657,19 +625,50 @@ export const ClassDetailPage: React.FC = () => {
                     : undefined
             );
             const shouldAutoPreview =
-                Boolean(matched) && !isCreateAssignmentOpen && !isCreateTestOpen;
+                Boolean(matched) && !isCreateAssignmentOpenRef.current && !isCreateTestOpenRef.current;
             setIsQuickQuizOpen(false);
             setQuickQuizTitle("");
             setQuickQuizTopic("");
             setQuickQuizMaterialIds([]);
             lastAutoQuickQuizTitleRef.current = "";
+            pendingQuickQuizTitleRef.current = "";
             if (shouldAutoPreview && matched) {
                 void handleOpenPreviewQuiz(matched);
             }
+        },
+        onError: (errMsg) => {
+            toast.error(getFriendlyErrorMessage(errMsg, "Tạo Quiz từ tài liệu lớp thất bại."));
+        }
+    });
+
+    const isGeneratingQuickQuiz = isSubmittingQuickQuiz || quickQuizJob.isLoading;
+
+    const handleGenerateQuizFromClassMaterials = async () => {
+        if (quickQuizMaterialIds.length === 0) {
+            toast.error("Vui lòng chọn ít nhất một tài liệu lớp để tạo Quiz.");
+            return;
+        }
+        if (!quickQuizTitle.trim()) {
+            toast.error("Vui lòng nhập tiêu đề cho bộ câu hỏi Quiz.");
+            return;
+        }
+
+        try {
+            setIsSubmittingQuickQuiz(true);
+            const trimmedTitle = quickQuizTitle.trim();
+            pendingQuickQuizTitleRef.current = trimmedTitle;
+            const accepted = await classroomService.generateQuizFromMaterials(numericClassId, {
+                classMaterialIds: quickQuizMaterialIds,
+                title: trimmedTitle,
+                topic: quickQuizTopic.trim() || undefined,
+                questionCount: Number(quickQuizCount) || 10,
+                difficulty: quickQuizDifficulty
+            });
+            quickQuizJob.startJob(accepted.jobId);
         } catch (err: unknown) {
             toast.error(getFriendlyErrorMessage(err, "Tạo Quiz từ tài liệu lớp thất bại."));
         } finally {
-            setIsGeneratingQuickQuiz(false);
+            setIsSubmittingQuickQuiz(false);
         }
     };
 
@@ -1291,6 +1290,17 @@ export const ClassDetailPage: React.FC = () => {
                             </p>
                         </CardHeader>
                         <CardContent className="pt-4 space-y-4">
+                            {quickQuizJob.isLoading ? (
+                                <QuizLivePreview
+                                    stageMessage={quickQuizJob.stageMessage}
+                                    progressText={quickQuizJob.progressText}
+                                    items={quickQuizJob.streamedItems}
+                                    completedCount={quickQuizJob.completedCount}
+                                    totalExpected={quickQuizJob.totalExpected ?? (Number(quickQuizCount) || 10)}
+                                    onCancel={quickQuizJob.cancel}
+                                />
+                            ) : (
+                            <>
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between">
                                     <label className="text-xs font-semibold text-slate-700">
@@ -1436,9 +1446,11 @@ export const ClassDetailPage: React.FC = () => {
                             >
                                 <Sparkles className="w-4 h-4 shrink-0" />
                                 {isGeneratingQuickQuiz
-                                    ? "AI đang trích xuất & tạo Quiz..."
+                                    ? "Đang chuẩn bị tài liệu lớp..."
                                     : "Tạo bộ câu hỏi Quiz bằng AI"}
                             </Button>
+                            </>
+                            )}
                         </CardContent>
                     </Card>
 
@@ -1952,7 +1964,7 @@ export const ClassDetailPage: React.FC = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
-                                            {members.map((mem) => {
+                                            {sortClassMembersByRole(members).map((mem) => {
                                                 const isMemOwner = mem.classRole === "OWNER_TEACHER";
                                                 const isMemCo = mem.classRole === "CO_TEACHER";
 
@@ -2247,7 +2259,17 @@ export const ClassDetailPage: React.FC = () => {
                                             <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
                                             <span>Tạo bộ câu hỏi Quiz từ Tài liệu lớp</span>
                                         </p>
-                                        {materials.length === 0 ? (
+                                        {quickQuizJob.isLoading ? (
+                                            <QuizLivePreview
+                                                compact
+                                                stageMessage={quickQuizJob.stageMessage}
+                                                progressText={quickQuizJob.progressText}
+                                                items={quickQuizJob.streamedItems}
+                                                completedCount={quickQuizJob.completedCount}
+                                                totalExpected={quickQuizJob.totalExpected ?? (Number(quickQuizCount) || 10)}
+                                                onCancel={quickQuizJob.cancel}
+                                            />
+                                        ) : materials.length === 0 ? (
                                             <p className="text-[11px] text-slate-500">
                                                 Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên mục{" "}
                                                 <strong>Tài liệu lớp</strong> trước.
@@ -2321,7 +2343,7 @@ export const ClassDetailPage: React.FC = () => {
                                                 >
                                                     <Sparkles className="w-3.5 h-3.5" />
                                                     {isGeneratingQuickQuiz
-                                                        ? "AI đang trích xuất & tạo Quiz..."
+                                                        ? "Đang chuẩn bị tài liệu lớp..."
                                                         : "Tạo Quiz bằng AI ngay"}
                                                 </Button>
                                             </>
@@ -2556,7 +2578,17 @@ export const ClassDetailPage: React.FC = () => {
                                         <Sparkles className="w-3.5 h-3.5 text-primary" />
                                         Tạo bộ câu hỏi Quiz từ Tài liệu lớp
                                     </p>
-                                    {materials.length === 0 ? (
+                                    {quickQuizJob.isLoading ? (
+                                        <QuizLivePreview
+                                            compact
+                                            stageMessage={quickQuizJob.stageMessage}
+                                            progressText={quickQuizJob.progressText}
+                                            items={quickQuizJob.streamedItems}
+                                            completedCount={quickQuizJob.completedCount}
+                                            totalExpected={quickQuizJob.totalExpected ?? (Number(quickQuizCount) || 10)}
+                                            onCancel={quickQuizJob.cancel}
+                                        />
+                                    ) : materials.length === 0 ? (
                                         <p className="text-[11px] text-slate-500">
                                             Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên mục{" "}
                                             <strong>Tài liệu lớp</strong> trước.
@@ -2630,7 +2662,7 @@ export const ClassDetailPage: React.FC = () => {
                                             >
                                                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                                 {isGeneratingQuickQuiz
-                                                    ? "AI đang trích xuất & tạo Quiz..."
+                                                    ? "Đang chuẩn bị tài liệu lớp..."
                                                     : "Tạo Quiz bằng AI ngay"}
                                             </Button>
                                         </>

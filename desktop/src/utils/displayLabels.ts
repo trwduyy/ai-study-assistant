@@ -49,6 +49,24 @@ export function getClassRoleLabel(role?: string | null): string {
     return CLASS_ROLE_LABELS[role] ?? "Thành viên";
 }
 
+export const CLASS_ROLE_PRIORITY: Record<string, number> = {
+    OWNER_TEACHER: 0,
+    CO_TEACHER: 1,
+    STUDENT: 2
+};
+
+/**
+ * Sorts classroom members by role priority ({@code OWNER_TEACHER -> CO_TEACHER -> STUDENT}),
+ * preserving existing relative ordering within each role group.
+ */
+export function sortClassMembersByRole<T extends { classRole?: string | null }>(members: readonly T[]): T[] {
+    return [...members].sort((a, b) => {
+        const rankA = a.classRole ? (CLASS_ROLE_PRIORITY[a.classRole] ?? 3) : 3;
+        const rankB = b.classRole ? (CLASS_ROLE_PRIORITY[b.classRole] ?? 3) : 3;
+        return rankA - rankB;
+    });
+}
+
 export const CLASS_STATUS_LABELS: Record<string, string> = {
     OPEN: "Đang mở",
     CLOSED: "Đã đóng",

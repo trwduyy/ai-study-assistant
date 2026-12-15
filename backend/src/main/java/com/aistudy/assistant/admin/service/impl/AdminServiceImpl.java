@@ -385,7 +385,11 @@ public class AdminServiceImpl implements AdminService {
         if (!classroomRepository.existsById(classId)) {
             throw new AppException(ErrorCode.CLASS_NOT_FOUND);
         }
-        return classMemberRepository.findProjectedActiveMembers(classId, role, pageable);
+        return classMemberRepository.findProjectedActiveMembers(
+                classId,
+                role,
+                ClassMemberRepository.toPageOnly(pageable)
+        );
     }
 
     @Override

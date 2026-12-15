@@ -134,7 +134,7 @@ public class AdminController {
     public ResponseEntity<ApiResponse<List<ClassMemberResponse>>> getClassroomMembers(
             @PathVariable Long id,
             @RequestParam(value = "role", required = false) ClassRole role,
-            @PageableDefault(size = 20, sort = "joinedAt", direction = Sort.Direction.ASC) Pageable pageable) {
+            @PageableDefault(size = 20) Pageable pageable) {
         Page<ClassMemberResponse> page = adminService.getClassroomMembers(id, role, pageable);
         return ResponseEntity.ok(ApiResponse.success(page.getContent(), PageMeta.ofPage(page)));
     }

@@ -1,12 +1,18 @@
 package com.aistudy.assistant.ai.worker;
 
+import com.aistudy.assistant.ai.dto.FlashcardPreviewDto;
+import com.aistudy.assistant.ai.dto.QuizOptionPreviewDto;
+import com.aistudy.assistant.ai.dto.QuizQuestionPreviewDto;
+import com.aistudy.assistant.ai.dto.StudyPlanItemPreviewDto;
 import com.aistudy.assistant.ai.entity.AiJob;
 import com.aistudy.assistant.ai.entity.AiJobStatus;
+import com.aistudy.assistant.ai.entity.AiJobType;
 import com.aistudy.assistant.ai.entity.SummaryLength;
 import com.aistudy.assistant.ai.integration.GeminiClientService;
 import com.aistudy.assistant.ai.integration.GeminiClientService.GeminiGenerationResult;
 import com.aistudy.assistant.ai.integration.GeminiClientService.GeminiTask;
 import com.aistudy.assistant.ai.integration.GeminiClientService.TokenUsage;
+import com.aistudy.assistant.ai.integration.IncrementalJsonArrayExtractor;
 import com.aistudy.assistant.ai.repository.AiJobRepository;
 import com.aistudy.assistant.ai.service.AiFlashcardValidator;
 import com.aistudy.assistant.ai.service.AiFlashcardValidator.GeneratedFlashcard;
@@ -56,8 +62,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -76,6 +88,13 @@ public class AiJobWorker {
     public static final int PARALLEL_GENERATION_THRESHOLD = 12;
 
     private static final String NOT_ENOUGH_INFO_MESSAGE = "Tài liệu hiện tại chưa có thông tin để kết luận";
+    private static final String EXTERNAL_NOTE_PREFIX = "Phần giải thích thêm của AI:";
+    private static final Pattern EXTERNAL_NOTE_MARKER_PATTERN =
+            Pattern.compile("(?i)Phần\\s+giải\\s+thích\\s+thêm\\s+của\\s+AI\\s*:");
+    private static final String STAGE_RETRY_STRUCTURE_MESSAGE = "Đang rà soát và hoàn thiện lại cấu trúc...";
+    private static final long DEFAULT_STREAM_DELTA_FLUSH_INTERVAL_MS = 70L;
+    private static final int DEFAULT_STREAM_DELTA_FLUSH_CHARS = 40;
+    private static final long DEFAULT_CANCELLATION_CHECK_INTERVAL_MS = 350L;
     private static final int MAX_CONTEXT_CHARS = 14000;
     private static final int SUMMARY_BATCH_MAX_CHARS = 16000;
     private static final int MAX_SUMMARY_BATCHES = 16;
@@ -91,8 +110,10 @@ public class AiJobWorker {
     private final AiStudyPlanValidator aiStudyPlanValidator;
     private final ObjectMapper objectMapper;
     private final SimpMessagingTemplate messagingTemplate;
+    private final AiJobStreamPublisher streamPublisher;
     private final Executor summaryChunkExecutor;
     private final int summaryMapReduceThresholdChars;
+    private final long cancellationCheckIntervalMs;
 
     @Autowired
     public AiJobWorker(
@@ -105,8 +126,69 @@ public class AiJobWorker {
             AiStudyPlanValidator aiStudyPlanValidator,
             ObjectMapper objectMapper,
             SimpMessagingTemplate messagingTemplate,
+            AiJobStreamPublisher streamPublisher,
             @Qualifier("summaryChunkExecutor") Executor summaryChunkExecutor,
             @Value("${app.ai.summary-map-reduce-threshold-chars:80000}") int summaryMapReduceThresholdChars) {
+        this(
+                aiJobRepository,
+                aiJobTxService,
+                geminiClientService,
+                chunkRetrieverService,
+                aiQuizValidator,
+                aiFlashcardValidator,
+                aiStudyPlanValidator,
+                objectMapper,
+                messagingTemplate,
+                streamPublisher,
+                summaryChunkExecutor,
+                summaryMapReduceThresholdChars,
+                DEFAULT_CANCELLATION_CHECK_INTERVAL_MS
+        );
+    }
+
+    AiJobWorker(
+            AiJobRepository aiJobRepository,
+            AiJobTxService aiJobTxService,
+            GeminiClientService geminiClientService,
+            ChunkRetrieverService chunkRetrieverService,
+            AiQuizValidator aiQuizValidator,
+            AiFlashcardValidator aiFlashcardValidator,
+            AiStudyPlanValidator aiStudyPlanValidator,
+            ObjectMapper objectMapper,
+            SimpMessagingTemplate messagingTemplate,
+            Executor summaryChunkExecutor,
+            int summaryMapReduceThresholdChars) {
+        this(
+                aiJobRepository,
+                aiJobTxService,
+                geminiClientService,
+                chunkRetrieverService,
+                aiQuizValidator,
+                aiFlashcardValidator,
+                aiStudyPlanValidator,
+                objectMapper,
+                messagingTemplate,
+                new AiJobStreamPublisher(messagingTemplate),
+                summaryChunkExecutor,
+                summaryMapReduceThresholdChars,
+                0L
+        );
+    }
+
+    AiJobWorker(
+            AiJobRepository aiJobRepository,
+            AiJobTxService aiJobTxService,
+            GeminiClientService geminiClientService,
+            ChunkRetrieverService chunkRetrieverService,
+            AiQuizValidator aiQuizValidator,
+            AiFlashcardValidator aiFlashcardValidator,
+            AiStudyPlanValidator aiStudyPlanValidator,
+            ObjectMapper objectMapper,
+            SimpMessagingTemplate messagingTemplate,
+            AiJobStreamPublisher streamPublisher,
+            Executor summaryChunkExecutor,
+            int summaryMapReduceThresholdChars,
+            long cancellationCheckIntervalMs) {
         this.aiJobRepository = aiJobRepository;
         this.aiJobTxService = aiJobTxService;
         this.geminiClientService = geminiClientService;
@@ -116,8 +198,10 @@ public class AiJobWorker {
         this.aiStudyPlanValidator = aiStudyPlanValidator;
         this.objectMapper = objectMapper;
         this.messagingTemplate = messagingTemplate;
+        this.streamPublisher = streamPublisher != null ? streamPublisher : new AiJobStreamPublisher(messagingTemplate);
         this.summaryChunkExecutor = summaryChunkExecutor != null ? summaryChunkExecutor : ForkJoinPool.commonPool();
         this.summaryMapReduceThresholdChars = Math.max(summaryMapReduceThresholdChars, 2000);
+        this.cancellationCheckIntervalMs = Math.max(0L, cancellationCheckIntervalMs);
     }
 
     AiJobWorker(
@@ -258,7 +342,7 @@ public class AiJobWorker {
     private void pushJobCompletionUpdate(ClaimedJobSnapshot job) {
         try {
             aiJobTxService.findJobResponse(job.jobId()).ifPresent(dto -> {
-                if (dto.status() == AiJobStatus.SUCCEEDED || dto.status() == AiJobStatus.FAILED) {
+                if (dto.status() != null && dto.status().isTerminal()) {
                     messagingTemplate.convertAndSendToUser(
                             String.valueOf(job.userId()),
                             "/queue/ai-jobs",
@@ -287,6 +371,11 @@ public class AiJobWorker {
         }
         SummaryLength length = parseEnum(job.inputJson().get("length"), SummaryLength.class, SummaryLength.MEDIUM);
 
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.SUMMARY,
+                "Đang đọc nội dung tài liệu...", null, null, 1
+        );
+
         ChunkLoadResult chunkLoad = loadChunksWithFallback(List.of(materialId));
         telemetry.dbReadMs += chunkLoad.dbReadMs();
         telemetry.cacheHit |= chunkLoad.cacheHit();
@@ -295,7 +384,7 @@ public class AiJobWorker {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
         if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+            throw new CancellationException("Job cancelled before summary generation");
         }
 
         String lengthInstruction = switch (length) {
@@ -316,33 +405,41 @@ public class AiJobWorker {
         };
         telemetry.model = finalModel;
 
+        BooleanSupplier cancelledCheck = createCancellationCheck(job.jobId());
         int totalChars = chunks.stream().mapToInt(c -> c.content() != null ? c.content().length() : 0).sum();
         String summaryContent;
 
         if (totalChars <= summaryMapReduceThresholdChars || chunks.size() <= 1) {
+            streamPublisher.publishStage(
+                    job.userId(), job.jobId(), AiJobType.SUMMARY,
+                    "AI đang viết tóm tắt...", null, null, 1
+            );
             String contextText = buildSummarySinglePassContext(chunks);
             String userPrompt = "Nội dung tài liệu:\n" + contextText + "\nYêu cầu: " + lengthInstruction;
             long geminiStartNs = System.nanoTime();
             try {
-                summaryContent = callGeminiText(finalTask, finalModel, systemPrompt, userPrompt, telemetry);
+                summaryContent = callGeminiStreamText(
+                        job, finalTask, finalModel, systemPrompt, userPrompt, telemetry, cancelledCheck, 1
+                );
             } finally {
                 telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
             }
         } else {
             summaryContent = summarizeLongMaterialInParallel(
-                    job.jobId(),
+                    job,
                     chunks,
                     lengthInstruction,
                     systemPrompt,
                     fastModel,
                     finalTask,
                     finalModel,
-                    telemetry
+                    telemetry,
+                    cancelledCheck
             );
         }
 
-        if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+        if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(job.jobId())) {
+            throw new CancellationException("Job cancelled before summary persistence");
         }
         if (!StringUtils.hasText(summaryContent)) {
             throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "AI trả về bản tóm tắt rỗng.");
@@ -361,52 +458,79 @@ public class AiJobWorker {
     }
 
     private String summarizeLongMaterialInParallel(
-            String jobId,
+            ClaimedJobSnapshot job,
             List<ChunkCandidate> chunks,
             String lengthInstruction,
             String systemPrompt,
             String mapModel,
             GeminiTask reduceTask,
             String reduceModel,
-            JobTelemetry telemetry) {
+            JobTelemetry telemetry,
+            BooleanSupplier cancelledCheck) {
+        String jobId = job.jobId();
         List<String> batches = partitionSummaryBatches(chunks);
         if (batches.size() <= 1) {
+            streamPublisher.publishStage(
+                    job.userId(), jobId, AiJobType.SUMMARY,
+                    "AI đang viết tóm tắt...", null, null, 1
+            );
             String singleText = batches.isEmpty() ? buildSummarySinglePassContext(chunks) : batches.get(0);
             long geminiStartNs = System.nanoTime();
-            String result = callGeminiText(
-                    reduceTask,
-                    reduceModel,
-                    systemPrompt,
-                    "Nội dung tài liệu:\n" + singleText + "\nYêu cầu: " + lengthInstruction,
-                    telemetry
-            );
-            telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
-            return result;
+            try {
+                return callGeminiStreamText(
+                        job,
+                        reduceTask,
+                        reduceModel,
+                        systemPrompt,
+                        "Nội dung tài liệu:\n" + singleText + "\nYêu cầu: " + lengthInstruction,
+                        telemetry,
+                        cancelledCheck,
+                        1
+                );
+            } finally {
+                telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+            }
         }
+
+        int totalBatches = batches.size();
+        streamPublisher.publishStage(
+                job.userId(), jobId, AiJobType.SUMMARY,
+                String.format("Đang phân tích phần 1/%d...", totalBatches),
+                0, totalBatches, 1
+        );
 
         String mapSystemPrompt = "Trợ lý học tập AI. Tóm tắt ngắn gọn ý chính, định nghĩa và công thức quan trọng "
                 + "trong đoạn tài liệu bằng gạch đầu dòng Markdown tiếng Việt. Không thêm thông tin ngoài văn bản.";
 
+        AtomicInteger completedBatches = new AtomicInteger(0);
         long mapStartNs = System.nanoTime();
-        List<CompletableFuture<String>> futures = new ArrayList<>(batches.size());
-        for (int i = 0; i < batches.size(); i++) {
+        List<CompletableFuture<String>> futures = new ArrayList<>(totalBatches);
+        for (int i = 0; i < totalBatches; i++) {
             final int batchNumber = i + 1;
             final String batchContent = batches.get(i);
             futures.add(CompletableFuture.supplyAsync(() -> {
-                if (aiJobTxService.isJobCancelled(jobId)) {
+                if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(jobId)) {
                     throw new CancellationException("Job cancelled before chunk summary");
                 }
                 String mapPrompt = String.format(
                         "%s\n\nYêu cầu: Tóm tắt phần %d/%d (100-180 từ, giữ thuật ngữ chính).",
                         batchContent,
                         batchNumber,
-                        batches.size()
+                        totalBatches
                 );
-                return callGeminiText(GeminiTask.SUMMARY_MAP, mapModel, mapSystemPrompt, mapPrompt, telemetry);
+                String partResult = callGeminiText(GeminiTask.SUMMARY_MAP, mapModel, mapSystemPrompt, mapPrompt, telemetry);
+                int done = completedBatches.incrementAndGet();
+                int nextPart = Math.min(done + 1, totalBatches);
+                streamPublisher.publishStage(
+                        job.userId(), jobId, AiJobType.SUMMARY,
+                        String.format("Đang phân tích phần %d/%d...", nextPart, totalBatches),
+                        done, totalBatches, 1
+                );
+                return partResult;
             }, summaryChunkExecutor));
         }
 
-        List<String> partialSummaries = new ArrayList<>(batches.size());
+        List<String> partialSummaries = new ArrayList<>(totalBatches);
         try {
             CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
             for (CompletableFuture<String> future : futures) {
@@ -429,7 +553,7 @@ public class AiJobWorker {
             telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(mapStartNs);
         }
 
-        if (aiJobTxService.isJobCancelled(jobId)) {
+        if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(jobId)) {
             throw new CancellationException("Job cancelled before final summary merge");
         }
         if (partialSummaries.isEmpty()) {
@@ -442,13 +566,22 @@ public class AiJobWorker {
                     .append(partialSummaries.get(i)).append("\n\n");
         }
 
+        streamPublisher.publishStage(
+                job.userId(), jobId, AiJobType.SUMMARY,
+                "AI đang viết tóm tắt...", totalBatches, totalBatches, 1
+        );
+
         String reducePrompt = mergedInput
                 + "\nYêu cầu: Tổng hợp, loại bỏ trùng lặp và biên tập mạch lạc theo hướng dẫn: "
                 + lengthInstruction;
         long reduceStartNs = System.nanoTime();
-        String finalSummary = callGeminiText(reduceTask, reduceModel, systemPrompt, reducePrompt, telemetry);
-        telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(reduceStartNs);
-        return finalSummary;
+        try {
+            return callGeminiStreamText(
+                    job, reduceTask, reduceModel, systemPrompt, reducePrompt, telemetry, cancelledCheck, 1
+            );
+        } finally {
+            telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(reduceStartNs);
+        }
     }
 
     private List<String> partitionSummaryBatches(List<ChunkCandidate> chunks) {
@@ -500,6 +633,11 @@ public class AiJobWorker {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Thiếu thông tin khái niệm hoặc tài liệu.");
         }
 
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.EXPLAIN,
+                "Đang đọc nội dung tài liệu...", null, null, 1
+        );
+
         ChunkLoadResult chunkLoad = loadChunksWithFallback(List.of(materialId));
         telemetry.dbReadMs += chunkLoad.dbReadMs();
         telemetry.cacheHit |= chunkLoad.cacheHit();
@@ -508,7 +646,7 @@ public class AiJobWorker {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
         if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+            throw new CancellationException("Job cancelled before explanation retrieval");
         }
 
         String query = StringUtils.hasText(contextSnippet) ? concept + " " + contextSnippet : concept;
@@ -522,6 +660,12 @@ public class AiJobWorker {
         telemetry.model = explainModel;
 
         if (matched.isEmpty() && !allowExternal) {
+            streamPublisher.publishStage(
+                    job.userId(), job.jobId(), AiJobType.EXPLAIN,
+                    "AI đang viết giải thích...", null, null, 1
+            );
+            streamPublisher.publishTextDelta(job.userId(), job.jobId(), AiJobType.EXPLAIN, NOT_ENOUGH_INFO_MESSAGE, 1);
+
             Map<String, Object> output = new LinkedHashMap<>();
             output.put("concept", concept);
             output.put("explanation", NOT_ENOUGH_INFO_MESSAGE);
@@ -531,7 +675,7 @@ public class AiJobWorker {
             output.put("model", explainModel);
             output.put("promptVersion", PROMPT_VERSION_EXPLAIN);
             if (aiJobTxService.isJobCancelled(job.jobId())) {
-                return;
+                throw new CancellationException("Job cancelled before saving ungrounded explanation");
             }
             long dbWriteStartNs = System.nanoTime();
             aiJobTxService.completeExplainJob(job.jobId(), materialId, output);
@@ -543,34 +687,36 @@ public class AiJobWorker {
                 ? allChunks.stream().limit(3).toList()
                 : matched;
 
-        String systemPrompt = "Giải thích khái niệm súc tích bằng tiếng Việt phổ thông theo JSON schema.\n"
-                + "- explanation: bám sát đoạn tài liệu; nếu thiếu thông tin và allowExternalKnowledge=false thì đặt "
-                + "explanation=\"" + NOT_ENOUGH_INFO_MESSAGE + "\" và grounded=false.\n"
-                + "- aiAddedNote: nếu allowExternalKnowledge=true và có mở rộng, ghi với tiền tố \"Phần giải thích thêm của AI: \".\n"
-                + "- citedChunkIds: các chunkId đã trích dẫn.";
-
-        String userPrompt = String.format(
-                "Tài liệu tham chiếu:\n%sKhái niệm: %s\nNgữ cảnh chọn: %s\nallowExternalKnowledge: %s",
-                formatGroundedChunks(promptChunks),
-                concept,
-                StringUtils.hasText(contextSnippet) ? contextSnippet : "(Không có)",
-                allowExternal
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.EXPLAIN,
+                "AI đang viết giải thích...", null, null, 1
         );
 
+        String systemPrompt = buildExplainStreamSystemPrompt(allowExternal, !matched.isEmpty());
+        String userPrompt = String.format(
+                "Tài liệu tham chiếu:\n%sKhái niệm: %s\nNgữ cảnh chọn: %s",
+                formatGroundedChunks(promptChunks),
+                concept,
+                StringUtils.hasText(contextSnippet) ? contextSnippet : "(Không có)"
+        );
+
+        BooleanSupplier cancelledCheck = createCancellationCheck(job.jobId());
         long geminiStartNs = System.nanoTime();
-        String rawJson;
+        String rawText;
         try {
-            rawJson = callGeminiStructuredJson(
-                    GeminiTask.EXPLAIN, explainModel, systemPrompt, userPrompt, buildExplainSchema(), telemetry
+            rawText = callGeminiStreamText(
+                    job, GeminiTask.EXPLAIN, explainModel, systemPrompt, userPrompt, telemetry, cancelledCheck, 1
             );
         } finally {
             telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
         }
 
-        Map<String, Object> parsedOutput = parseExplainOutput(rawJson, concept, promptChunks, allowExternal, explainModel);
-        if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+        if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(job.jobId())) {
+            throw new CancellationException("Job cancelled before explanation persistence");
         }
+        Map<String, Object> parsedOutput = parseStreamedExplainOutput(
+                rawText, concept, matched, promptChunks, allowExternal, explainModel
+        );
         long dbWriteStartNs = System.nanoTime();
         aiJobTxService.completeExplainJob(job.jobId(), materialId, parsedOutput);
         telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
@@ -585,6 +731,11 @@ public class AiJobWorker {
         int questionCount = Math.min(Math.max(asInteger(job.inputJson().get("questionCount"), 10), 1), 50);
         QuizDifficulty difficulty = parseEnum(job.inputJson().get("difficulty"), QuizDifficulty.class, QuizDifficulty.MEDIUM);
         QuestionType questionType = parseEnum(job.inputJson().get("type"), QuestionType.class, QuestionType.SINGLE_CHOICE);
+
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.QUIZ,
+                "Đang chuẩn bị ngữ cảnh từ tài liệu...", 0, questionCount, 1
+        );
 
         ChunkLoadResult chunkLoad = loadChunksWithFallback(materialIds);
         telemetry.dbReadMs += chunkLoad.dbReadMs();
@@ -610,7 +761,7 @@ public class AiJobWorker {
         }
 
         if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+            throw new CancellationException("Job cancelled before quiz generation");
         }
 
         String reasoningModel = resolveReasoningModel();
@@ -621,25 +772,18 @@ public class AiJobWorker {
                 .map(ChunkCandidate::chunkId)
                 .collect(Collectors.toSet());
 
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.QUIZ,
+                "AI đang soạn câu hỏi trắc nghiệm...", 0, questionCount, 1
+        );
+
+        AtomicInteger completedCounter = new AtomicInteger(0);
+        BooleanSupplier cancelledCheck = createCancellationCheck(job.jobId());
+
         List<GeneratedQuestion> validatedQuestions;
         if (questionCount >= PARALLEL_GENERATION_THRESHOLD) {
             validatedQuestions = generateQuizInParallel(
-                    job.jobId(),
-                    title,
-                    topic,
-                    questionCount,
-                    difficulty,
-                    questionType,
-                    selectedChunks,
-                    allAllowedChunkIds,
-                    reasoningModel,
-                    systemPrompt,
-                    schema,
-                    telemetry
-            );
-        } else {
-            validatedQuestions = generateQuizSingleBatch(
-                    job.jobId(),
+                    job,
                     title,
                     topic,
                     questionCount,
@@ -651,16 +795,37 @@ public class AiJobWorker {
                     systemPrompt,
                     schema,
                     telemetry,
+                    completedCounter,
+                    cancelledCheck
+            );
+        } else {
+            validatedQuestions = generateQuizSingleBatch(
+                    job,
+                    title,
+                    topic,
+                    questionCount,
+                    questionCount,
+                    difficulty,
+                    questionType,
+                    selectedChunks,
+                    allAllowedChunkIds,
+                    reasoningModel,
+                    systemPrompt,
+                    schema,
+                    telemetry,
                     null,
-                    true
+                    true,
+                    false,
+                    completedCounter,
+                    cancelledCheck
             );
         }
 
         if (validatedQuestions == null || validatedQuestions.isEmpty()) {
             throw new AppException(ErrorCode.AI_OUTPUT_INVALID);
         }
-        if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+        if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(job.jobId())) {
+            throw new CancellationException("Job cancelled before quiz persistence");
         }
 
         long dbWriteStartNs = System.nanoTime();
@@ -680,7 +845,7 @@ public class AiJobWorker {
     }
 
     private List<GeneratedQuestion> generateQuizInParallel(
-            String jobId,
+            ClaimedJobSnapshot job,
             String title,
             String topic,
             int totalCount,
@@ -691,9 +856,11 @@ public class AiJobWorker {
             String model,
             String systemPrompt,
             Map<String, Object> schema,
-            JobTelemetry telemetry) {
+            JobTelemetry telemetry,
+            AtomicInteger completedCounter,
+            BooleanSupplier cancelledCheck) {
         List<GeneratedQuestion> merged = executeParallelBatchedGeneration(
-                jobId,
+                job.jobId(),
                 totalCount,
                 selectedChunks,
                 (batchNumber, batchCount, batchChunks, focusHint) -> {
@@ -701,10 +868,11 @@ public class AiJobWorker {
                             .map(ChunkCandidate::chunkId)
                             .collect(Collectors.toSet());
                     return generateQuizSingleBatch(
-                            jobId,
+                            job,
                             title,
                             topic,
                             batchCount,
+                            totalCount,
                             difficulty,
                             questionType,
                             batchChunks,
@@ -714,17 +882,26 @@ public class AiJobWorker {
                             schema,
                             telemetry,
                             focusHint,
-                            false
+                            false,
+                            true,
+                            completedCounter,
+                            cancelledCheck
                     );
                 },
                 (missingCount, existingQuestions) -> {
+                    streamPublisher.publishStage(
+                            job.userId(), job.jobId(), AiJobType.QUIZ,
+                            "Đang bổ sung thêm câu hỏi để đủ số lượng...",
+                            Math.min(completedCounter.get(), totalCount), totalCount, 1
+                    );
                     String avoidList = formatAvoidList(existingQuestions, GeneratedQuestion::content);
                     String focusHint = "Cần bổ sung thêm " + missingCount + " câu hỏi MỚI, KHÔNG trùng lặp các câu sau:\n" + avoidList;
                     return generateQuizSingleBatch(
-                            jobId,
+                            job,
                             title,
                             topic,
                             missingCount,
+                            totalCount,
                             difficulty,
                             questionType,
                             selectedChunks,
@@ -734,20 +911,25 @@ public class AiJobWorker {
                             schema,
                             telemetry,
                             focusHint,
-                            false
+                            false,
+                            true,
+                            completedCounter,
+                            cancelledCheck
                     );
                 },
                 q -> normalizeForDedup(q.content()),
-                telemetry
+                telemetry,
+                cancelledCheck
         );
         return aiQuizValidator.validateQuestions(merged, questionType, allAllowedChunkIds);
     }
 
     private List<GeneratedQuestion> generateQuizSingleBatch(
-            String jobId,
+            ClaimedJobSnapshot job,
             String title,
             String topic,
             int questionCount,
+            int totalExpected,
             QuizDifficulty difficulty,
             QuestionType questionType,
             List<ChunkCandidate> chunks,
@@ -757,7 +939,11 @@ public class AiJobWorker {
             Map<String, Object> schema,
             JobTelemetry telemetry,
             String extraInstruction,
-            boolean recordLatency) {
+            boolean recordLatency,
+            boolean isParallelSubBatch,
+            AtomicInteger completedCounter,
+            BooleanSupplier cancelledCheck) {
+        String jobId = job.jobId();
         String contextText = formatChunksWithIds(chunks);
         StringBuilder userPromptBuilder = new StringBuilder();
         userPromptBuilder.append("Tài liệu tham chiếu:\n").append(contextText)
@@ -775,10 +961,55 @@ public class AiJobWorker {
         String basePrompt = userPromptBuilder.toString();
 
         AppException lastValidationError = null;
+        int prevBatchEmitted = 0;
+
         for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
-            if (aiJobTxService.isJobCancelled(jobId)) {
+            if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(jobId)) {
                 throw new CancellationException("Job cancelled before quiz batch generation");
             }
+            int attemptNumber = attempt + 1;
+            if (attempt > 0) {
+                if (!isParallelSubBatch) {
+                    completedCounter.set(0);
+                    streamPublisher.publishReset(
+                            job.userId(), jobId, AiJobType.QUIZ,
+                            STAGE_RETRY_STRUCTURE_MESSAGE, totalExpected, attemptNumber
+                    );
+                } else {
+                    streamPublisher.publishStage(
+                            job.userId(), jobId, AiJobType.QUIZ,
+                            STAGE_RETRY_STRUCTURE_MESSAGE,
+                            Math.min(completedCounter.get(), totalExpected), totalExpected, attemptNumber
+                    );
+                }
+            }
+
+            final int skipAlreadyEmitted = isParallelSubBatch ? prevBatchEmitted : 0;
+            AtomicInteger currentAttemptSeen = new AtomicInteger(0);
+            IncrementalJsonArrayExtractor extractor = new IncrementalJsonArrayExtractor(
+                    objectMapper,
+                    "questions",
+                    qNode -> {
+                        int localIdx = currentAttemptSeen.incrementAndGet();
+                        if (isParallelSubBatch && localIdx <= skipAlreadyEmitted) {
+                            return;
+                        }
+                        int completed = completedCounter.incrementAndGet();
+                        QuizQuestionPreviewDto preview = toQuizQuestionPreview(qNode, completed, questionType);
+                        if (preview != null) {
+                            streamPublisher.publishItemReady(
+                                    job.userId(),
+                                    jobId,
+                                    AiJobType.QUIZ,
+                                    preview,
+                                    Math.min(completed, totalExpected),
+                                    totalExpected,
+                                    attemptNumber
+                            );
+                        }
+                    }
+            );
+
             try {
                 String prompt = attempt == 0
                         ? basePrompt
@@ -786,11 +1017,17 @@ public class AiJobWorker {
                 long geminiStartNs = System.nanoTime();
                 String rawJson;
                 try {
-                    rawJson = callGeminiStructuredJson(GeminiTask.QUIZ, model, systemPrompt, prompt, schema, telemetry);
+                    rawJson = callGeminiStreamStructuredJson(
+                            GeminiTask.QUIZ, model, systemPrompt, prompt, schema, telemetry, extractor, cancelledCheck
+                    );
                 } finally {
                     if (recordLatency) {
                         telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
                     }
+                    prevBatchEmitted = Math.max(prevBatchEmitted, currentAttemptSeen.get());
+                }
+                if (cancelledCheck.getAsBoolean()) {
+                    throw new CancellationException("Job cancelled during quiz batch stream");
                 }
                 return aiQuizValidator.parseAndValidate(rawJson, questionType, allowedChunkIds);
             } catch (AppException ex) {
@@ -825,6 +1062,11 @@ public class AiJobWorker {
         String deckTitle = asString(job.inputJson().get("deckTitle"));
         int cardCount = Math.min(Math.max(asInteger(job.inputJson().get("cardCount"), 10), 1), 30);
 
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.FLASHCARD,
+                "Đang đọc nội dung tài liệu...", 0, cardCount, 1
+        );
+
         ChunkLoadResult chunkLoad = loadChunksWithFallback(materialIds);
         telemetry.dbReadMs += chunkLoad.dbReadMs();
         telemetry.cacheHit |= chunkLoad.cacheHit();
@@ -833,7 +1075,7 @@ public class AiJobWorker {
             throw new AppException(ErrorCode.TEXT_NOT_EXTRACTED);
         }
         if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+            throw new CancellationException("Job cancelled before flashcard generation");
         }
 
         String fastModel = resolveFastModel();
@@ -847,21 +1089,32 @@ public class AiJobWorker {
                 .map(ChunkCandidate::chunkId)
                 .collect(Collectors.toSet());
 
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.FLASHCARD,
+                "AI đang tạo thẻ ghi nhớ...", 0, cardCount, 1
+        );
+
+        AtomicInteger completedCounter = new AtomicInteger(0);
+        BooleanSupplier cancelledCheck = createCancellationCheck(job.jobId());
+
         List<GeneratedFlashcard> validatedCards;
         if (cardCount >= PARALLEL_GENERATION_THRESHOLD) {
             validatedCards = generateFlashcardsInParallel(
-                    job.jobId(),
+                    job,
                     cardCount,
                     allChunks,
                     allAllowedChunkIds,
                     fastModel,
                     systemPrompt,
                     schema,
-                    telemetry
+                    telemetry,
+                    completedCounter,
+                    cancelledCheck
             );
         } else {
             validatedCards = generateFlashcardsSingleBatch(
-                    job.jobId(),
+                    job,
+                    cardCount,
                     cardCount,
                     allChunks,
                     allAllowedChunkIds,
@@ -870,15 +1123,18 @@ public class AiJobWorker {
                     schema,
                     telemetry,
                     null,
-                    true
+                    true,
+                    false,
+                    completedCounter,
+                    cancelledCheck
             );
         }
 
         if (validatedCards == null || validatedCards.isEmpty()) {
             throw new AppException(ErrorCode.AI_OUTPUT_INVALID);
         }
-        if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+        if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(job.jobId())) {
+            throw new CancellationException("Job cancelled before flashcard persistence");
         }
 
         long dbWriteStartNs = System.nanoTime();
@@ -893,16 +1149,18 @@ public class AiJobWorker {
     }
 
     private List<GeneratedFlashcard> generateFlashcardsInParallel(
-            String jobId,
+            ClaimedJobSnapshot job,
             int totalCount,
             List<ChunkCandidate> allChunks,
             Set<Long> allAllowedChunkIds,
             String model,
             String systemPrompt,
             Map<String, Object> schema,
-            JobTelemetry telemetry) {
+            JobTelemetry telemetry,
+            AtomicInteger completedCounter,
+            BooleanSupplier cancelledCheck) {
         List<GeneratedFlashcard> merged = executeParallelBatchedGeneration(
-                jobId,
+                job.jobId(),
                 totalCount,
                 allChunks,
                 (batchNumber, batchCount, batchChunks, focusHint) -> {
@@ -910,8 +1168,9 @@ public class AiJobWorker {
                             .map(ChunkCandidate::chunkId)
                             .collect(Collectors.toSet());
                     return generateFlashcardsSingleBatch(
-                            jobId,
+                            job,
                             batchCount,
+                            totalCount,
                             batchChunks,
                             batchAllowedIds,
                             model,
@@ -919,15 +1178,24 @@ public class AiJobWorker {
                             schema,
                             telemetry,
                             focusHint,
-                            false
+                            false,
+                            true,
+                            completedCounter,
+                            cancelledCheck
                     );
                 },
                 (missingCount, existingCards) -> {
+                    streamPublisher.publishStage(
+                            job.userId(), job.jobId(), AiJobType.FLASHCARD,
+                            "Đang bổ sung thêm thẻ ghi nhớ...",
+                            Math.min(completedCounter.get(), totalCount), totalCount, 1
+                    );
                     String avoidList = formatAvoidList(existingCards, GeneratedFlashcard::front);
                     String focusHint = "Cần bổ sung thêm " + missingCount + " thẻ MỚI, KHÔNG trùng lặp mặt trước sau:\n" + avoidList;
                     return generateFlashcardsSingleBatch(
-                            jobId,
+                            job,
                             missingCount,
+                            totalCount,
                             allChunks,
                             allAllowedChunkIds,
                             model,
@@ -935,18 +1203,23 @@ public class AiJobWorker {
                             schema,
                             telemetry,
                             focusHint,
-                            false
+                            false,
+                            true,
+                            completedCounter,
+                            cancelledCheck
                     );
                 },
                 card -> normalizeForDedup(card.front()),
-                telemetry
+                telemetry,
+                cancelledCheck
         );
         return aiFlashcardValidator.validateCards(merged, allAllowedChunkIds);
     }
 
     private List<GeneratedFlashcard> generateFlashcardsSingleBatch(
-            String jobId,
+            ClaimedJobSnapshot job,
             int cardCount,
+            int totalExpected,
             List<ChunkCandidate> chunks,
             Set<Long> allowedChunkIds,
             String model,
@@ -954,7 +1227,11 @@ public class AiJobWorker {
             Map<String, Object> schema,
             JobTelemetry telemetry,
             String extraInstruction,
-            boolean recordLatency) {
+            boolean recordLatency,
+            boolean isParallelSubBatch,
+            AtomicInteger completedCounter,
+            BooleanSupplier cancelledCheck) {
+        String jobId = job.jobId();
         String contextText = formatChunksWithIds(chunks);
         StringBuilder userPromptBuilder = new StringBuilder();
         userPromptBuilder.append("Tài liệu tham chiếu:\n").append(contextText)
@@ -965,10 +1242,57 @@ public class AiJobWorker {
         String basePrompt = userPromptBuilder.toString();
 
         AppException lastValidationError = null;
+        int prevBatchEmitted = 0;
+
         for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
-            if (aiJobTxService.isJobCancelled(jobId)) {
+            if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(jobId)) {
                 throw new CancellationException("Job cancelled before flashcard batch generation");
             }
+            int attemptNumber = attempt + 1;
+            if (attempt > 0) {
+                if (!isParallelSubBatch) {
+                    completedCounter.set(0);
+                    streamPublisher.publishReset(
+                            job.userId(), jobId, AiJobType.FLASHCARD,
+                            STAGE_RETRY_STRUCTURE_MESSAGE, totalExpected, attemptNumber
+                    );
+                } else {
+                    streamPublisher.publishStage(
+                            job.userId(), jobId, AiJobType.FLASHCARD,
+                            STAGE_RETRY_STRUCTURE_MESSAGE,
+                            Math.min(completedCounter.get(), totalExpected), totalExpected, attemptNumber
+                    );
+                }
+            }
+
+            final int skipAlreadyEmitted = isParallelSubBatch ? prevBatchEmitted : 0;
+            AtomicInteger currentAttemptSeen = new AtomicInteger(0);
+            IncrementalJsonArrayExtractor extractor = new IncrementalJsonArrayExtractor(
+                    objectMapper,
+                    "cards",
+                    cardNode -> {
+                        int localIdx = currentAttemptSeen.incrementAndGet();
+                        if (isParallelSubBatch && localIdx <= skipAlreadyEmitted) {
+                            return;
+                        }
+                        String front = cardNode.path("front").asText("").trim();
+                        String back = cardNode.path("back").asText("").trim();
+                        if (!StringUtils.hasText(front) && !StringUtils.hasText(back)) {
+                            return;
+                        }
+                        int completed = completedCounter.incrementAndGet();
+                        streamPublisher.publishItemReady(
+                                job.userId(),
+                                jobId,
+                                AiJobType.FLASHCARD,
+                                new FlashcardPreviewDto(front, back),
+                                Math.min(completed, totalExpected),
+                                totalExpected,
+                                attemptNumber
+                        );
+                    }
+            );
+
             try {
                 String prompt = attempt == 0
                         ? basePrompt
@@ -976,11 +1300,17 @@ public class AiJobWorker {
                 long geminiStartNs = System.nanoTime();
                 String rawJson;
                 try {
-                    rawJson = callGeminiStructuredJson(GeminiTask.FLASHCARD, model, systemPrompt, prompt, schema, telemetry);
+                    rawJson = callGeminiStreamStructuredJson(
+                            GeminiTask.FLASHCARD, model, systemPrompt, prompt, schema, telemetry, extractor, cancelledCheck
+                    );
                 } finally {
                     if (recordLatency) {
                         telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
                     }
+                    prevBatchEmitted = Math.max(prevBatchEmitted, currentAttemptSeen.get());
+                }
+                if (cancelledCheck.getAsBoolean()) {
+                    throw new CancellationException("Job cancelled during flashcard batch stream");
                 }
                 return aiFlashcardValidator.parseAndValidate(rawJson, allowedChunkIds);
             } catch (AppException ex) {
@@ -1003,7 +1333,8 @@ public class AiJobWorker {
             BatchGenerator<T> batchGenerator,
             TopUpGenerator<T> topUpGenerator,
             Function<T, String> dedupKeyFn,
-            JobTelemetry telemetry) {
+            JobTelemetry telemetry,
+            BooleanSupplier cancelledCheck) {
         int firstBatchCount = (targetCount + 1) / 2;
         int secondBatchCount = targetCount - firstBatchCount;
 
@@ -1026,11 +1357,11 @@ public class AiJobWorker {
 
         long parallelStartNs = System.nanoTime();
         CompletableFuture<BatchOutcome<T>> future1 = CompletableFuture.supplyAsync(
-                () -> runBatchSafely(jobId, 1, firstBatchCount, batch1Chunks, batch1Hint, batchGenerator),
+                () -> runBatchSafely(jobId, 1, firstBatchCount, batch1Chunks, batch1Hint, batchGenerator, cancelledCheck),
                 summaryChunkExecutor
         );
         CompletableFuture<BatchOutcome<T>> future2 = CompletableFuture.supplyAsync(
-                () -> runBatchSafely(jobId, 2, secondBatchCount, batch2Chunks, batch2Hint, batchGenerator),
+                () -> runBatchSafely(jobId, 2, secondBatchCount, batch2Chunks, batch2Hint, batchGenerator, cancelledCheck),
                 summaryChunkExecutor
         );
 
@@ -1060,7 +1391,7 @@ public class AiJobWorker {
         appendDeduplicated(deduplicated, outcome2.items(), dedupKeyFn);
 
         if (deduplicated.size() < targetCount) {
-            if (aiJobTxService.isJobCancelled(jobId)) {
+            if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(jobId)) {
                 throw new CancellationException("Job cancelled before top-up generation");
             }
             int missing = targetCount - deduplicated.size();
@@ -1094,9 +1425,10 @@ public class AiJobWorker {
             int count,
             List<ChunkCandidate> chunks,
             String hint,
-            BatchGenerator<T> generator) {
+            BatchGenerator<T> generator,
+            BooleanSupplier cancelledCheck) {
         try {
-            if (aiJobTxService.isJobCancelled(jobId)) {
+            if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(jobId)) {
                 return new BatchOutcome<>(List.of(), new CancellationException("Job cancelled before batch " + batchNumber));
             }
             List<T> items = generator.generate(batchNumber, count, chunks, hint);
@@ -1180,6 +1512,11 @@ public class AiJobWorker {
                 ? LocalDate.parse(toDateRaw.trim())
                 : fromDate.plusDays(6);
 
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.PLAN,
+                "Đang tổng hợp mục tiêu và lịch học của bạn...", 0, null, 1
+        );
+
         long dbReadStartNs = System.nanoTime();
         StudyPlanContext context = aiJobTxService.loadStudyPlanContext(job.userId(), goalId, fromDate, toDate);
         telemetry.dbReadMs += AiTelemetryLogger.elapsedMs(dbReadStartNs);
@@ -1262,10 +1599,56 @@ public class AiJobWorker {
         GeneratedStudyPlan validatedPlan = null;
         AppException lastValidationError = null;
 
+        streamPublisher.publishStage(
+                job.userId(), job.jobId(), AiJobType.PLAN,
+                "AI đang sắp xếp các buổi học phù hợp...", 0, null, 1
+        );
+
+        AtomicInteger completedCounter = new AtomicInteger(0);
+        BooleanSupplier cancelledCheck = createCancellationCheck(job.jobId());
+
         for (int attempt = 0; attempt <= MAX_QUIZ_VALIDATION_RETRIES; attempt++) {
-            if (aiJobTxService.isJobCancelled(job.jobId())) {
-                return;
+            if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(job.jobId())) {
+                throw new CancellationException("Job cancelled before study plan generation");
             }
+            int attemptNumber = attempt + 1;
+            if (attempt > 0) {
+                completedCounter.set(0);
+                streamPublisher.publishReset(
+                        job.userId(), job.jobId(), AiJobType.PLAN,
+                        STAGE_RETRY_STRUCTURE_MESSAGE, null, attemptNumber
+                );
+            }
+
+            IncrementalJsonArrayExtractor extractor = new IncrementalJsonArrayExtractor(
+                    objectMapper,
+                    "items",
+                    itemNode -> {
+                        String itemTitle = itemNode.path("title").asText("").trim();
+                        if (!StringUtils.hasText(itemTitle)) {
+                            return;
+                        }
+                        String description = itemNode.hasNonNull("description")
+                                ? itemNode.get("description").asText("").trim()
+                                : null;
+                        if (!StringUtils.hasText(description)) {
+                            description = null;
+                        }
+                        String plannedStart = itemNode.path("plannedStart").asText("").trim();
+                        String plannedEnd = itemNode.path("plannedEnd").asText("").trim();
+                        int completed = completedCounter.incrementAndGet();
+                        streamPublisher.publishItemReady(
+                                job.userId(),
+                                job.jobId(),
+                                AiJobType.PLAN,
+                                new StudyPlanItemPreviewDto(itemTitle, description, plannedStart, plannedEnd),
+                                completed,
+                                null,
+                                attemptNumber
+                        );
+                    }
+            );
+
             try {
                 String prompt = attempt == 0
                         ? userPrompt
@@ -1273,9 +1656,14 @@ public class AiJobWorker {
                 long geminiStartNs = System.nanoTime();
                 String rawJson;
                 try {
-                    rawJson = callGeminiStructuredJson(GeminiTask.PLAN, reasoningModel, systemPrompt, prompt, schema, telemetry);
+                    rawJson = callGeminiStreamStructuredJson(
+                            GeminiTask.PLAN, reasoningModel, systemPrompt, prompt, schema, telemetry, extractor, cancelledCheck
+                    );
                 } finally {
                     telemetry.geminiTotalMs += AiTelemetryLogger.elapsedMs(geminiStartNs);
+                }
+                if (cancelledCheck.getAsBoolean()) {
+                    throw new CancellationException("Job cancelled during study plan stream");
                 }
                 validatedPlan = aiStudyPlanValidator.parseAndValidate(rawJson);
                 break;
@@ -1295,14 +1683,37 @@ public class AiJobWorker {
                     ? lastValidationError
                     : new AppException(ErrorCode.AI_OUTPUT_INVALID);
         }
-        if (aiJobTxService.isJobCancelled(job.jobId())) {
-            return;
+        if (cancelledCheck.getAsBoolean() || aiJobTxService.isJobCancelled(job.jobId())) {
+            throw new CancellationException("Job cancelled before study plan persistence");
         }
 
         String modelName = StringUtils.hasText(reasoningModel) ? reasoningModel.trim() : "gemini";
         long dbWriteStartNs = System.nanoTime();
         aiJobTxService.completeStudyPlanJob(job.jobId(), validatedPlan, modelName, PROMPT_VERSION_PLAN);
         telemetry.dbWriteMs += AiTelemetryLogger.elapsedMs(dbWriteStartNs);
+    }
+
+    private BooleanSupplier createCancellationCheck(String jobId) {
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        AtomicLong lastCheckedNanos = new AtomicLong(0L);
+        long intervalNanos = TimeUnit.MILLISECONDS.toNanos(cancellationCheckIntervalMs);
+        return () -> {
+            if (cancelled.get() || Thread.currentThread().isInterrupted()) {
+                cancelled.set(true);
+                return true;
+            }
+            long now = System.nanoTime();
+            long prev = lastCheckedNanos.get();
+            if (intervalNanos == 0L || prev == 0L || (now - prev) >= intervalNanos) {
+                if (lastCheckedNanos.compareAndSet(prev, now)) {
+                    if (aiJobTxService.isJobCancelled(jobId)) {
+                        cancelled.set(true);
+                        return true;
+                    }
+                }
+            }
+            return cancelled.get();
+        };
     }
 
     private String resolveFastModel() {
@@ -1334,25 +1745,250 @@ public class AiJobWorker {
         return result.content();
     }
 
-    private String callGeminiStructuredJson(
+    private String callGeminiStreamText(
+            ClaimedJobSnapshot job,
             GeminiTask task,
             String targetModel,
             String systemPrompt,
             String userPrompt,
-            Map<String, Object> schema,
-            JobTelemetry telemetry) {
-        GeminiGenerationResult result = geminiClientService.generateStructuredJsonWithMetadata(
+            JobTelemetry telemetry,
+            BooleanSupplier cancelledCheck,
+            int attemptNumber) {
+        TextDeltaFlusher flusher = new TextDeltaFlusher(
+                text -> streamPublisher.publishTextDelta(job.userId(), job.jobId(), job.type(), text, attemptNumber),
+                DEFAULT_STREAM_DELTA_FLUSH_INTERVAL_MS,
+                DEFAULT_STREAM_DELTA_FLUSH_CHARS
+        );
+        GeminiGenerationResult result = geminiClientService.streamGenerateText(
                 task,
                 targetModel,
                 systemPrompt,
                 userPrompt,
-                schema
+                delta -> {
+                    if (!cancelledCheck.getAsBoolean()) {
+                        flusher.append(delta);
+                    }
+                },
+                cancelledCheck
         );
+        if (cancelledCheck.getAsBoolean()) {
+            throw new CancellationException("Job cancelled during text stream");
+        }
+        flusher.flush();
         if (result == null) {
             return null;
         }
         telemetry.addUsage(result.usage());
         return result.content();
+    }
+
+    private String callGeminiStreamStructuredJson(
+            GeminiTask task,
+            String targetModel,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> schema,
+            JobTelemetry telemetry,
+            IncrementalJsonArrayExtractor extractor,
+            BooleanSupplier cancelledCheck) {
+        GeminiGenerationResult result = geminiClientService.streamStructuredJson(
+                task,
+                targetModel,
+                systemPrompt,
+                userPrompt,
+                schema,
+                delta -> {
+                    if (!cancelledCheck.getAsBoolean()) {
+                        extractor.accept(delta);
+                    }
+                },
+                cancelledCheck
+        );
+        if (cancelledCheck.getAsBoolean()) {
+            throw new CancellationException("Job cancelled during structured JSON stream");
+        }
+        if (result == null) {
+            return null;
+        }
+        telemetry.addUsage(result.usage());
+        return result.content();
+    }
+
+    private QuizQuestionPreviewDto toQuizQuestionPreview(
+            JsonNode qNode,
+            int position,
+            QuestionType questionType) {
+        if (qNode == null || !qNode.isObject()) {
+            return null;
+        }
+        String content = qNode.path("content").asText("").trim();
+        if (!StringUtils.hasText(content)) {
+            return null;
+        }
+        JsonNode optionsNode = qNode.path("options");
+        if (!optionsNode.isArray() || optionsNode.isEmpty()) {
+            return null;
+        }
+        List<QuizOptionPreviewDto> previewOptions = new ArrayList<>(optionsNode.size());
+        for (int i = 0; i < optionsNode.size(); i++) {
+            JsonNode optNode = optionsNode.get(i);
+            String label = optNode.path("label").asText("").trim();
+            if (!StringUtils.hasText(label)) {
+                label = String.valueOf((char) ('A' + i));
+            } else {
+                label = label.toUpperCase(Locale.ROOT);
+            }
+            String optContent = optNode.path("content").asText("").trim();
+            if (StringUtils.hasText(optContent)) {
+                // Never forward isCorrect or explanation in live preview events
+                previewOptions.add(new QuizOptionPreviewDto(label, optContent));
+            }
+        }
+        if (previewOptions.isEmpty()) {
+            return null;
+        }
+        String type = questionType != null ? questionType.name() : QuestionType.SINGLE_CHOICE.name();
+        return new QuizQuestionPreviewDto(position, content, type, List.copyOf(previewOptions));
+    }
+
+    private String buildExplainStreamSystemPrompt(boolean allowExternal, boolean hasMatchedChunks) {
+        if (!allowExternal) {
+            return "Trợ lý học tập AI. Giải thích khái niệm súc tích bằng tiếng Việt phổ thông (Markdown rõ ràng, KHÔNG bọc JSON).\n"
+                    + "- Chỉ giải thích dựa trên thông tin được chứng minh từ các đoạn tài liệu tham chiếu.\n"
+                    + "- Nếu tài liệu không có thông tin để giải thích khái niệm này, chỉ trả về đúng một câu: \""
+                    + NOT_ENOUGH_INFO_MESSAGE + "\".";
+        }
+        if (!hasMatchedChunks) {
+            return "Trợ lý học tập AI. Giải thích khái niệm bằng tiếng Việt phổ thông (Markdown rõ ràng, KHÔNG bọc JSON).\n"
+                    + "- Tài liệu hiện tại chưa có thông tin trực tiếp về khái niệm này.\n"
+                    + "- Dòng đầu tiên ghi: \"" + NOT_ENOUGH_INFO_MESSAGE + "\".\n"
+                    + "- Sau đó xuống 2 dòng và giải thích thêm kiến thức mở rộng bắt đầu bằng tiền tố chính xác: \""
+                    + EXTERNAL_NOTE_PREFIX + " \".";
+        }
+        return "Trợ lý học tập AI. Giải thích khái niệm súc tích bằng tiếng Việt phổ thông (Markdown rõ ràng, KHÔNG bọc JSON).\n"
+                + "- Ưu tiên giải thích phần nội dung có trong tài liệu trước.\n"
+                + "- Nếu cần bổ sung kiến thức ngoài tài liệu, tách xuống 2 dòng ở cuối bắt đầu bằng tiền tố chính xác: \""
+                + EXTERNAL_NOTE_PREFIX + " \".";
+    }
+
+    private Map<String, Object> parseStreamedExplainOutput(
+            String rawText,
+            String concept,
+            List<ChunkCandidate> matchedChunks,
+            List<ChunkCandidate> promptChunks,
+            boolean allowExternal,
+            String modelName) {
+        String trimmed = rawText != null ? rawText.trim() : "";
+        if (!StringUtils.hasText(trimmed)) {
+            throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "AI trả về nội dung giải thích rỗng.");
+        }
+        if (trimmed.startsWith("{")) {
+            try {
+                JsonNode probe = objectMapper.readTree(trimmed);
+                if (probe.isObject() && probe.has("explanation")) {
+                    return parseExplainOutput(trimmed, concept, promptChunks, allowExternal, modelName);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        String explanation;
+        boolean grounded;
+        String aiAddedNote = null;
+
+        if (!allowExternal) {
+            if (isNotEnoughInfoText(trimmed)) {
+                explanation = NOT_ENOUGH_INFO_MESSAGE;
+                grounded = false;
+                aiAddedNote = "Bạn có thể bật tùy chọn tham khảo kiến thức ngoài để AI giải thích mở rộng.";
+            } else {
+                explanation = trimmed;
+                grounded = !matchedChunks.isEmpty();
+            }
+        } else {
+            Matcher markerMatcher = EXTERNAL_NOTE_MARKER_PATTERN.matcher(trimmed);
+            if (markerMatcher.find()) {
+                String mainPart = trimmed.substring(0, markerMatcher.start()).trim();
+                String extraPart = trimmed.substring(markerMatcher.end()).trim();
+                aiAddedNote = StringUtils.hasText(extraPart) ? EXTERNAL_NOTE_PREFIX + " " + extraPart : null;
+                boolean hasEvidence = !matchedChunks.isEmpty()
+                        && StringUtils.hasText(mainPart)
+                        && !isNotEnoughInfoText(mainPart);
+                explanation = StringUtils.hasText(mainPart) ? mainPart : NOT_ENOUGH_INFO_MESSAGE;
+                grounded = hasEvidence;
+            } else if (matchedChunks.isEmpty()) {
+                explanation = NOT_ENOUGH_INFO_MESSAGE;
+                grounded = false;
+                aiAddedNote = EXTERNAL_NOTE_PREFIX + " " + trimmed;
+            } else {
+                grounded = !isNotEnoughInfoText(trimmed);
+                explanation = trimmed;
+            }
+        }
+
+        List<Map<String, Object>> sources = grounded
+                ? matchedChunks.stream().map(this::toSourceMap).toList()
+                : List.of();
+
+        Map<String, Object> output = new LinkedHashMap<>();
+        output.put("concept", concept);
+        output.put("explanation", explanation);
+        output.put("grounded", grounded);
+        output.put("sources", sources);
+        output.put("aiAddedNote", StringUtils.hasText(aiAddedNote) ? aiAddedNote : null);
+        output.put("model", modelName);
+        output.put("promptVersion", PROMPT_VERSION_EXPLAIN);
+        return output;
+    }
+
+    private boolean isNotEnoughInfoText(String text) {
+        if (!StringUtils.hasText(text)) {
+            return true;
+        }
+        String normalized = text.trim().replaceAll("[.。!]+$", "").toLowerCase(Locale.ROOT);
+        return normalized.equals(NOT_ENOUGH_INFO_MESSAGE.toLowerCase(Locale.ROOT));
+    }
+
+    private static final class TextDeltaFlusher {
+        private final java.util.function.Consumer<String> sink;
+        private final long flushIntervalNanos;
+        private final int flushCharsThreshold;
+        private final StringBuilder buffer = new StringBuilder();
+        private long lastFlushNanos = 0L;
+
+        TextDeltaFlusher(java.util.function.Consumer<String> sink, long flushIntervalMs, int flushCharsThreshold) {
+            this.sink = sink;
+            this.flushIntervalNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, flushIntervalMs));
+            this.flushCharsThreshold = Math.max(1, flushCharsThreshold);
+        }
+
+        synchronized void append(String delta) {
+            if (delta == null || delta.isEmpty()) {
+                return;
+            }
+            buffer.append(delta);
+            long now = System.nanoTime();
+            if (lastFlushNanos == 0L
+                    || buffer.length() >= flushCharsThreshold
+                    || (now - lastFlushNanos) >= flushIntervalNanos) {
+                flushLocked(now);
+            }
+        }
+
+        synchronized void flush() {
+            if (!buffer.isEmpty()) {
+                flushLocked(System.nanoTime());
+            }
+        }
+
+        private void flushLocked(long now) {
+            String text = buffer.toString();
+            buffer.setLength(0);
+            lastFlushNanos = now;
+            if (!text.isEmpty()) {
+                sink.accept(text);
+            }
+        }
     }
 
     private Map<String, Object> parseExplainOutput(
@@ -1419,20 +2055,6 @@ public class AiJobWorker {
         source.put("page", candidate.pageFrom());
         source.put("chunkId", candidate.chunkId());
         return source;
-    }
-
-    private Map<String, Object> buildExplainSchema() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("grounded", Map.of("type", "BOOLEAN"));
-        properties.put("explanation", Map.of("type", "STRING"));
-        properties.put("aiAddedNote", Map.of("type", "STRING"));
-        properties.put("citedChunkIds", Map.of("type", "ARRAY", "items", Map.of("type", "INTEGER")));
-
-        return Map.of(
-                "type", "OBJECT",
-                "properties", properties,
-                "required", List.of("grounded", "explanation")
-        );
     }
 
     private String buildSummarySinglePassContext(List<ChunkCandidate> chunks) {

@@ -4,6 +4,7 @@ import com.aistudy.assistant.admin.service.AuditLogService;
 import com.aistudy.assistant.ai.service.AiJobService;
 import com.aistudy.assistant.classroom.dto.AddCoTeacherRequest;
 import com.aistudy.assistant.classroom.dto.ClassJoinRequestResponse;
+import com.aistudy.assistant.classroom.dto.ClassMemberResponse;
 import com.aistudy.assistant.classroom.dto.ClassroomResponse;
 import com.aistudy.assistant.classroom.dto.CreateClassroomRequest;
 import com.aistudy.assistant.classroom.dto.CreateJoinRequestRequest;
@@ -51,7 +52,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.TransactionStatus;
@@ -74,6 +79,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -679,6 +685,59 @@ class ClassroomServiceTest {
                 () -> classroomService.addCoTeacher(100L, new AddCoTeacherRequest(3L))
         );
         assertEquals(ErrorCode.FORBIDDEN, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("getMembers strips external sort so role-priority pagination stays intact")
+    void getMembers_StripsExternalSortAndPreservesPaginationMeta() {
+        authenticateAs(studentUser);
+        when(classroomAccessService.requireActiveMember(100L, 10L)).thenReturn(
+                ClassMember.builder()
+                        .id(1010L)
+                        .classroom(openClassroom)
+                        .user(studentUser)
+                        .classRole(ClassRole.STUDENT)
+                        .status(ClassMemberStatus.ACTIVE)
+                        .build()
+        );
+
+        ClassMemberResponse owner = ClassMemberResponse.builder()
+                .id(1L).classId(100L).userId(1L)
+                .fullName("GV Phụ trách").email("owner@kma.edu.vn")
+                .classRole(ClassRole.OWNER_TEACHER)
+                .status(ClassMemberStatus.ACTIVE)
+                .joinedAt(Instant.parse("2026-12-10T10:00:00Z"))
+                .build();
+        ClassMemberResponse coTeacher = ClassMemberResponse.builder()
+                .id(2L).classId(100L).userId(2L)
+                .fullName("GV Hỗ trợ").email("co@kma.edu.vn")
+                .classRole(ClassRole.CO_TEACHER)
+                .status(ClassMemberStatus.ACTIVE)
+                .joinedAt(Instant.parse("2026-12-11T10:00:00Z"))
+                .build();
+        ClassMemberResponse student = ClassMemberResponse.builder()
+                .id(3L).classId(100L).userId(10L)
+                .fullName("Sinh viên A").email("sv@kma.edu.vn")
+                .classRole(ClassRole.STUDENT)
+                .status(ClassMemberStatus.ACTIVE)
+                .joinedAt(Instant.parse("2026-12-09T10:00:00Z"))
+                .build();
+
+        Pageable incoming = PageRequest.of(0, 2, Sort.by(Sort.Direction.ASC, "joinedAt"));
+        when(classMemberRepository.findProjectedActiveMembers(eq(100L), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(owner, coTeacher), PageRequest.of(0, 2), 3L));
+
+        Page<ClassMemberResponse> result = classroomService.getMembers(100L, null, incoming);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(classMemberRepository).findProjectedActiveMembers(eq(100L), isNull(), pageableCaptor.capture());
+        assertEquals(0, pageableCaptor.getValue().getPageNumber());
+        assertEquals(2, pageableCaptor.getValue().getPageSize());
+        assertTrue(pageableCaptor.getValue().getSort().isUnsorted());
+
+        assertEquals(3L, result.getTotalElements());
+        assertEquals(List.of(ClassRole.OWNER_TEACHER, ClassRole.CO_TEACHER),
+                result.getContent().stream().map(ClassMemberResponse::getClassRole).toList());
     }
 
     private void authenticateAs(User user) {

@@ -82,15 +82,16 @@ export const MaterialStudyPage: React.FC = () => {
 
     // Hook useAiJob for Summaries
     const {
-        jobId: summaryJobId,
         isLoading: isSummaryJobLoading,
         progressText: summaryProgressText,
+        stageMessage: summaryStageMessage,
+        streamedText: summaryStreamedText,
         startJob: startSummaryJob,
         cancel: cancelSummaryJob
     } = useAiJob(null, {
-        onCompleted: async () => {
+        onCompleted: async (completedJob) => {
             toast.success("Bản tóm tắt đã hoàn thành!");
-            await fetchSummaries();
+            await fetchSummaries(completedJob.resultId ?? undefined);
         },
         onError: (err) => toast.error(getFriendlyErrorMessage(err, "Không thể tạo bản tóm tắt. Vui lòng thử lại."))
     });
@@ -133,9 +134,10 @@ export const MaterialStudyPage: React.FC = () => {
 
     // Hook useAiJob for Explanation
     const {
-        jobId: explainJobId,
         isLoading: isExplainJobLoading,
         progressText: explainProgressText,
+        stageMessage: explainStageMessage,
+        streamedText: explainStreamedText,
         startJob: startExplainJob,
         cancel: cancelExplainJob
     } = useAiJob(null, {
@@ -191,12 +193,17 @@ export const MaterialStudyPage: React.FC = () => {
         }
     };
 
-    const fetchSummaries = async () => {
+    const fetchSummaries = async (selectSummaryId?: number) => {
         try {
             const list = await aiService.listMaterialSummaries(id);
             setSummaries(list);
-            if (list.length > 0 && !activeSummary) {
-                setActiveSummary(list[0]);
+            if (list.length > 0) {
+                if (selectSummaryId) {
+                    const matched = list.find((s) => s.id === selectSummaryId) ?? list[0];
+                    setActiveSummary(matched);
+                } else if (!activeSummary) {
+                    setActiveSummary(list[0]);
+                }
             }
         } catch {
             setSummaries([]);
@@ -672,7 +679,7 @@ export const MaterialStudyPage: React.FC = () => {
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                 <Sparkles className="w-4 h-4 text-primary animate-spin shrink-0" />
                                 <span className="text-xs font-medium text-slate-800 min-w-0 flex-1">
-                                    {summaryProgressText}
+                                    {summaryStageMessage || summaryProgressText}
                                 </span>
                             </div>
                             <Button
@@ -690,7 +697,39 @@ export const MaterialStudyPage: React.FC = () => {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                         {/* Summary Markdown Viewer */}
                         <div className="lg:col-span-8 space-y-4">
-                            {activeSummary ? (
+                            {isSummaryJobLoading ? (
+                                <Card className="border-primary/30 shadow-sm animate-live-item">
+                                    <CardContent className="p-6 md:p-8 space-y-4">
+                                        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                <Badge variant="info" className="text-xs whitespace-nowrap gap-1.5">
+                                                    <Sparkles className="w-3 h-3 animate-spin shrink-0" />
+                                                    <span>Đang tóm tắt trực tiếp</span>
+                                                </Badge>
+                                                <span className="text-xs text-slate-500">
+                                                    {summaryStageMessage || summaryProgressText}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {summaryStreamedText ? (
+                                            <div className="prose prose-slate max-w-none text-sm leading-relaxed">
+                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                    {summaryStreamedText}
+                                                </ReactMarkdown>
+                                                <span className="inline-block w-1.5 h-4 bg-primary/70 animate-pulse align-middle ml-1 rounded-sm" />
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3 py-2 animate-pulse">
+                                                <div className="h-4 w-2/5 rounded bg-slate-200" />
+                                                <div className="h-3.5 w-full rounded bg-slate-200/80" />
+                                                <div className="h-3.5 w-11/12 rounded bg-slate-200/80" />
+                                                <div className="h-3.5 w-4/5 rounded bg-slate-200/70" />
+                                            </div>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            ) : activeSummary ? (
                                 <Card className="border-slate-200 shadow-sm">
                                     <CardContent className="p-6 md:p-8 space-y-4">
                                         <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
@@ -1113,7 +1152,9 @@ export const MaterialStudyPage: React.FC = () => {
                                     <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3 text-xs text-slate-800">
                                         <div className="flex items-center gap-2 min-w-0 flex-1">
                                             <Sparkles className="w-4 h-4 text-primary animate-spin shrink-0" />
-                                            <span className="min-w-0 flex-1">{explainProgressText}</span>
+                                            <span className="min-w-0 flex-1">
+                                                {explainStageMessage || explainProgressText}
+                                            </span>
                                         </div>
                                         <Button
                                             type="button"
@@ -1139,8 +1180,45 @@ export const MaterialStudyPage: React.FC = () => {
                         </CardContent>
                     </Card>
 
+                    {/* Live Streaming Explanation Preview */}
+                    {isExplainJobLoading && (
+                        <Card className="border-primary/30 shadow-sm max-w-2xl mx-auto animate-live-item">
+                            <CardContent className="p-6 md:p-8 space-y-4">
+                                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                                    <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+                                        <h4 className="font-bold text-slate-900 text-base min-w-0">
+                                            {explainConcept || "Giải thích khái niệm"}
+                                        </h4>
+                                        <Badge variant="info" className="text-xs whitespace-nowrap gap-1.5 shrink-0">
+                                            <Sparkles className="w-3 h-3 animate-spin shrink-0" />
+                                            <span>Đang viết giải thích</span>
+                                        </Badge>
+                                    </div>
+                                </div>
+
+                                {explainStreamedText ? (
+                                    <div className="prose prose-sm max-w-none text-slate-800 leading-relaxed">
+                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                            {explainStreamedText}
+                                        </ReactMarkdown>
+                                        <span className="inline-block w-1.5 h-4 bg-primary/70 animate-pulse align-middle ml-1 rounded-sm" />
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2.5 animate-pulse">
+                                        <p className="text-xs text-slate-500">
+                                            {explainStageMessage || explainProgressText}
+                                        </p>
+                                        <div className="h-3.5 w-full rounded bg-slate-200/80" />
+                                        <div className="h-3.5 w-5/6 rounded bg-slate-200/70" />
+                                        <div className="h-3.5 w-2/3 rounded bg-slate-200/60" />
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
+
                     {/* Explanation Result Card */}
-                    {explanationResult && (
+                    {!isExplainJobLoading && explanationResult && (
                         <Card className="border-slate-200 shadow-sm max-w-2xl mx-auto animate-in fade-in">
                             <CardContent className="p-6 md:p-8 space-y-4">
                                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
