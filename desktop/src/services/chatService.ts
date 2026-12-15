@@ -3,6 +3,7 @@ import {
     ApiResponse,
     ChatMessage,
     Conversation,
+    ConversationMember,
     ConversationReadStateResponse,
     CreateDirectConversationRequest,
     SendMessageRequest
@@ -19,8 +20,18 @@ export const chatService = {
         return response.data.data ?? [];
     },
 
-    async openOrGetDirectConversation(userId: number): Promise<Conversation> {
-        const payload: CreateDirectConversationRequest = { userId };
+    async getConversationMembers(conversationId: number): Promise<ConversationMember[]> {
+        const response = await apiClient.get<ApiResponse<ConversationMember[]>>(
+            `/conversations/${conversationId}/members`
+        );
+        return response.data.data ?? [];
+    },
+
+    async openOrGetDirectConversation(
+        target: number | CreateDirectConversationRequest
+    ): Promise<Conversation> {
+        const payload: CreateDirectConversationRequest =
+            typeof target === "number" ? { userId: target } : target;
         const response = await apiClient.post<ApiResponse<Conversation>>(
             "/conversations/direct",
             payload

@@ -33,6 +33,7 @@ import com.aistudy.assistant.common.exception.ErrorCode;
 import com.aistudy.assistant.identity.entity.User;
 import com.aistudy.assistant.identity.entity.UserRole;
 import com.aistudy.assistant.identity.entity.UserStatus;
+import com.aistudy.assistant.identity.event.UserAdministrativeClassSyncEvent;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
 import com.aistudy.assistant.identity.service.impl.UserServiceImpl;
@@ -293,6 +294,9 @@ public class AdminImportServiceImpl implements AdminImportService {
                 .toList();
 
         List<User> savedUsers = userRepository.saveAll(toSave);
+        eventPublisher.publishEvent(new UserAdministrativeClassSyncEvent(
+                savedUsers.stream().map(User::getId).toList()
+        ));
         session.setStatus(AdminImportStatus.CONFIRMED);
         adminImportRepository.save(session);
 
@@ -470,6 +474,9 @@ public class AdminImportServiceImpl implements AdminImportService {
                 .toList();
 
         List<User> savedUsers = userRepository.saveAll(toSave);
+        eventPublisher.publishEvent(new UserAdministrativeClassSyncEvent(
+                savedUsers.stream().map(User::getId).toList()
+        ));
         session.setStatus(AdminImportStatus.CONFIRMED);
         adminImportRepository.save(session);
 

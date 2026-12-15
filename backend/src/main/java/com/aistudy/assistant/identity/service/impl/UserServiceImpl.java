@@ -16,6 +16,7 @@ import com.aistudy.assistant.identity.dto.UserSummaryResponse;
 import com.aistudy.assistant.identity.entity.User;
 import com.aistudy.assistant.identity.entity.UserRole;
 import com.aistudy.assistant.identity.entity.UserStatus;
+import com.aistudy.assistant.identity.event.UserAdministrativeClassSyncEvent;
 import com.aistudy.assistant.identity.mapper.UserMapper;
 import com.aistudy.assistant.identity.repository.RefreshTokenRepository;
 import com.aistudy.assistant.identity.repository.UserRepository;
@@ -23,6 +24,7 @@ import com.aistudy.assistant.identity.security.SecurityUtils;
 import com.aistudy.assistant.identity.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -52,6 +54,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
     private final AuditLogService auditLogService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -169,6 +172,7 @@ public class UserServiceImpl implements UserService {
                 .build();
 
         User saved = userRepository.saveAndFlush(user);
+        publishAdminClassSync(saved.getId());
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("email", saved.getEmail());
@@ -229,6 +233,7 @@ public class UserServiceImpl implements UserService {
         user.setUserCode(normalizedUserCode);
         user.setAdministrativeClass(normalizedAdminClass);
         User updated = userRepository.saveAndFlush(user);
+        publishAdminClassSync(updated.getId());
 
         auditLogService.record(
                 adminUserId,
@@ -326,6 +331,7 @@ public class UserServiceImpl implements UserService {
             user.resetFailedLogins();
         }
         User updated = userRepository.saveAndFlush(user);
+        publishAdminClassSync(updated.getId());
 
         if (request.getStatus() == UserStatus.LOCKED) {
             refreshTokenRepository.revokeAllActiveByUserId(userId, Instant.now());
@@ -349,6 +355,12 @@ public class UserServiceImpl implements UserService {
     private void verifyVersionMatches(User user, Integer expectedVersion) {
         if (!Objects.equals(user.getVersion(), expectedVersion)) {
             throw new AppException(ErrorCode.VERSION_CONFLICT);
+        }
+    }
+
+    private void publishAdminClassSync(Long userId) {
+        if (eventPublisher != null && userId != null) {
+            eventPublisher.publishEvent(UserAdministrativeClassSyncEvent.ofUser(userId));
         }
     }
 }

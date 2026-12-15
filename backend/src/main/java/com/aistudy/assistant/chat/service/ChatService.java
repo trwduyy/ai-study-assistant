@@ -1,6 +1,7 @@
 package com.aistudy.assistant.chat.service;
 
 import com.aistudy.assistant.chat.dto.ChatMessageResponse;
+import com.aistudy.assistant.chat.dto.ConversationMemberResponse;
 import com.aistudy.assistant.chat.dto.ConversationReadStateResponse;
 import com.aistudy.assistant.chat.dto.ConversationResponse;
 import com.aistudy.assistant.chat.dto.CreateDirectConversationRequest;
@@ -12,6 +13,8 @@ import java.util.List;
 public interface ChatService {
 
     List<ConversationResponse> getMyConversations();
+
+    List<ConversationMemberResponse> getConversationMembers(Long conversationId);
 
     ConversationResponse openOrGetDirectConversation(CreateDirectConversationRequest request);
 

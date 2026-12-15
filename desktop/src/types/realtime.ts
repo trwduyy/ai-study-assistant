@@ -95,7 +95,15 @@ export interface AiJobResponse {
     finishedAt: string | null;
 }
 
-export type ConversationType = "CLASSROOM" | "DIRECT";
+export type ConversationType = "CLASSROOM" | "ADMIN_CLASS" | "DIRECT";
+
+export interface ConversationMember {
+    userId: number;
+    fullName: string;
+    email: string;
+    userCode: string | null;
+    role: string;
+}
 
 export interface ConversationLastMessage {
     id: number;
@@ -116,7 +124,8 @@ export interface Conversation {
 }
 
 export interface CreateDirectConversationRequest {
-    userId: number;
+    userId?: number;
+    userCode?: string;
 }
 
 export type ChatMessageDeliveryStatus = "SENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";

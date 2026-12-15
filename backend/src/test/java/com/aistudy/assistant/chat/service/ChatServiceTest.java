@@ -248,6 +248,97 @@ class ChatServiceTest {
         verify(messageRepository, never()).saveAndFlush(any());
     }
 
+    @Test
+    @DisplayName("getMyConversations formats ADMIN_CLASS title and returns active room alongside CLASSROOM")
+    void getMyConversations_IncludesAdminClassWithFormattedTitle() {
+        authenticateAs(userA);
+        Instant now = Instant.now();
+        ConversationRepository.ActiveConversationRow adminRow = new ConversationRepository.ActiveConversationRow() {
+            @Override
+            public Long getConversationId() {
+                return 31L;
+            }
+
+            @Override
+            public ConversationType getType() {
+                return ConversationType.ADMIN_CLASS;
+            }
+
+            @Override
+            public Long getClassId() {
+                return null;
+            }
+
+            @Override
+            public String getClassName() {
+                return null;
+            }
+
+            @Override
+            public String getAdministrativeClass() {
+                return "AT19A";
+            }
+
+            @Override
+            public String getOtherUserName() {
+                return null;
+            }
+
+            @Override
+            public Instant getUpdatedAt() {
+                return now;
+            }
+        };
+
+        when(conversationRepository.findActiveConversationRows(5L)).thenReturn(List.of(adminRow));
+        when(messageRepository.findLatestMessagesByConversationIds(List.of(31L))).thenReturn(List.of());
+        when(messageRepository.countUnreadByConversationIds(5L, List.of(31L))).thenReturn(List.of());
+
+        List<ConversationResponse> result = chatService.getMyConversations();
+
+        assertEquals(1, result.size());
+        assertEquals(ConversationType.ADMIN_CLASS, result.get(0).type());
+        assertEquals("Lớp hành chính AT19A", result.get(0).title());
+    }
+
+    @Test
+    @DisplayName("openOrGetDirectConversation supports looking up target user by userCode (student/teacher code)")
+    void openOrGetDirectConversation_ByUserCode_ResolvesAndCreates() {
+        authenticateAs(userA);
+        userB.setUserCode("GV001");
+        when(userRepository.findByUserCodeIgnoreCase("GV001")).thenReturn(Optional.of(userB));
+        when(userRepository.findById(5L)).thenReturn(Optional.of(userA));
+        when(userRepository.findById(12L)).thenReturn(Optional.of(userB));
+        when(conversationRepository.findByDirectKey("5:12")).thenReturn(Optional.empty());
+        when(conversationRepository.saveAndFlush(any(Conversation.class))).thenAnswer(inv -> {
+            Conversation c = inv.getArgument(0);
+            c.setId(33L);
+            c.setUpdatedAt(Instant.now());
+            return c;
+        });
+        when(messageRepository.findLatestMessagesByConversationIds(List.of(33L))).thenReturn(List.of());
+        when(messageRepository.countUnreadByConversationIds(5L, List.of(33L))).thenReturn(List.of());
+
+        ConversationResponse response = chatService.openOrGetDirectConversation(
+                CreateDirectConversationRequest.ofUserCode("  GV001 ")
+        );
+
+        assertEquals(33L, response.id());
+        assertEquals("Trần Thị B", response.title());
+    }
+
+    @Test
+    @DisplayName("CreateDirectConversationRequest deserializes JSON with only userCode via Jackson")
+    void createDirectConversationRequest_DeserializesUserCodeJson() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        CreateDirectConversationRequest req = mapper.readValue(
+                "{\"userCode\":\"CT080219\"}",
+                CreateDirectConversationRequest.class
+        );
+        assertEquals(null, req.userId());
+        assertEquals("CT080219", req.userCode());
+    }
+
     private void authenticateAs(User user) {
         UserPrincipal principal = UserPrincipal.create(user);
         SecurityContextHolder.getContext().setAuthentication(

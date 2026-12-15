@@ -38,6 +38,7 @@ import {
     ChatMessage,
     ClassMember,
     Conversation,
+    ConversationType,
     WsConnectionStatus
 } from "../types";
 import { Avatar, AvatarFallback } from "../components/ui/avatar";
@@ -60,7 +61,43 @@ interface ContactCandidate {
     userId: number;
     fullName: string;
     email: string;
+    userCode?: string | null;
     classNames: string[];
+}
+
+interface ConversationDisplayMeta {
+    label: string;
+    badgeVariant: "default" | "info" | "secondary";
+    avatarClass: string;
+}
+
+const CONVERSATION_META: Record<ConversationType, ConversationDisplayMeta> = {
+    CLASSROOM: {
+        label: "Phòng lớp",
+        badgeVariant: "default",
+        avatarClass: "bg-blue-100 text-primary"
+    },
+    ADMIN_CLASS: {
+        label: "Lớp hành chính",
+        badgeVariant: "info",
+        avatarClass: "bg-sky-100 text-sky-700"
+    },
+    DIRECT: {
+        label: "Tin nhắn riêng",
+        badgeVariant: "secondary",
+        avatarClass: "bg-teal-100 text-teal-700"
+    }
+};
+
+function renderConversationIcon(type: ConversationType, isHeader = false): React.ReactNode {
+    const sizeClass = isHeader ? "h-4 w-4 shrink-0" : "h-5 w-5";
+    if (type === "ADMIN_CLASS") {
+        return <Users className={sizeClass} />;
+    }
+    if (type === "CLASSROOM") {
+        return isHeader ? <Users className={sizeClass} /> : <GraduationCap className={sizeClass} />;
+    }
+    return <UserRound className={sizeClass} />;
 }
 
 function getInitials(name: string): string {
@@ -180,7 +217,7 @@ export const MessagesPage: React.FC = () => {
     const [contacts, setContacts] = useState<ContactCandidate[]>([]);
     const [isLoadingContacts, setIsLoadingContacts] = useState<boolean>(false);
     const [contactSearch, setContactSearch] = useState<string>("");
-    const [manualUserId, setManualUserId] = useState<string>("");
+    const [manualUserCode, setManualUserCode] = useState<string>("");
     const [isOpeningDirect, setIsOpeningDirect] = useState<boolean>(false);
 
     // Scroll & Read debounce refs
@@ -204,7 +241,11 @@ export const MessagesPage: React.FC = () => {
     const filteredConversations = useMemo(() => {
         const keyword = searchKeyword.trim().toLowerCase();
         return conversations.filter((conv) => {
-            if (typeFilter !== "ALL" && conv.type !== typeFilter) {
+            if (typeFilter === "CLASSROOM") {
+                if (conv.type !== "CLASSROOM" && conv.type !== "ADMIN_CLASS") {
+                    return false;
+                }
+            } else if (typeFilter !== "ALL" && conv.type !== typeFilter) {
                 return false;
             }
             if (!keyword) {
@@ -616,11 +657,24 @@ export const MessagesPage: React.FC = () => {
     const handleOpenNewChatDialog = async (): Promise<void> => {
         setIsNewChatOpen(true);
         setContactSearch("");
-        setManualUserId("");
+        setManualUserCode("");
 
         try {
             setIsLoadingContacts(true);
-            const classesRes = await classroomService.getMyClassrooms({ page: 0, size: 30 });
+            const adminClassConversations = conversations.filter((c) => c.type === "ADMIN_CLASS");
+            const [classesRes, adminMemberEntries] = await Promise.all([
+                classroomService.getMyClassrooms({ page: 0, size: 30 }),
+                Promise.all(
+                    adminClassConversations.map(async (conv) => {
+                        try {
+                            const members = await chatService.getConversationMembers(conv.id);
+                            return { className: conv.title, members };
+                        } catch {
+                            return { className: conv.title, members: [] };
+                        }
+                    })
+                )
+            ]);
             const memberResponses = await Promise.all(
                 classesRes.items.map(async (cls) => {
                     try {
@@ -633,13 +687,36 @@ export const MessagesPage: React.FC = () => {
             );
 
             const byUserId = new Map<number, ContactCandidate>();
-            for (const entry of memberResponses) {
+            const allEntries = [
+                ...adminMemberEntries.map((entry) => ({
+                    className: entry.className,
+                    members: entry.members.map((m) => ({
+                        userId: m.userId,
+                        fullName: m.fullName,
+                        email: m.email,
+                        userCode: m.userCode
+                    }))
+                })),
+                ...memberResponses.map((entry) => ({
+                    className: entry.className,
+                    members: entry.members.map((m) => ({
+                        userId: m.userId,
+                        fullName: m.fullName,
+                        email: m.email,
+                        userCode: null as string | null
+                    }))
+                }))
+            ];
+            for (const entry of allEntries) {
                 for (const m of entry.members) {
                     if (m.userId === user?.id) {
                         continue;
                     }
                     const existing = byUserId.get(m.userId);
                     if (existing) {
+                        if (!existing.userCode && m.userCode) {
+                            existing.userCode = m.userCode;
+                        }
                         if (!existing.classNames.includes(entry.className)) {
                             existing.classNames.push(entry.className);
                         }
@@ -648,6 +725,7 @@ export const MessagesPage: React.FC = () => {
                             userId: m.userId,
                             fullName: m.fullName,
                             email: m.email,
+                            userCode: m.userCode,
                             classNames: [entry.className]
                         });
                     }
@@ -655,25 +733,42 @@ export const MessagesPage: React.FC = () => {
             }
             setContacts(Array.from(byUserId.values()));
         } catch {
-            // Contacts list is optional; manual ID input remains available
+            // Contacts list is optional; manual code input remains available
         } finally {
             setIsLoadingContacts(false);
         }
     };
 
-    const handleStartDirectChat = async (targetUserId: number): Promise<void> => {
-        if (!targetUserId || targetUserId <= 0) {
-            toast.error("Vui lòng nhập mã người dùng hợp lệ.");
-            return;
-        }
-        if (targetUserId === user?.id) {
-            toast.error("Không thể mở hội thoại 1-1 với chính bạn.");
-            return;
+    const handleStartDirectChat = async (
+        target: number | { userCode: string }
+    ): Promise<void> => {
+        let payload: { userId?: number; userCode?: string };
+        if (typeof target === "number") {
+            if (!target || target <= 0) {
+                toast.error("Người dùng không hợp lệ.");
+                return;
+            }
+            if (target === user?.id) {
+                toast.error("Không thể mở hội thoại 1-1 với chính bạn.");
+                return;
+            }
+            payload = { userId: target };
+        } else {
+            const trimmedCode = target.userCode.trim();
+            if (!trimmedCode) {
+                toast.error("Vui lòng nhập mã sinh viên hoặc mã giảng viên.");
+                return;
+            }
+            if (user?.userCode && trimmedCode.toLowerCase() === user.userCode.trim().toLowerCase()) {
+                toast.error("Không thể mở hội thoại 1-1 với chính bạn.");
+                return;
+            }
+            payload = { userCode: trimmedCode };
         }
 
         try {
             setIsOpeningDirect(true);
-            const conv = await chatService.openOrGetDirectConversation(targetUserId);
+            const conv = await chatService.openOrGetDirectConversation(payload);
             setConversations((prev) => {
                 const exists = prev.some((c) => c.id === conv.id);
                 if (exists) {
@@ -701,6 +796,7 @@ export const MessagesPage: React.FC = () => {
             (c) =>
                 c.fullName.toLowerCase().includes(keyword) ||
                 c.email.toLowerCase().includes(keyword) ||
+                (c.userCode ? c.userCode.toLowerCase().includes(keyword) : false) ||
                 c.classNames.some((name) => name.toLowerCase().includes(keyword))
         );
     }, [contactSearch, contacts]);
@@ -794,7 +890,7 @@ export const MessagesPage: React.FC = () => {
                     ) : (
                         filteredConversations.map((conv) => {
                             const isSelected = conv.id === validSelectedId;
-                            const isClassroom = conv.type === "CLASSROOM";
+                            const meta = CONVERSATION_META[conv.type];
                             const hasUnread = conv.unreadCount > 0;
 
                             return (
@@ -809,17 +905,9 @@ export const MessagesPage: React.FC = () => {
                                     }`}
                                 >
                                     <div
-                                        className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${
-                                            isClassroom
-                                                ? "bg-blue-100 text-primary"
-                                                : "bg-teal-100 text-teal-700"
-                                        }`}
+                                        className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${meta.avatarClass}`}
                                     >
-                                        {isClassroom ? (
-                                            <GraduationCap className="h-5 w-5" />
-                                        ) : (
-                                            <UserRound className="h-5 w-5" />
-                                        )}
+                                        {renderConversationIcon(conv.type)}
                                     </div>
 
                                     <div className="min-w-0 flex-1 space-y-1">
@@ -840,10 +928,10 @@ export const MessagesPage: React.FC = () => {
 
                                         <div className="flex items-center gap-1.5">
                                             <Badge
-                                                variant={isClassroom ? "default" : "secondary"}
+                                                variant={meta.badgeVariant}
                                                 className="text-[10px] px-1.5 py-0 font-medium whitespace-nowrap"
                                             >
-                                                {isClassroom ? "Phòng lớp" : "Tin nhắn riêng"}
+                                                {meta.label}
                                             </Badge>
                                         </div>
 
@@ -913,16 +1001,12 @@ export const MessagesPage: React.FC = () => {
 
                                 <div
                                     className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 ${
-                                        activeConversation?.type === "CLASSROOM"
-                                            ? "bg-blue-100 text-primary"
+                                        activeConversation
+                                            ? CONVERSATION_META[activeConversation.type].avatarClass
                                             : "bg-teal-100 text-teal-700"
                                     }`}
                                 >
-                                    {activeConversation?.type === "CLASSROOM" ? (
-                                        <Users className="h-4 w-4 shrink-0" />
-                                    ) : (
-                                        <UserRound className="h-4 w-4 shrink-0" />
-                                    )}
+                                    {renderConversationIcon(activeConversation?.type ?? "DIRECT", true)}
                                 </div>
 
                                 <div className="min-w-0 flex-1">
@@ -932,16 +1016,10 @@ export const MessagesPage: React.FC = () => {
                                         </h2>
                                         {activeConversation && (
                                             <Badge
-                                                variant={
-                                                    activeConversation.type === "CLASSROOM"
-                                                        ? "default"
-                                                        : "secondary"
-                                                }
+                                                variant={CONVERSATION_META[activeConversation.type].badgeVariant}
                                                 className="text-[10px] hidden sm:inline-flex whitespace-nowrap shrink-0"
                                             >
-                                                {activeConversation.type === "CLASSROOM"
-                                                    ? "Phòng lớp"
-                                                    : "Tin nhắn riêng"}
+                                                {CONVERSATION_META[activeConversation.type].label}
                                             </Badge>
                                         )}
                                     </div>
@@ -1209,7 +1287,7 @@ export const MessagesPage: React.FC = () => {
                             <span>Bắt đầu tin nhắn riêng 1-1</span>
                         </DialogTitle>
                         <DialogDescription>
-                            Chọn thành viên từ các lớp học của bạn hoặc nhập trực tiếp mã người dùng.
+                            Chọn thành viên từ các lớp học của bạn hoặc nhập trực tiếp mã sinh viên / mã giảng viên.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1224,7 +1302,7 @@ export const MessagesPage: React.FC = () => {
                                 <Input
                                     value={contactSearch}
                                     onChange={(e) => setContactSearch(e.target.value)}
-                                    placeholder="Lọc theo tên, email hoặc tên lớp..."
+                                    placeholder="Lọc theo tên, mã SV, email hoặc tên lớp..."
                                     className="pl-8 h-8 text-xs"
                                     disabled={isOpeningDirect}
                                 />
@@ -1251,6 +1329,7 @@ export const MessagesPage: React.FC = () => {
                                             <div className="min-w-0 flex-1">
                                                 <p className="text-xs font-semibold text-foreground truncate">
                                                     {contact.fullName}
+                                                    {contact.userCode ? ` (${contact.userCode})` : ""}
                                                 </p>
                                                 <p className="text-[11px] text-muted-foreground truncate">
                                                     {contact.email} • {contact.classNames.join(", ")}
@@ -1265,30 +1344,29 @@ export const MessagesPage: React.FC = () => {
                             </div>
                         </div>
 
-                        {/* Fallback: Manual User ID */}
+                        {/* Fallback: Manual Student / Teacher Code */}
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                void handleStartDirectChat(Number(manualUserId));
+                                void handleStartDirectChat({ userCode: manualUserCode });
                             }}
                             className="space-y-2 pt-3 border-t border-border"
                         >
                             <label className="text-xs font-semibold text-slate-700">
-                                Hoặc nhập mã người dùng trực tiếp
+                                Hoặc nhập mã sinh viên / mã giảng viên
                             </label>
                             <div className="flex items-center gap-2">
                                 <Input
-                                    type="number"
-                                    min={1}
-                                    value={manualUserId}
-                                    onChange={(e) => setManualUserId(e.target.value)}
-                                    placeholder="Ví dụ: 12"
+                                    type="text"
+                                    value={manualUserCode}
+                                    onChange={(e) => setManualUserCode(e.target.value)}
+                                    placeholder="Ví dụ: CT080219"
                                     className="h-9 text-sm"
                                     disabled={isOpeningDirect}
                                 />
                                 <Button
                                     type="submit"
-                                    disabled={isOpeningDirect || !manualUserId.trim()}
+                                    disabled={isOpeningDirect || !manualUserCode.trim()}
                                     className="h-9 shrink-0"
                                 >
                                     {isOpeningDirect ? "Đang mở..." : "Bắt đầu nhắn tin"}

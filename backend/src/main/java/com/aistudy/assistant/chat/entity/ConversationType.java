@@ -5,5 +5,6 @@ package com.aistudy.assistant.chat.entity;
  */
 public enum ConversationType {
     CLASSROOM,
+    ADMIN_CLASS,
     DIRECT
 }
