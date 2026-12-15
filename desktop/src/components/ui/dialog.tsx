@@ -13,7 +13,7 @@ export const DialogContent = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
     <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/40" />
-        <DialogPrimitive.Content ref={ref} className={cn("fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface p-6 shadow-elevated focus:outline-none", className)} {...props}>
+        <DialogPrimitive.Content ref={ref} className={cn("fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface p-6 shadow-elevated focus:outline-none", className)} {...props}>
             {children}
             <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm p-1 text-muted-foreground hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary" aria-label="Đóng hộp thoại">
                 <X className="h-4 w-4 shrink-0" />

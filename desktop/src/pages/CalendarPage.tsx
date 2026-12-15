@@ -1531,8 +1531,8 @@ export const CalendarPage: React.FC = () => {
 
             {/* CLASS EVENT MODAL (TEACHER) */}
             <Dialog open={isClassEventModalOpen} onOpenChange={setIsClassEventModalOpen}>
-                <DialogContent className="max-w-lg">
-                    <DialogHeader>
+                <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+                    <DialogHeader className="shrink-0 mb-0 pb-3 border-b border-slate-100">
                         <DialogTitle>
                             {editingClassEvent ? "Cập nhật sự kiện lớp học" : "Tạo sự kiện lớp học / Cuộc họp"}
                         </DialogTitle>
@@ -1541,7 +1541,8 @@ export const CalendarPage: React.FC = () => {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={(e) => void handleSaveClassEvent(e)} className="space-y-4">
+                    <form onSubmit={(e) => void handleSaveClassEvent(e)} className="flex flex-1 flex-col min-h-0">
+                        <div className="flex-1 overflow-y-auto py-4 pr-1 space-y-3.5">
                         {!editingClassEvent && (
                             <div className="space-y-1.5">
                                 <label className="text-xs font-semibold text-slate-700">
@@ -1669,14 +1670,15 @@ export const CalendarPage: React.FC = () => {
                             <textarea
                                 value={classEventDesc}
                                 onChange={(e) => setClassEventDesc(e.target.value)}
-                                rows={3}
+                                rows={2}
                                 placeholder="Nội dung buổi học hoặc dặn dò trước khi tham gia..."
                                 disabled={isSavingClassEvent}
                                 className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
                             />
                         </div>
+                        </div>
 
-                        <DialogFooter>
+                        <DialogFooter className="shrink-0 border-t border-slate-100 pt-3">
                             <Button
                                 type="button"
                                 variant="outline"
