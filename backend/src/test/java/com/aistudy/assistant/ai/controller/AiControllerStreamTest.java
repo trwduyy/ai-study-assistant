@@ -5,6 +5,7 @@ import com.aistudy.assistant.ai.dto.AiSourceCitationResponse;
 import com.aistudy.assistant.ai.service.AiChatService;
 import com.aistudy.assistant.ai.service.AiFeedbackService;
 import com.aistudy.assistant.ai.service.AiJobService;
+import com.aistudy.assistant.ai.worker.AiJobTxService;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
 import com.aistudy.assistant.common.exception.GlobalExceptionHandler;
@@ -59,6 +60,8 @@ class AiControllerStreamTest {
 
     @MockBean
     private AiJobService aiJobService;
+    @MockBean
+    private AiJobTxService aiJobTxService;
     @MockBean
     private AiChatService aiChatService;
     @MockBean
