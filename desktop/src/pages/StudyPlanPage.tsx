@@ -761,11 +761,16 @@ export const StudyPlanPage: React.FC = () => {
                             <div className="divide-y divide-border">
                                 {tasks.map((task) => {
                                     const isDone = task.status === "DONE";
+                                    const isMissed = task.status === "MISSED";
                                     return (
                                         <div
                                             key={task.id}
-                                            className={`p-4 flex items-center justify-between gap-4 transition-colors hover:bg-slate-50/70 ${
-                                                isDone ? "bg-slate-50/50" : "bg-surface"
+                                            className={`p-4 flex items-center justify-between gap-4 transition-colors ${
+                                                isMissed
+                                                    ? "bg-rose-50/70 hover:bg-rose-50"
+                                                    : isDone
+                                                    ? "bg-emerald-50/70 hover:bg-emerald-50"
+                                                    : "bg-surface hover:bg-slate-50/70"
                                             }`}
                                         >
                                             <div className="flex items-start gap-3 min-w-0 flex-1">
