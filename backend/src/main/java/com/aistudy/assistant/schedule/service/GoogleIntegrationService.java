@@ -7,9 +7,15 @@ import com.aistudy.assistant.schedule.dto.GoogleSyncResponse;
 
 public interface GoogleIntegrationService {
 
-    GoogleAuthorizeResponse authorize();
+    default GoogleAuthorizeResponse authorize() {
+        return authorize(null, null);
+    }
+
+    GoogleAuthorizeResponse authorize(String mode, Boolean includeMeetWrite);
 
     GoogleConnectionResponse handleCallback(String code, String state);
+
+    GoogleConnectionResponse getConnectionStatus();
 
     GoogleSyncResponse syncCalendar(GoogleSyncRequest request);
 

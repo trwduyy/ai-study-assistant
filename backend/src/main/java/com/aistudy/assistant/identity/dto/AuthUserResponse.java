@@ -16,8 +16,11 @@ public class AuthUserResponse {
     private Long id;
     private String email;
     private String fullName;
+    private String userCode;
+    private String administrativeClass;
     private UserRole role;
     private UserStatus status;
     private String avatarUrl;
+    private Boolean mustChangePassword;
     private Integer version;
 }

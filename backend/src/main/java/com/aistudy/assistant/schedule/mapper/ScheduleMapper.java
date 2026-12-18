@@ -3,8 +3,10 @@ package com.aistudy.assistant.schedule.mapper;
 import com.aistudy.assistant.schedule.dto.CalendarEventResponse;
 import com.aistudy.assistant.schedule.dto.PersonalEventResponse;
 import com.aistudy.assistant.schedule.entity.Event;
+import com.aistudy.assistant.schedule.entity.EventSource;
 import com.aistudy.assistant.schedule.service.EventValidationSupport;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 
@@ -12,6 +14,11 @@ import java.time.Instant;
 public class ScheduleMapper {
 
     public CalendarEventResponse toCalendarEventResponse(Event event, boolean readOnly, Instant now) {
+        boolean googleMeetGenerated = event.getClassroom() != null
+                && (event.getSource() == null || event.getSource() == EventSource.MANUAL)
+                && StringUtils.hasText(event.getExternalId())
+                && StringUtils.hasText(event.getMeetingUrl());
+
         return new CalendarEventResponse(
                 event.getId(),
                 event.getOwner().getId(),
@@ -31,7 +38,9 @@ public class ScheduleMapper {
                 readOnly,
                 event.getVersion(),
                 event.getCreatedAt(),
-                event.getUpdatedAt()
+                event.getUpdatedAt(),
+                googleMeetGenerated,
+                event.isLocallyModified()
         );
     }
 
@@ -50,7 +59,8 @@ public class ScheduleMapper {
                 event.getSource(),
                 event.getVersion(),
                 event.getCreatedAt(),
-                event.getUpdatedAt()
+                event.getUpdatedAt(),
+                event.isLocallyModified()
         );
     }
 }

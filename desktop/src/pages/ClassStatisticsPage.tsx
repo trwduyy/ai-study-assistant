@@ -25,6 +25,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 export const ClassStatisticsPage: React.FC = () => {
     const navigate = useNavigate();
@@ -44,7 +46,7 @@ export const ClassStatisticsPage: React.FC = () => {
             setClasses(clsRes.items);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải dữ liệu thống kê lớp.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải dữ liệu thống kê lớp."));
         } finally {
             setIsLoading(false);
         }
@@ -72,71 +74,67 @@ export const ClassStatisticsPage: React.FC = () => {
     const testChartData = dashboard.recentTestResults.map((t) => ({
         name: t.title.length > 22 ? `${t.title.slice(0, 20)}…` : t.title,
         className: t.className,
-        averageScore: Number(t.averageScore.toFixed(2)),
+        averageScore:
+            typeof t.averageScore === "number" && !Number.isNaN(t.averageScore)
+                ? Number(t.averageScore.toFixed(2))
+                : 0,
         submittedStudents: t.submittedStudents
     }));
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <BarChart3 className="h-6 w-6 text-primary" />
-                        <span>Thống kê Lớp học & Kết quả</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Theo dõi sĩ số, tiến độ nộp bài tập và điểm trung bình kiểm tra theo từng lớp phụ trách.
-                    </p>
-                </div>
-            </div>
+            <PageHeader
+                title="Thống kê lớp"
+                description="Theo dõi sĩ số, tiến độ nộp bài tập và điểm trung bình kiểm tra theo từng lớp phụ trách."
+            />
 
             {/* Summary KPIs */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Card className="border-border shadow-sm">
-                    <CardContent className="p-5 flex items-center justify-between">
-                        <div>
-                            <p className="text-xs font-semibold uppercase text-muted-foreground">
+                    <CardContent className="p-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <div className="h-9 w-9 rounded-xl bg-blue-50 text-primary flex items-center justify-center shrink-0">
+                                <GraduationCap className="h-5 w-5 shrink-0" />
+                            </div>
+                            <p className="text-xs font-semibold uppercase text-muted-foreground min-w-0 flex-1">
                                 Tổng số lớp đang dạy
                             </p>
-                            <p className="text-3xl font-extrabold text-slate-900 mt-1">
-                                {dashboard.totalClasses}
-                            </p>
                         </div>
-                        <div className="h-11 w-11 rounded-xl bg-blue-50 text-primary flex items-center justify-center">
-                            <GraduationCap className="h-6 w-6" />
-                        </div>
+                        <p className="text-3xl font-extrabold text-slate-900">
+                            {dashboard.totalClasses}
+                        </p>
                     </CardContent>
                 </Card>
 
                 <Card className="border-border shadow-sm">
-                    <CardContent className="p-5 flex items-center justify-between">
-                        <div>
-                            <p className="text-xs font-semibold uppercase text-muted-foreground">
+                    <CardContent className="p-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <div className="h-9 w-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                                <Users className="h-5 w-5 shrink-0" />
+                            </div>
+                            <p className="text-xs font-semibold uppercase text-muted-foreground min-w-0 flex-1">
                                 Tổng thành viên tham gia
                             </p>
-                            <p className="text-3xl font-extrabold text-teal-700 mt-1">
-                                {totalStudentsAcrossClasses}
-                            </p>
                         </div>
-                        <div className="h-11 w-11 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
-                            <Users className="h-6 w-6" />
-                        </div>
+                        <p className="text-3xl font-extrabold text-teal-700">
+                            {totalStudentsAcrossClasses}
+                        </p>
                     </CardContent>
                 </Card>
 
                 <Card className="border-border shadow-sm">
-                    <CardContent className="p-5 flex items-center justify-between">
-                        <div>
-                            <p className="text-xs font-semibold uppercase text-muted-foreground">
+                    <CardContent className="p-5 space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                            <div className="h-9 w-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                                <FileText className="h-5 w-5 shrink-0" />
+                            </div>
+                            <p className="text-xs font-semibold uppercase text-muted-foreground min-w-0 flex-1">
                                 Bài kiểm tra gần đây
                             </p>
-                            <p className="text-3xl font-extrabold text-amber-600 mt-1">
-                                {dashboard.recentTestResults.length}
-                            </p>
                         </div>
-                        <div className="h-11 w-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                            <FileText className="h-6 w-6" />
-                        </div>
+                        <p className="text-3xl font-extrabold text-amber-600">
+                            {dashboard.recentTestResults.length}
+                        </p>
                     </CardContent>
                 </Card>
             </div>
@@ -163,7 +161,7 @@ export const ClassStatisticsPage: React.FC = () => {
                                     <XAxis dataKey="name" stroke="#64748B" fontSize={11} />
                                     <YAxis stroke="#64748B" fontSize={11} domain={[0, 10]} />
                                     <Tooltip
-                                        formatter={(value) => [`${value} / 10`, "Điểm TB"]}
+                                        formatter={(value) => [`${value} / 10`, "Điểm trung bình"]}
                                     />
                                     <Bar dataKey="averageScore" fill="#2563EB" radius={[6, 6, 0, 0]} maxBarSize={48} />
                                 </BarChart>
@@ -177,7 +175,7 @@ export const ClassStatisticsPage: React.FC = () => {
             <Card className="border-border shadow-sm overflow-hidden">
                 <CardHeader className="pb-3 border-b border-border">
                     <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                        <ClipboardList className="h-4 w-4 text-teal-700" />
+                        <ClipboardList className="h-4 w-4 text-teal-700 shrink-0" />
                         <span>Tỷ lệ nộp bài tập theo lớp</span>
                     </CardTitle>
                 </CardHeader>
@@ -210,7 +208,7 @@ export const ClassStatisticsPage: React.FC = () => {
                                                     {a.title}
                                                 </td>
                                                 <td className="py-3 px-4">
-                                                    <Badge variant="outline" className="text-xs">
+                                                    <Badge variant="outline" className="text-xs whitespace-nowrap">
                                                         {a.className}
                                                     </Badge>
                                                 </td>
@@ -225,7 +223,7 @@ export const ClassStatisticsPage: React.FC = () => {
                                                                 style={{ width: `${Math.min(rate, 100)}%` }}
                                                             />
                                                         </div>
-                                                        <span className="text-xs font-bold text-teal-700">
+                                                        <span className="text-xs font-bold text-teal-700 whitespace-nowrap shrink-0">
                                                             {rate}%
                                                         </span>
                                                     </div>

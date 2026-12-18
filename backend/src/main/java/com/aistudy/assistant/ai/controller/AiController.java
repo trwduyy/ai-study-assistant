@@ -16,18 +16,23 @@ import com.aistudy.assistant.ai.dto.GenerateAiFlashcardsRequest;
 import com.aistudy.assistant.ai.dto.GenerateAiQuizRequest;
 import com.aistudy.assistant.ai.dto.GenerateStudyPlanRequest;
 import com.aistudy.assistant.ai.dto.SendAiChatMessageRequest;
+import com.aistudy.assistant.ai.dto.StudyPlanContextPreviewResponse;
 import com.aistudy.assistant.ai.service.AiChatService;
 import com.aistudy.assistant.ai.service.AiChatService.ChatDetailSlice;
 import com.aistudy.assistant.ai.service.AiFeedbackService;
 import com.aistudy.assistant.ai.service.AiJobService;
+import com.aistudy.assistant.ai.worker.AiJobTxService;
 import com.aistudy.assistant.common.dto.ApiResponse;
 import com.aistudy.assistant.common.dto.PageMeta;
+import com.aistudy.assistant.identity.security.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -38,7 +43,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -50,6 +58,7 @@ import java.util.List;
 public class AiController {
 
     private final AiJobService aiJobService;
+    private final AiJobTxService aiJobTxService;
     private final AiChatService aiChatService;
     private final AiFeedbackService aiFeedbackService;
 
@@ -112,6 +121,36 @@ public class AiController {
                 .body(ApiResponse.success(aiJobService.requestFlashcardGeneration(request)));
     }
 
+    @GetMapping("/ai/study-plans/context-preview")
+    @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
+    public ResponseEntity<ApiResponse<StudyPlanContextPreviewResponse>> previewStudyPlanContext(
+            @RequestParam(required = false) Long goalId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        LocalDate effectiveFrom = fromDate != null ? fromDate : LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDate effectiveTo = toDate != null && !toDate.isBefore(effectiveFrom)
+                ? toDate
+                : effectiveFrom.plusDays(6);
+        Long currentUserId = SecurityUtils.currentUserId();
+        AiJobTxService.StudyPlanContext ctx = aiJobTxService.loadStudyPlanContext(
+                currentUserId, goalId, effectiveFrom, effectiveTo
+        );
+        int busyCount = ctx.busyEvents() != null ? ctx.busyEvents().size() : 0;
+        int assignmentCount = ctx.dueAssignments() != null ? ctx.dueAssignments().size() : 0;
+        int weakTopicCount = ctx.weakTopics() != null ? ctx.weakTopics().size() : 0;
+        boolean hasPersonalization = assignmentCount > 0 || weakTopicCount > 0;
+        return ResponseEntity.ok(ApiResponse.success(new StudyPlanContextPreviewResponse(
+                goalId,
+                ctx.goalTitle(),
+                effectiveFrom,
+                effectiveTo,
+                busyCount,
+                assignmentCount,
+                weakTopicCount,
+                hasPersonalization
+        )));
+    }
+
     @PostMapping("/ai/study-plans")
     @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
     public ResponseEntity<ApiResponse<AiJobAcceptedResponse>> generateStudyPlan(
@@ -163,6 +202,13 @@ public class AiController {
             @PathVariable Long chatId,
             @Valid @RequestBody SendAiChatMessageRequest request) {
         return ResponseEntity.ok(ApiResponse.success(aiChatService.sendMessage(chatId, request)));
+    }
+
+    @PostMapping(value = "/ai/chats/{chatId}/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamMessage(
+            @PathVariable Long chatId,
+            @Valid @RequestBody SendAiChatMessageRequest request) {
+        return aiChatService.streamMessage(chatId, request);
     }
 
     @PostMapping("/ai/feedback")

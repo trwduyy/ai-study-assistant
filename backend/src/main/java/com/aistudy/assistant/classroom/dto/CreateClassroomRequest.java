@@ -34,4 +34,6 @@ public class CreateClassroomRequest {
     private Instant startAt;
 
     private Instant endAt;
+
+    private Long ownerId;
 }

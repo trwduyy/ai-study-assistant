@@ -7,6 +7,7 @@ import com.aistudy.assistant.ai.dto.CreateAiChatRequest;
 import com.aistudy.assistant.ai.dto.SendAiChatMessageRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 public interface AiChatService {
 
@@ -26,4 +27,6 @@ public interface AiChatService {
     void deleteChat(Long chatId);
 
     AiChatAnswerResponse sendMessage(Long chatId, SendAiChatMessageRequest request);
+
+    SseEmitter streamMessage(Long chatId, SendAiChatMessageRequest request);
 }

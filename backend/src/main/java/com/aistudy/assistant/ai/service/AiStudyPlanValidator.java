@@ -88,8 +88,14 @@ public class AiStudyPlanValidator {
     public Map<String, Object> buildStudyPlanJsonSchema() {
         Map<String, Object> itemProps = new LinkedHashMap<>();
         itemProps.put("title", Map.of("type", "STRING"));
-        itemProps.put("plannedStart", Map.of("type", "STRING"));
-        itemProps.put("plannedEnd", Map.of("type", "STRING"));
+        itemProps.put("plannedStart", Map.of(
+                "type", "STRING",
+                "description", "Thời gian bắt đầu UTC chuẩn ISO-8601 kết thúc bằng Z, ví dụ 2026-11-26T12:30:00Z"
+        ));
+        itemProps.put("plannedEnd", Map.of(
+                "type", "STRING",
+                "description", "Thời gian kết thúc UTC chuẩn ISO-8601 kết thúc bằng Z, sau plannedStart"
+        ));
 
         Map<String, Object> itemSchema = new LinkedHashMap<>();
         itemSchema.put("type", "OBJECT");

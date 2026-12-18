@@ -23,5 +23,11 @@ public class AdminUpdateUserRequest {
     @Size(max = 255, message = "Email tối đa 255 ký tự")
     private String email;
 
+    @Size(max = 50, message = "Mã sinh viên/giảng viên tối đa 50 ký tự")
+    private String userCode;
+
+    @Size(max = 50, message = "Lớp hành chính tối đa 50 ký tự")
+    private String administrativeClass;
+
     private Integer version;
 }

@@ -162,10 +162,13 @@ public class ScheduleServiceImpl implements ScheduleService {
         event.setEndAt(request.getEndAt());
         event.setTimezone(timezone);
         event.setMeetingUrl(meetingUrl);
+        if (event.getSource() == EventSource.GOOGLE) {
+            event.setLocallyModified(true);
+        }
 
         Event updated = eventRepository.saveAndFlush(event);
-        log.info("Updated personal event id={} newVersion={} by userId={}",
-                updated.getId(), updated.getVersion(), currentUserId);
+        log.info("Updated personal event id={} source={} locallyModified={} newVersion={} by userId={}",
+                updated.getId(), updated.getSource(), updated.isLocallyModified(), updated.getVersion(), currentUserId);
         return scheduleMapper.toPersonalEventResponse(updated, Instant.now());
     }
 
@@ -176,11 +179,36 @@ public class ScheduleServiceImpl implements ScheduleService {
         Event event = loadEditablePersonalEvent(eventId, currentUserId);
 
         if (event.getStatus() == EventStatus.CANCELLED) {
+            if (event.getSource() == EventSource.GOOGLE && !event.isLocallyModified()) {
+                event.setLocallyModified(true);
+                eventRepository.save(event);
+            }
             return;
         }
         event.setStatus(EventStatus.CANCELLED);
+        if (event.getSource() == EventSource.GOOGLE) {
+            event.setLocallyModified(true);
+        }
         eventRepository.save(event);
-        log.info("Cancelled personal event id={} by userId={}", eventId, currentUserId);
+        log.info("Cancelled personal event id={} source={} locallyModified={} by userId={}",
+                eventId, event.getSource(), event.isLocallyModified(), currentUserId);
+    }
+
+    @Override
+    @Transactional
+    public PersonalEventResponse resetGoogleLocalOverride(Long eventId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        Event event = loadEditablePersonalEvent(eventId, currentUserId);
+        if (event.getSource() != EventSource.GOOGLE) {
+            throw new AppException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Chỉ sự kiện đồng bộ từ Google Calendar mới hỗ trợ đặt lại theo lịch gốc."
+            );
+        }
+        event.setLocallyModified(false);
+        Event saved = eventRepository.saveAndFlush(event);
+        log.info("Reset local override for Google personal event id={} by userId={}", eventId, currentUserId);
+        return scheduleMapper.toPersonalEventResponse(saved, Instant.now());
     }
 
     private Event loadEditablePersonalEvent(Long eventId, Long currentUserId) {
@@ -189,9 +217,6 @@ public class ScheduleServiceImpl implements ScheduleService {
 
         if (event.getClassroom() != null) {
             throw new AppException(ErrorCode.FORBIDDEN, "Không được phép chỉnh sửa hoặc xóa sự kiện thuộc lớp học.");
-        }
-        if (event.getSource() == EventSource.GOOGLE) {
-            throw new AppException(ErrorCode.FORBIDDEN, "Sự kiện đồng bộ từ Google Calendar chỉ ở chế độ xem.");
         }
         if (!event.getOwner().getId().equals(currentUserId)) {
             throw new AppException(ErrorCode.FORBIDDEN, "Bạn không phải chủ sở hữu sự kiện này.");
@@ -203,9 +228,6 @@ public class ScheduleServiceImpl implements ScheduleService {
     }
 
     private boolean isReadOnlyForUser(Event event, Long currentUserId, Map<Long, ClassRole> activeClassRoles) {
-        if (event.getSource() == EventSource.GOOGLE) {
-            return true;
-        }
         if (event.getClassroom() != null) {
             ClassRole role = activeClassRoles.get(event.getClassroom().getId());
             return role != ClassRole.OWNER_TEACHER && role != ClassRole.CO_TEACHER;

@@ -23,6 +23,8 @@ export interface CalendarEvent {
     version: number;
     createdAt: string;
     updatedAt: string;
+    googleMeetGenerated?: boolean;
+    locallyModified?: boolean;
 }
 
 export interface CreateClassEventRequest {
@@ -33,6 +35,7 @@ export interface CreateClassEventRequest {
     endAt: string;
     timezone: string;
     meetingUrl?: string | null;
+    autoCreateGoogleMeet?: boolean;
 }
 
 export interface UpdateClassEventRequest {
@@ -112,6 +115,8 @@ export interface ConfirmCalendarImportResponse {
     createdEventIds: number[];
 }
 
+export type GoogleAuthorizeMode = "read" | "meet";
+
 export interface GoogleAuthorizeResponse {
     authorizeUrl: string;
     scopes: string[];
@@ -120,6 +125,9 @@ export interface GoogleAuthorizeResponse {
 export interface GoogleIntegrationStatus {
     provider: "GOOGLE";
     connected: boolean;
+    googleEmail?: string | null;
+    canCreateGoogleMeet?: boolean;
+    scopes?: string[];
     connectedAt: string | null;
     lastSyncedAt: string | null;
 }
@@ -164,6 +172,7 @@ export interface Goal {
     freeTime: GoalFreeTimeConfig | null;
     createdAt: string;
     updatedAt: string;
+    generatedTasksCount?: number | null;
 }
 
 export interface CreateGoalRequest {
@@ -172,6 +181,7 @@ export interface CreateGoalRequest {
     dueDate?: string | null;
     priority?: GoalPriority;
     freeTime?: GoalFreeTimeConfig | null;
+    autoGenerateTasks?: boolean;
 }
 
 export interface UpdateGoalRequest {
@@ -214,9 +224,21 @@ export interface UpdateTaskRequest {
 }
 
 export interface GenerateStudyPlanRequest {
-    goalId: number;
+    goalId?: number | null;
     fromDate?: string;
     toDate?: string;
+    includeAllGoals?: boolean;
+}
+
+export interface StudyPlanContextPreview {
+    goalId: number | null;
+    goalTitle: string;
+    fromDate: string;
+    toDate: string;
+    busyEventCount: number;
+    dueAssignmentCount: number;
+    weakTopicCount: number;
+    hasPersonalizationData: boolean;
 }
 
 export interface StudyPlanItem {

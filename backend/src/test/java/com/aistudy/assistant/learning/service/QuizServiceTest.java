@@ -12,8 +12,11 @@ import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.UserPrincipal;
 import com.aistudy.assistant.learning.dto.AttemptAnswerInput;
 import com.aistudy.assistant.learning.dto.QuizDetailResponse;
+import com.aistudy.assistant.learning.dto.QuizPreviewResponse;
 import com.aistudy.assistant.learning.dto.QuizSubmitResultResponse;
+import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import com.aistudy.assistant.learning.dto.SubmitAttemptRequest;
+import com.aistudy.assistant.learning.dto.UpdateQuizRequest;
 import com.aistudy.assistant.learning.entity.AttemptStatus;
 import com.aistudy.assistant.learning.entity.Course;
 import com.aistudy.assistant.learning.entity.Question;
@@ -288,5 +291,89 @@ class QuizServiceTest {
                 () -> quizService.submitAttempt(601L, 901L, "key-conflict-1", modifiedRequest)
         );
         assertEquals(ErrorCode.IDEMPOTENCY_CONFLICT, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("getQuizPreview returns options with correct flag and explanation")
+    void getQuizPreview_ReturnsAnswersAndExplanation() {
+        Question q1 = Question.builder()
+                .id(7001L)
+                .quiz(quiz)
+                .position(1)
+                .content("Cơ chế điều tiết luồng TCP?")
+                .type(QuestionType.SINGLE_CHOICE)
+                .explanation("Sliding Window điều tiết kích thước cửa sổ.")
+                .build();
+        QuestionOption optA = QuestionOption.builder()
+                .id(8001L).question(q1).label("A").content("Sliding Window").isCorrect(true).build();
+        QuestionOption optB = QuestionOption.builder()
+                .id(8002L).question(q1).label("B").content("ARP").isCorrect(false).build();
+
+        when(quizRepository.findByIdAndDeletedAtIsNull(601L)).thenReturn(Optional.of(quiz));
+        when(questionRepository.findByQuizIdWithDetails(601L)).thenReturn(List.of(q1));
+        when(questionOptionRepository.findByQuestionIdInOrderByLabel(List.of(7001L))).thenReturn(List.of(optA, optB));
+
+        QuizPreviewResponse response = quizService.getQuizPreview(601L);
+
+        assertEquals(1, response.questions().size());
+        assertEquals("Sliding Window điều tiết kích thước cửa sổ.", response.questions().get(0).explanation());
+        assertTrue(response.questions().get(0).options().get(0).correct());
+        assertFalse(response.questions().get(0).options().get(1).correct());
+    }
+
+    @Test
+    @DisplayName("updateQuiz updates metadata, existing questions/options, and questionCount")
+    void updateQuiz_UpdatesMetadataAndQuestions() {
+        Question q1 = Question.builder()
+                .id(7001L)
+                .quiz(quiz)
+                .position(1)
+                .content("Câu cũ")
+                .type(QuestionType.SINGLE_CHOICE)
+                .explanation("Giải thích cũ")
+                .build();
+        QuestionOption optA = QuestionOption.builder()
+                .id(8001L).question(q1).label("A").content("Đáp án A cũ").isCorrect(true).build();
+        QuestionOption optB = QuestionOption.builder()
+                .id(8002L).question(q1).label("B").content("Đáp án B cũ").isCorrect(false).build();
+
+        when(quizRepository.findByIdAndDeletedAtIsNull(601L)).thenReturn(Optional.of(quiz));
+        when(questionRepository.findByQuizIdWithDetails(601L)).thenReturn(List.of(q1));
+        when(questionOptionRepository.findByQuestionIdInOrderByLabel(List.of(7001L))).thenReturn(List.of(optA, optB));
+        when(questionRepository.save(any(Question.class))).thenAnswer(inv -> {
+            Question saved = inv.getArgument(0);
+            if (saved.getId() == null) {
+                saved.setId(7002L);
+            }
+            return saved;
+        });
+        when(quizRepository.saveAndFlush(any(Quiz.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateQuizRequest request = new UpdateQuizRequest(
+                "Quiz Chương 3 - Đã sửa",
+                QuizDifficulty.HARD,
+                0,
+                List.of(
+                        new UpdateQuizRequest.QuestionInput(
+                                7001L,
+                                "Câu mới",
+                                "Giải thích mới",
+                                List.of(
+                                        new UpdateQuizRequest.OptionInput(8001L, "A", "A mới", false),
+                                        new UpdateQuizRequest.OptionInput(8002L, "B", "B mới", true)
+                                )
+                        )
+                )
+        );
+
+        QuizSummaryResponse updated = quizService.updateQuiz(601L, request);
+
+        assertEquals("Quiz Chương 3 - Đã sửa", updated.title());
+        assertEquals(QuizDifficulty.HARD, updated.difficulty());
+        assertEquals(1, updated.questionCount());
+        assertEquals("Câu mới", q1.getContent());
+        assertEquals("Giải thích mới", q1.getExplanation());
+        assertFalse(optA.isCorrectOption());
+        assertTrue(optB.isCorrectOption());
     }
 }

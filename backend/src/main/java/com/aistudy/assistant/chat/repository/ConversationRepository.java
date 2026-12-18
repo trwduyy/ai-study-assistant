@@ -23,12 +23,16 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
         String getClassName();
 
+        String getAdministrativeClass();
+
         String getOtherUserName();
 
         Instant getUpdatedAt();
     }
 
     Optional<Conversation> findByClassroomId(Long classId);
+
+    Optional<Conversation> findByAdministrativeClassKey(String administrativeClassKey);
 
     Optional<Conversation> findByDirectKey(String directKey);
 
@@ -37,6 +41,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
                    c.type AS type,
                    cl.id AS classId,
                    cl.name AS className,
+                   c.administrativeClass AS administrativeClass,
                    otherUser.fullName AS otherUserName,
                    c.updatedAt AS updatedAt
             FROM Conversation c

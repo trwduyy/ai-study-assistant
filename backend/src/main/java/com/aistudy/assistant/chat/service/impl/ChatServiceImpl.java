@@ -1,6 +1,7 @@
 package com.aistudy.assistant.chat.service.impl;
 
 import com.aistudy.assistant.chat.dto.ChatMessageResponse;
+import com.aistudy.assistant.chat.dto.ConversationMemberResponse;
 import com.aistudy.assistant.chat.dto.ConversationReadStateResponse;
 import com.aistudy.assistant.chat.dto.ConversationResponse;
 import com.aistudy.assistant.chat.dto.CreateDirectConversationRequest;
@@ -19,6 +20,7 @@ import com.aistudy.assistant.chat.repository.ConversationRepository.ActiveConver
 import com.aistudy.assistant.chat.repository.MessageReadStateRepository;
 import com.aistudy.assistant.chat.repository.MessageRepository;
 import com.aistudy.assistant.chat.repository.MessageRepository.ConversationUnreadCount;
+import com.aistudy.assistant.chat.service.AdministrativeClassChatSyncService;
 import com.aistudy.assistant.chat.service.ChatService;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
@@ -26,30 +28,31 @@ import com.aistudy.assistant.identity.entity.User;
 import com.aistudy.assistant.identity.entity.UserStatus;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Business service for real-time 1-1 and classroom group chat (FR-18), enforcing active membership,
- * idempotent message delivery, cursor pagination, and monotonic read watermarks.
+ * Business service for real-time 1-1, classroom, and administrative-class group chat (FR-18),
+ * enforcing active membership, idempotent message delivery, cursor pagination, and monotonic read watermarks.
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ChatServiceImpl implements ChatService {
 
     private static final int DEFAULT_MESSAGE_LIMIT = 30;
@@ -63,6 +66,51 @@ public class ChatServiceImpl implements ChatService {
     private final ChatMapper chatMapper;
     private final SimpMessagingTemplate messagingTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final AdministrativeClassChatSyncService administrativeClassChatSyncService;
+
+    public ChatServiceImpl(
+            ConversationRepository conversationRepository,
+            ConversationMemberRepository conversationMemberRepository,
+            MessageRepository messageRepository,
+            MessageReadStateRepository messageReadStateRepository,
+            UserRepository userRepository,
+            ChatMapper chatMapper,
+            SimpMessagingTemplate messagingTemplate,
+            TransactionTemplate transactionTemplate) {
+        this(
+                conversationRepository,
+                conversationMemberRepository,
+                messageRepository,
+                messageReadStateRepository,
+                userRepository,
+                chatMapper,
+                messagingTemplate,
+                transactionTemplate,
+                null
+        );
+    }
+
+    @Autowired
+    public ChatServiceImpl(
+            ConversationRepository conversationRepository,
+            ConversationMemberRepository conversationMemberRepository,
+            MessageRepository messageRepository,
+            MessageReadStateRepository messageReadStateRepository,
+            UserRepository userRepository,
+            ChatMapper chatMapper,
+            SimpMessagingTemplate messagingTemplate,
+            TransactionTemplate transactionTemplate,
+            AdministrativeClassChatSyncService administrativeClassChatSyncService) {
+        this.conversationRepository = conversationRepository;
+        this.conversationMemberRepository = conversationMemberRepository;
+        this.messageRepository = messageRepository;
+        this.messageReadStateRepository = messageReadStateRepository;
+        this.userRepository = userRepository;
+        this.chatMapper = chatMapper;
+        this.messagingTemplate = messagingTemplate;
+        this.transactionTemplate = transactionTemplate;
+        this.administrativeClassChatSyncService = administrativeClassChatSyncService;
+    }
 
     public static String buildDirectKey(Long userA, Long userB) {
         long minId = Math.min(userA, userB);
@@ -71,78 +119,122 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<ConversationResponse> getMyConversations() {
         Long currentUserId = SecurityUtils.currentUserId();
-        List<ActiveConversationRow> rows = conversationRepository.findActiveConversationRows(currentUserId);
-        if (rows.isEmpty()) {
-            return List.of();
+        if (administrativeClassChatSyncService != null) {
+            administrativeClassChatSyncService.syncUserById(currentUserId);
         }
 
-        List<Long> conversationIds = rows.stream().map(ActiveConversationRow::getConversationId).toList();
-        Map<Long, Message> lastMessageByConv = messageRepository
-                .findLatestMessagesByConversationIds(conversationIds)
-                .stream()
-                .collect(Collectors.toMap(m -> m.getConversation().getId(), Function.identity(), (a, b) -> a));
+        return transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            List<ActiveConversationRow> rows = conversationRepository.findActiveConversationRows(currentUserId);
+            if (rows.isEmpty()) {
+                return List.of();
+            }
 
-        Map<Long, Long> unreadByConv = messageRepository
-                .countUnreadByConversationIds(currentUserId, conversationIds)
-                .stream()
-                .collect(Collectors.toMap(
-                        ConversationUnreadCount::getConversationId,
-                        row -> row.getUnreadCount() != null ? row.getUnreadCount() : 0L
-                ));
+            List<Long> conversationIds = rows.stream().map(ActiveConversationRow::getConversationId).toList();
+            Map<Long, Message> lastMessageByConv = messageRepository
+                    .findLatestMessagesByConversationIds(conversationIds)
+                    .stream()
+                    .collect(Collectors.toMap(m -> m.getConversation().getId(), Function.identity(), (a, b) -> a));
 
-        return rows.stream()
-                .map(row -> {
-                    Long convId = row.getConversationId();
-                    Message lastMsg = lastMessageByConv.get(convId);
-                    String title = row.getType() == ConversationType.CLASSROOM
-                            ? row.getClassName()
-                            : row.getOtherUserName();
-                    Instant sortTime = lastMsg != null ? lastMsg.getCreatedAt() : row.getUpdatedAt();
-                    return new ConversationResponse(
-                            convId,
-                            row.getType(),
-                            row.getClassId(),
-                            title != null ? title : "Cuộc trò chuyện",
-                            unreadByConv.getOrDefault(convId, 0L),
-                            chatMapper.toLastMessageSummary(lastMsg),
-                            sortTime
-                    );
-                })
-                .sorted(Comparator.comparing(
-                        ConversationResponse::updatedAt,
-                        Comparator.nullsLast(Comparator.reverseOrder())
-                ).thenComparing(ConversationResponse::id, Comparator.reverseOrder()))
-                .toList();
+            Map<Long, Long> unreadByConv = messageRepository
+                    .countUnreadByConversationIds(currentUserId, conversationIds)
+                    .stream()
+                    .collect(Collectors.toMap(
+                            ConversationUnreadCount::getConversationId,
+                            row -> row.getUnreadCount() != null ? row.getUnreadCount() : 0L
+                    ));
+
+            return rows.stream()
+                    .map(row -> {
+                        Long convId = row.getConversationId();
+                        Message lastMsg = lastMessageByConv.get(convId);
+                        String title = resolveConversationTitle(row);
+                        Instant sortTime = lastMsg != null ? lastMsg.getCreatedAt() : row.getUpdatedAt();
+                        return new ConversationResponse(
+                                convId,
+                                row.getType(),
+                                row.getClassId(),
+                                title,
+                                unreadByConv.getOrDefault(convId, 0L),
+                                chatMapper.toLastMessageSummary(lastMsg),
+                                sortTime
+                        );
+                    })
+                    .sorted(Comparator.comparing(
+                            ConversationResponse::updatedAt,
+                            Comparator.nullsLast(Comparator.reverseOrder())
+                    ).thenComparing(ConversationResponse::id, Comparator.reverseOrder()))
+                    .toList();
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConversationMemberResponse> getConversationMembers(Long conversationId) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        requireActiveConversationMember(conversationId, currentUserId);
+        return conversationMemberRepository.findActiveMembersByConversationId(conversationId);
+    }
+
+    private String resolveConversationTitle(ActiveConversationRow row) {
+        return switch (row.getType()) {
+            case CLASSROOM -> row.getClassName() != null ? row.getClassName() : "Nhóm lớp học";
+            case ADMIN_CLASS -> formatAdminClassTitle(row.getAdministrativeClass());
+            case DIRECT -> row.getOtherUserName() != null ? row.getOtherUserName() : "Cuộc trò chuyện";
+        };
+    }
+
+    private String formatAdminClassTitle(String administrativeClass) {
+        if (administrativeClass == null || administrativeClass.isBlank()) {
+            return "Lớp hành chính";
+        }
+        String trimmed = administrativeClass.trim();
+        if (trimmed.toLowerCase(Locale.ROOT).startsWith("lớp")) {
+            return trimmed;
+        }
+        return "Lớp hành chính " + trimmed;
     }
 
     @Override
     public ConversationResponse openOrGetDirectConversation(CreateDirectConversationRequest request) {
         Long currentUserId = SecurityUtils.currentUserId();
-        Long targetUserId = request.userId();
-        if (currentUserId.equals(targetUserId)) {
-            throw new AppException(ErrorCode.BAD_REQUEST, "Không thể tạo hội thoại 1-1 với chính mình.");
+        if (request == null) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Vui lòng nhập mã sinh viên/giảng viên hoặc chọn người dùng.");
         }
 
-        String directKey = buildDirectKey(currentUserId, targetUserId);
+        Long requestedUserId = request.userId();
+        String requestedUserCode = StringUtils.hasText(request.userCode()) ? request.userCode().trim() : null;
+        if (requestedUserId == null && requestedUserCode == null) {
+            throw new AppException(ErrorCode.VALIDATION_ERROR, "Vui lòng nhập mã sinh viên/giảng viên hoặc chọn người dùng.");
+        }
+        if (requestedUserId != null && requestedUserId <= 0) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Mã người dùng không hợp lệ.");
+        }
 
-        // Fast path inside read-only transaction
-        ConversationResponse existing = transactionTemplate.execute(status -> {
+        // Fast path inside read-only transaction: resolve target user + check existing conversation
+        DirectLookupResult lookup = transactionTemplate.execute(status -> {
             status.setRollbackOnly();
-            User targetUser = userRepository.findById(targetUserId)
-                    .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+            User targetUser = resolveTargetUser(requestedUserId, requestedUserCode);
+            if (currentUserId.equals(targetUser.getId())) {
+                throw new AppException(ErrorCode.BAD_REQUEST, "Không thể tạo hội thoại 1-1 với chính mình.");
+            }
             if (targetUser.getStatus() != UserStatus.ACTIVE) {
                 throw new AppException(ErrorCode.UNPROCESSABLE_ENTITY, "Tài khoản người nhận hiện đang bị khóa.");
             }
-            return conversationRepository.findByDirectKey(directKey)
+            String directKey = buildDirectKey(currentUserId, targetUser.getId());
+            ConversationResponse existing = conversationRepository.findByDirectKey(directKey)
                     .map(conv -> buildDirectConversationResponse(conv, currentUserId, targetUser))
                     .orElse(null);
+            return new DirectLookupResult(targetUser.getId(), directKey, existing);
         });
-        if (existing != null) {
-            return existing;
+        if (lookup != null && lookup.existing() != null) {
+            return lookup.existing();
         }
+
+        Long targetUserId = lookup.targetUserId();
+        String directKey = lookup.directKey();
 
         try {
             return transactionTemplate.execute(status -> {
@@ -187,6 +279,21 @@ public class ChatServiceImpl implements ChatService {
                 return buildDirectConversationResponse(conv, currentUserId, targetUser);
             });
         }
+    }
+
+    private User resolveTargetUser(Long requestedUserId, String requestedUserCode) {
+        if (requestedUserId != null) {
+            return userRepository.findById(requestedUserId)
+                    .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        }
+        return userRepository.findByUserCodeIgnoreCase(requestedUserCode)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.USER_NOT_FOUND,
+                        "Không tìm thấy người dùng có mã: " + requestedUserCode
+                ));
+    }
+
+    private record DirectLookupResult(Long targetUserId, String directKey, ConversationResponse existing) {
     }
 
     @Override

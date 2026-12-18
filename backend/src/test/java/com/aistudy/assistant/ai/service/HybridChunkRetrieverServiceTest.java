@@ -4,6 +4,7 @@ import com.aistudy.assistant.ai.entity.MaterialChunkEmbedding;
 import com.aistudy.assistant.ai.integration.GeminiClientService;
 import com.aistudy.assistant.ai.repository.MaterialChunkEmbeddingRepository;
 import com.aistudy.assistant.ai.service.ChunkGroundingService.ChunkCandidate;
+import com.aistudy.assistant.ai.service.ChunkRetrieverService.RetrievalResult;
 import com.aistudy.assistant.learning.entity.MaterialChunk;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +17,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,15 +31,18 @@ class HybridChunkRetrieverServiceTest {
     @Mock
     private GeminiClientService geminiClientService;
 
+    private AiRagCacheService ragCacheService;
     private HybridChunkRetrieverServiceImpl retrieverService;
 
     @BeforeEach
     void setUp() {
+        ragCacheService = new AiRagCacheService();
         retrieverService = new HybridChunkRetrieverServiceImpl(
                 embeddingRepository,
                 geminiClientService,
                 new ChunkGroundingService(),
                 new ObjectMapper(),
+                ragCacheService,
                 0.45
         );
     }
@@ -110,5 +117,43 @@ class HybridChunkRetrieverServiceTest {
 
         assertEquals(1, result.size());
         assertEquals(102L, result.get(0).chunkId());
+    }
+
+    @Test
+    @DisplayName("retrieveRelevantChunksWithStats caches query vector and material embeddings, and reloads after eviction")
+    void retrieveRelevantChunksWithStats_CachesAndEvicts() {
+        ChunkCandidate chunk = new ChunkCandidate(
+                101L, 42L, "Mang-may-tinh.pdf", 4, 4,
+                "TCP kiểm soát tắc nghẽn bằng Slow Start.", 0
+        );
+        MaterialChunkEmbedding emb = MaterialChunkEmbedding.builder()
+                .chunk(MaterialChunk.builder().id(101L).build())
+                .embeddingJson("[1.0, 0.0, 0.0]")
+                .build();
+
+        when(geminiClientService.isConfigured()).thenReturn(true);
+        when(geminiClientService.getEmbeddingModel()).thenReturn("text-embedding-004");
+        when(embeddingRepository.findByChunkIdIn(List.of(101L))).thenReturn(List.of(emb));
+        when(geminiClientService.embedText("TCP Slow Start")).thenReturn(new float[]{1.0f, 0.0f, 0.0f});
+
+        RetrievalResult first = retrieverService.retrieveRelevantChunksWithStats("TCP Slow Start", List.of(chunk), 5);
+        assertFalse(first.anyCacheHit());
+        assertEquals(1, first.chunks().size());
+
+        // Second call with different whitespace/casing should hit BOTH query cache and material embedding cache
+        RetrievalResult second = retrieverService.retrieveRelevantChunksWithStats("  tcp   slow start ", List.of(chunk), 5);
+        assertTrue(second.queryEmbeddingCacheHit());
+        assertTrue(second.chunkEmbeddingCacheHit());
+        assertEquals(1, second.chunks().size());
+
+        verify(geminiClientService, times(1)).embedText("TCP Slow Start");
+        verify(embeddingRepository, times(1)).findByChunkIdIn(List.of(101L));
+
+        // Evict material -> DB query should happen again, while query embedding stays cached
+        ragCacheService.evictMaterial(42L);
+        RetrievalResult third = retrieverService.retrieveRelevantChunksWithStats("tcp slow start", List.of(chunk), 5);
+        assertTrue(third.queryEmbeddingCacheHit());
+        assertFalse(third.chunkEmbeddingCacheHit());
+        verify(embeddingRepository, times(2)).findByChunkIdIn(List.of(101L));
     }
 }

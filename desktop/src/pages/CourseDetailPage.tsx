@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     AlertCircle,
     ArrowLeft,
@@ -13,6 +13,8 @@ import {
     FileText,
     FolderPlus,
     Layers,
+    Lightbulb,
+    MessageSquare,
     Play,
     Plus,
     RefreshCw,
@@ -21,6 +23,7 @@ import {
     UploadCloud,
     X
 } from "lucide-react";
+import { CourseChatTab, CourseExplainTab, CourseSummaryTab } from "../components/course/CourseAiTabs";
 import learningService from "../services/learningService";
 import quizService from "../services/quizService";
 import {
@@ -29,10 +32,12 @@ import {
     Material,
     MaterialCategory,
     QuizDifficulty,
+    QuizQuestionPreview,
     QuizSummary,
     Topic
 } from "../types";
 import { useAiJob } from "../hooks/useAiJob";
+import { QuizLivePreview } from "../components/ai/QuizLivePreview";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Card, CardContent } from "../components/ui/card";
@@ -41,12 +46,47 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { formatFileSize, getMaterialCategoryLabel, getQuizDifficultyLabel } from "../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
+
+type CourseTabKey = "materials" | "summary" | "chat" | "explain";
+const VALID_COURSE_TABS: readonly CourseTabKey[] = ["materials", "summary", "chat", "explain"];
+
+function parseCourseTabParam(raw: string | null): CourseTabKey {
+    if (raw && (VALID_COURSE_TABS as readonly string[]).includes(raw)) {
+        return raw as CourseTabKey;
+    }
+    return "materials";
+}
 
 export const CourseDetailPage: React.FC = () => {
     const { courseId } = useParams<{ courseId: string }>();
+    const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
     const id = Number(courseId);
+
+    const [activeTab, setActiveTab] = useState<CourseTabKey>(() =>
+        parseCourseTabParam(searchParams.get("tab"))
+    );
+
+    useEffect(() => {
+        const tabFromUrl = searchParams.get("tab");
+        if (tabFromUrl && (VALID_COURSE_TABS as readonly string[]).includes(tabFromUrl)) {
+            setActiveTab(tabFromUrl as CourseTabKey);
+        }
+    }, [searchParams]);
+
+    const handleTabChange = (tab: CourseTabKey) => {
+        setActiveTab(tab);
+        const nextParams = new URLSearchParams(searchParams);
+        if (tab === "materials") {
+            nextParams.delete("tab");
+        } else {
+            nextParams.set("tab", tab);
+        }
+        setSearchParams(nextParams, { replace: true });
+    };
 
     const [course, setCourse] = useState<CourseDetail | null>(null);
     const [materials, setMaterials] = useState<Material[]>([]);
@@ -90,19 +130,23 @@ export const CourseDetailPage: React.FC = () => {
 
     // AI Job Hook for Quiz Generation
     const {
-        jobId: quizJobId,
         isLoading: isQuizJobLoading,
         progressText: quizProgressText,
+        stageMessage: quizStageMessage,
+        streamedItems: quizStreamedItems,
+        completedCount: quizCompletedCount,
+        totalExpected: quizTotalExpected,
         startJob: startQuizJob,
-        cancel: cancelQuizJob
-    } = useAiJob(null, {
-        onCompleted: () => {
+        cancel: cancelQuizJob,
+        reset: resetQuizJob
+    } = useAiJob<QuizQuestionPreview>(null, {
+        onCompleted: async () => {
             toast.success("Tạo bài kiểm tra AI thành công!");
             setIsQuizModalOpen(false);
-            void fetchQuizzes();
+            await fetchQuizzes();
         },
         onError: (errMsg) => {
-            toast.error(errMsg);
+            toast.error(getFriendlyErrorMessage(errMsg, "Không thể tạo bài Quiz. Vui lòng thử lại."));
         }
     });
 
@@ -119,7 +163,7 @@ export const CourseDetailPage: React.FC = () => {
             setQuizzes(quizzesData.items);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải chi tiết khóa học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải chi tiết khóa học."));
         } finally {
             setIsLoading(false);
         }
@@ -212,7 +256,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             setIsChapterModalOpen(false);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác chương thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác chương thất bại."));
         }
     };
 
@@ -231,7 +275,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             toast.success("Đã xóa chương.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa chương thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa chương thất bại."));
         }
     };
 
@@ -306,7 +350,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             setIsTopicModalOpen(false);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác chủ đề thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác chủ đề thất bại."));
         }
     };
 
@@ -333,7 +377,7 @@ export const CourseDetailPage: React.FC = () => {
             }
             toast.success("Đã xóa chủ đề.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa chủ đề thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa chủ đề thất bại."));
         }
     };
 
@@ -376,7 +420,7 @@ export const CourseDetailPage: React.FC = () => {
             setIsUploadModalOpen(false);
             setUploadFile(null);
         } catch (err: unknown) {
-            setUploadError(err instanceof Error ? err.message : "Tải lên tài liệu thất bại.");
+            setUploadError(getFriendlyErrorMessage(err, "Tải lên tài liệu thất bại."));
         } finally {
             setIsUploading(false);
         }
@@ -388,9 +432,9 @@ export const CourseDetailPage: React.FC = () => {
             setMaterials((prev) =>
                 prev.map((m) => (m.id === materialId ? { ...m, status: "EXTRACTING" } : m))
             );
-            toast.info("Đã yêu cầu trích xuất lại văn bản.");
+            toast.info("Đã gửi yêu cầu đọc lại nội dung tài liệu.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể kích hoạt trích xuất lại.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể đọc lại tài liệu. Vui lòng thử lại."));
         }
     };
 
@@ -402,7 +446,7 @@ export const CourseDetailPage: React.FC = () => {
             setMaterials((prev) => prev.filter((m) => m.id !== material.id));
             toast.success("Đã xóa tài liệu.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa tài liệu thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa tài liệu thất bại."));
         }
     };
 
@@ -410,6 +454,7 @@ export const CourseDetailPage: React.FC = () => {
     // AI Quiz Generation
     // -------------------------------------------------------------
     const handleOpenGenerateQuiz = () => {
+        resetQuizJob();
         setQuizTitle(`Quiz ${course?.name || "Môn học"}`);
         setQuizDifficulty("MEDIUM");
         setQuizQuestionCount(10);
@@ -427,7 +472,7 @@ export const CourseDetailPage: React.FC = () => {
             return;
         }
         if (quizSelectedMaterialIds.length === 0) {
-            toast.error("Vui lòng chọn ít nhất 1 tài liệu đã trích xuất.");
+            toast.error("Vui lòng chọn ít nhất 1 tài liệu đã sẵn sàng học.");
             return;
         }
 
@@ -442,7 +487,7 @@ export const CourseDetailPage: React.FC = () => {
             });
             startQuizJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Yêu cầu tạo quiz thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Yêu cầu tạo Quiz thất bại."));
         }
     };
 
@@ -475,66 +520,123 @@ export const CourseDetailPage: React.FC = () => {
     }
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
             {/* Top Navigation & Course Header */}
-            <div>
-                <button
-                    onClick={() => navigate("/courses")}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition mb-3"
+            <div className="space-y-3 pb-4 border-b border-border">
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate("/ai-materials")}
+                    className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     <span>Quay lại danh sách khóa học</span>
-                </button>
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2.5">
-                            <h1 className="text-2xl font-bold text-slate-900">{course.name}</h1>
-                            <Badge variant="outline" className="text-xs">
-                                Phiên bản #{course.version}
-                            </Badge>
-                        </div>
-                        <p className="text-sm text-slate-500 max-w-2xl">
+                </Button>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1 min-w-0 flex-1">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground min-w-0 break-words">
+                            {course.name}
+                        </h1>
+                        <p className="text-sm text-muted-foreground max-w-2xl">
                             {course.description || "Chưa có mô tả cho khóa học này."}
                         </p>
                     </div>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
                         <Button
                             variant="secondary"
+                            size="sm"
                             onClick={handleOpenGenerateQuiz}
                             className="gap-2"
                         >
-                            <Sparkles className="w-4 h-4" />
+                            <Sparkles className="w-4 h-4 shrink-0" />
                             <span>Tạo Quiz bằng AI</span>
                         </Button>
                         <Button
+                            size="sm"
                             onClick={() => setIsUploadModalOpen(true)}
                             className="gap-2"
                         >
-                            <UploadCloud className="w-4 h-4" />
+                            <UploadCloud className="w-4 h-4 shrink-0" />
                             <span>Tải tài liệu</span>
                         </Button>
                     </div>
                 </div>
             </div>
 
-            {/* Main Content Layout: Sidebar Tree + Content */}
+            {/* Tabs Header (matching ClassDetailPage style) */}
+            <div className="flex border-b border-slate-200 space-x-1 sm:space-x-4 overflow-x-auto text-sm font-semibold">
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("materials")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "materials"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Tài liệu môn học</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                        {materials.length}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("summary")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "summary"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>AI tóm tắt</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("chat")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "chat"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <MessageSquare className="w-4 h-4 shrink-0" />
+                    <span>Hỏi đáp</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("explain")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "explain"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <Lightbulb className="w-4 h-4 shrink-0" />
+                    <span>Giải thích nhanh</span>
+                </button>
+            </div>
+
+            {/* Tab 1: Tài liệu môn học */}
+            {activeTab === "materials" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Left 4 Cols: Chapter & Topic Tree */}
                 <div className="lg:col-span-4 space-y-4">
                     <Card>
                         <CardContent className="p-4 space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                                <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                                    <Layers className="w-4 h-4 text-primary" />
-                                    <span>Chương & Chủ đề</span>
+                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2 min-w-0">
+                                    <Layers className="w-4 h-4 text-primary shrink-0" />
+                                    <span className="truncate">Chương & Chủ đề</span>
                                 </h3>
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={handleOpenCreateChapter}
-                                    className="h-7 px-2 text-xs text-primary gap-1"
+                                    className="h-7 px-2 text-xs text-primary gap-1 shrink-0"
                                 >
-                                    <Plus className="w-3.5 h-3.5" />
+                                    <Plus className="w-3.5 h-3.5 shrink-0" />
                                     <span>Thêm chương</span>
                                 </Button>
                             </div>
@@ -545,14 +647,14 @@ export const CourseDetailPage: React.FC = () => {
                                     setSelectedChapterId(null);
                                     setSelectedTopicId(null);
                                 }}
-                                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between transition ${
+                                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2 transition ${
                                     selectedChapterId === null && selectedTopicId === null
                                         ? "bg-primary text-white"
                                         : "text-slate-700 hover:bg-slate-100"
                                 }`}
                             >
-                                <span>Tất cả tài liệu môn học</span>
-                                <span className="opacity-80">({materials.length})</span>
+                                <span className="min-w-0 flex-1 truncate">Tất cả tài liệu môn học</span>
+                                <span className="opacity-80 shrink-0 whitespace-nowrap">({materials.length})</span>
                             </button>
 
                             {/* Chapters List */}
@@ -585,11 +687,11 @@ export const CourseDetailPage: React.FC = () => {
                                                                 : "text-slate-800 hover:bg-slate-50"
                                                         }`}
                                                     >
-                                                        <div className="flex items-center gap-2 min-w-0">
-                                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                                                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0 whitespace-nowrap">
                                                                 #{chapter.position}
                                                             </span>
-                                                            <span className="text-xs truncate font-medium">
+                                                            <span className="text-xs truncate font-medium min-w-0 flex-1">
                                                                 {chapter.title}
                                                             </span>
                                                         </div>
@@ -640,16 +742,16 @@ export const CourseDetailPage: React.FC = () => {
                                                                                 setSelectedChapterId(chapter.id);
                                                                                 setSelectedTopicId(topic.id);
                                                                             }}
-                                                                            className={`px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-xs cursor-pointer transition ${
+                                                                            className={`group px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-xs cursor-pointer transition ${
                                                                                 isSelectedTopic
                                                                                     ? "bg-primary text-white font-medium"
                                                                                     : "text-slate-600 hover:bg-slate-200/60"
                                                                             }`}
                                                                         >
-                                                                            <span className="truncate pl-2 border-l-2 border-slate-300">
+                                                                            <span className="truncate pl-2 border-l-2 border-slate-300 min-w-0 flex-1">
                                                                                 {topic.title}
                                                                             </span>
-                                                                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
+                                                                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 shrink-0">
                                                                                 <button
                                                                                     onClick={(e) => handleOpenEditTopic(topic, chapter.id, e)}
                                                                                     className="p-0.5 hover:text-slate-900"
@@ -679,25 +781,25 @@ export const CourseDetailPage: React.FC = () => {
                     {/* AI Quizzes Card */}
                     <Card>
                         <CardContent className="p-4 space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                                <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                                    <Sparkles className="w-4 h-4 text-amber-500" />
-                                    <span>Bộ Quiz môn học</span>
+                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2 min-w-0">
+                                    <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                                    <span className="truncate">Bộ Quiz môn học</span>
                                 </h3>
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={handleOpenGenerateQuiz}
-                                    className="h-7 px-2 text-xs text-primary gap-1"
+                                    className="h-7 px-2 text-xs text-primary gap-1 shrink-0"
                                 >
-                                    <Plus className="w-3.5 h-3.5" />
+                                    <Plus className="w-3.5 h-3.5 shrink-0" />
                                     <span>Tạo mới</span>
                                 </Button>
                             </div>
 
                             {quizzes.length === 0 ? (
                                 <p className="text-xs text-slate-400 py-3 text-center">
-                                    Chưa có bài quiz nào. Nhấn "Tạo Quiz bằng AI" để tự động sinh câu hỏi trắc nghiệm.
+                                    Chưa có bài Quiz nào. Nhấn "Tạo Quiz bằng AI" để tự động sinh câu hỏi trắc nghiệm.
                                 </p>
                             ) : (
                                 <div className="space-y-2">
@@ -706,11 +808,11 @@ export const CourseDetailPage: React.FC = () => {
                                             key={quiz.id}
                                             className="p-2.5 rounded-lg border border-slate-200 bg-white hover:border-primary/40 transition flex items-center justify-between gap-2"
                                         >
-                                            <div className="min-w-0">
+                                            <div className="min-w-0 flex-1">
                                                 <p className="text-xs font-semibold text-slate-900 truncate">
                                                     {quiz.title}
                                                 </p>
-                                                <div className="flex items-center gap-2 mt-1">
+                                                <div className="flex items-center gap-2 mt-1 flex-wrap">
                                                     <Badge
                                                         variant={
                                                             quiz.difficulty === "EASY"
@@ -719,15 +821,11 @@ export const CourseDetailPage: React.FC = () => {
                                                                 ? "danger"
                                                                 : "warning"
                                                         }
-                                                        className="text-[10px] py-0 px-1.5"
+                                                        className="text-[10px] py-0 px-1.5 whitespace-nowrap"
                                                     >
-                                                        {quiz.difficulty === "EASY"
-                                                            ? "Dễ"
-                                                            : quiz.difficulty === "HARD"
-                                                            ? "Khó"
-                                                            : "Vừa"}
+                                                        {getQuizDifficultyLabel(quiz.difficulty)}
                                                     </Badge>
-                                                    <span className="text-[11px] text-slate-500">
+                                                    <span className="text-[11px] text-slate-500 whitespace-nowrap">
                                                         {quiz.questionCount} câu
                                                     </span>
                                                 </div>
@@ -738,7 +836,7 @@ export const CourseDetailPage: React.FC = () => {
                                                 onClick={() => navigate(`/quizzes/${quiz.id}/take`)}
                                                 className="gap-1 h-8 text-xs shrink-0"
                                             >
-                                                <Play className="w-3 h-3 text-emerald-600 fill-emerald-600" />
+                                                <Play className="w-3 h-3 text-emerald-600 fill-emerald-600 shrink-0" />
                                                 <span>Làm bài</span>
                                             </Button>
                                         </div>
@@ -754,19 +852,19 @@ export const CourseDetailPage: React.FC = () => {
                     <Card>
                         <CardContent className="p-6">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
-                                <div>
+                                <div className="min-w-0 flex-1">
                                     <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                        <FileText className="w-5 h-5 text-primary" />
-                                        <span>
+                                        <FileText className="w-5 h-5 text-primary shrink-0" />
+                                        <span className="min-w-0 flex-1 truncate">
                                             {selectedTopicId
-                                                ? `Tài liệu: ${allTopics.find((t) => t.id === selectedTopicId)?.title}`
+                                                ? `Tài liệu: ${allTopics.find((t) => t.id === selectedTopicId)?.title || "Tài liệu học tập"}`
                                                 : selectedChapterId
                                                 ? `Tài liệu trong chương`
                                                 : "Toàn bộ tài liệu môn học"}
                                         </span>
                                     </h2>
                                     <p className="text-xs text-slate-500 mt-0.5">
-                                        Danh sách tài liệu đã trích xuất, sẵn sàng cho tóm tắt và hỏi đáp AI
+                                        Danh sách tài liệu đã sẵn sàng cho tóm tắt và hỏi đáp AI
                                     </p>
                                 </div>
                                 <Button
@@ -774,7 +872,7 @@ export const CourseDetailPage: React.FC = () => {
                                     onClick={() => setIsUploadModalOpen(true)}
                                     className="gap-2 shrink-0"
                                 >
-                                    <UploadCloud className="w-4 h-4" />
+                                    <UploadCloud className="w-4 h-4 shrink-0" />
                                     <span>Tải tài liệu mới</span>
                                 </Button>
                             </div>
@@ -783,14 +881,14 @@ export const CourseDetailPage: React.FC = () => {
                                 <EmptyState
                                     icon={<FileText className="w-8 h-8 text-slate-400" />}
                                     title="Chưa có tài liệu nào"
-                                    description="Tải lên tài liệu dạng PDF, DOCX hoặc TXT để AI trích xuất nội dung và hỗ trợ học tập."
+                                    description="Tải lên tài liệu dạng PDF, DOCX hoặc TXT để AI đọc nội dung và hỗ trợ học tập."
                                     action={
                                         <Button
                                             size="sm"
                                             onClick={() => setIsUploadModalOpen(true)}
                                             className="gap-2"
                                         >
-                                            <UploadCloud className="w-4 h-4" />
+                                            <UploadCloud className="w-4 h-4 shrink-0" />
                                             <span>Tải tài liệu ngay</span>
                                         </Button>
                                     }
@@ -808,56 +906,41 @@ export const CourseDetailPage: React.FC = () => {
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {filteredMaterials.map((mat) => {
-                                                const formatBytes = (bytes: number) => {
-                                                    if (bytes < 1024) return `${bytes} B`;
-                                                    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-                                                    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-                                                };
-
-                                                const categoryName: Record<string, string> = {
-                                                    SLIDE: "Bài giảng",
-                                                    LECTURE_NOTE: "Ghi chú",
-                                                    TEXTBOOK: "Giáo trình",
-                                                    EXERCISE: "Bài tập",
-                                                    OTHER: "Khác"
-                                                };
-
-                                                return (
+                                            {filteredMaterials.map((mat) => (
                                                     <TableRow key={mat.id} className="hover:bg-slate-50/80">
-                                                        <TableCell className="font-medium text-slate-900 max-w-xs truncate">
-                                                            <div className="flex items-center gap-2">
+                                                        <TableCell className="font-medium text-slate-900 max-w-xs">
+                                                            <div className="flex items-center gap-2 min-w-0">
                                                                 <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-                                                                <span title={mat.fileName}>{mat.fileName}</span>
+                                                                <span className="truncate min-w-0 flex-1" title={mat.fileName}>{mat.fileName}</span>
                                                             </div>
                                                         </TableCell>
                                                         <TableCell>
-                                                            <span className="text-xs text-slate-600">
-                                                                {categoryName[mat.category] || mat.category}
+                                                            <span className="text-xs text-slate-600 whitespace-nowrap">
+                                                                {getMaterialCategoryLabel(mat.category)}
                                                             </span>
                                                         </TableCell>
                                                         <TableCell>
                                                             {mat.status === "EXTRACTED" ? (
-                                                                <Badge variant="success" className="gap-1 text-[11px]">
-                                                                    <CheckCircle2 className="w-3 h-3" />
-                                                                    <span>Sẵn sàng</span>
+                                                                <Badge variant="success" className="gap-1 text-[11px] whitespace-nowrap">
+                                                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                                                    <span>Đã sẵn sàng học</span>
                                                                 </Badge>
                                                             ) : mat.status === "EXTRACTING" ? (
-                                                                <Badge variant="warning" className="gap-1 text-[11px] animate-pulse">
-                                                                    <RefreshCw className="w-3 h-3 animate-spin" />
-                                                                    <span>Đang trích xuất</span>
+                                                                <Badge variant="warning" className="gap-1 text-[11px] animate-pulse whitespace-nowrap">
+                                                                    <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
+                                                                    <span>Đang đọc nội dung tài liệu...</span>
                                                                 </Badge>
                                                             ) : (
                                                                 <div className="flex items-center gap-1.5">
-                                                                    <Badge variant="danger" className="gap-1 text-[11px]">
-                                                                        <AlertCircle className="w-3 h-3" />
-                                                                        <span>Lỗi trích xuất</span>
+                                                                    <Badge variant="danger" className="gap-1 text-[11px] whitespace-nowrap">
+                                                                        <AlertCircle className="w-3 h-3 shrink-0" />
+                                                                        <span>Không đọc được tệp</span>
                                                                     </Badge>
                                                                     <Button
                                                                         variant="ghost"
                                                                         size="sm"
                                                                         onClick={() => handleReextractMaterial(mat.id)}
-                                                                        className="h-6 w-6 p-0 text-slate-500 hover:text-primary"
+                                                                        className="h-6 w-6 p-0 text-slate-500 hover:text-primary shrink-0"
                                                                         title="Thử lại"
                                                                     >
                                                                         <RefreshCw className="w-3 h-3" />
@@ -865,8 +948,8 @@ export const CourseDetailPage: React.FC = () => {
                                                                 </div>
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="text-xs text-slate-500">
-                                                            {formatBytes(mat.sizeBytes)}
+                                                        <TableCell className="text-xs text-slate-500 whitespace-nowrap tabular-nums">
+                                                            {formatFileSize(mat.sizeBytes)}
                                                         </TableCell>
                                                         <TableCell className="text-right">
                                                             <div className="flex items-center justify-end gap-1.5">
@@ -874,9 +957,9 @@ export const CourseDetailPage: React.FC = () => {
                                                                     <Button
                                                                         size="sm"
                                                                         onClick={() => navigate(`/materials/${mat.id}`)}
-                                                                        className="h-8 gap-1.5 text-xs"
+                                                                        className="h-8 gap-1.5 text-xs shrink-0"
                                                                     >
-                                                                        <Sparkles className="w-3.5 h-3.5" />
+                                                                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                                                         <span>Học với AI</span>
                                                                     </Button>
                                                                 )}
@@ -901,8 +984,7 @@ export const CourseDetailPage: React.FC = () => {
                                                             </div>
                                                         </TableCell>
                                                     </TableRow>
-                                                );
-                                            })}
+                                            ))}
                                         </TableBody>
                                     </Table>
                                 </div>
@@ -911,6 +993,34 @@ export const CourseDetailPage: React.FC = () => {
                     </Card>
                 </div>
             </div>
+            )}
+
+            {/* Tab 2: AI tóm tắt */}
+            {activeTab === "summary" && (
+                <CourseSummaryTab
+                    courseId={id}
+                    materials={materials}
+                    onGoToMaterials={() => handleTabChange("materials")}
+                />
+            )}
+
+            {/* Tab 3: Hỏi đáp */}
+            {activeTab === "chat" && (
+                <CourseChatTab
+                    courseId={id}
+                    materials={materials}
+                    onGoToMaterials={() => handleTabChange("materials")}
+                />
+            )}
+
+            {/* Tab 4: Giải thích nhanh */}
+            {activeTab === "explain" && (
+                <CourseExplainTab
+                    courseId={id}
+                    materials={materials}
+                    onGoToMaterials={() => handleTabChange("materials")}
+                />
+            )}
 
             {/* Modal: Chapter Create/Edit */}
             {isChapterModalOpen && (
@@ -1030,17 +1140,17 @@ export const CourseDetailPage: React.FC = () => {
             {isUploadModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-md bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
-                        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                <UploadCloud className="w-5 h-5 text-primary" />
-                                <span>Tải lên tài liệu học tập</span>
+                        <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
+                                <UploadCloud className="w-5 h-5 text-primary shrink-0" />
+                                <span className="truncate">Tải lên tài liệu học tập</span>
                             </h2>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => !isUploading && setIsUploadModalOpen(false)}
                                 disabled={isUploading}
-                                className="h-7 w-7 p-0"
+                                className="h-7 w-7 p-0 shrink-0"
                             >
                                 <X className="w-4 h-4" />
                             </Button>
@@ -1075,11 +1185,11 @@ export const CourseDetailPage: React.FC = () => {
                                     disabled={isUploading}
                                     className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                 >
-                                    <option value="SLIDE">Bài giảng (Slide)</option>
-                                    <option value="LECTURE_NOTE">Ghi chú bài học (Lecture Note)</option>
-                                    <option value="TEXTBOOK">Giáo trình / Sách (Textbook)</option>
-                                    <option value="EXERCISE">Bài tập & Đáp án (Exercise)</option>
-                                    <option value="OTHER">Tài liệu khác (Other)</option>
+                                    <option value="SLIDE">Bài giảng</option>
+                                    <option value="LECTURE_NOTE">Ghi chú bài học</option>
+                                    <option value="TEXTBOOK">Giáo trình / Sách</option>
+                                    <option value="EXERCISE">Bài tập & Đáp án</option>
+                                    <option value="OTHER">Tài liệu khác</option>
                                 </select>
                             </div>
 
@@ -1138,22 +1248,43 @@ export const CourseDetailPage: React.FC = () => {
             {/* Modal: AI Quiz Generator */}
             {isQuizModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
-                    <div className="w-full max-w-lg bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
-                        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                <Sparkles className="w-5 h-5 text-amber-500" />
-                                <span>Sinh bài kiểm tra trắc nghiệm bằng AI</span>
+                    <div
+                        className={`w-full ${
+                            isQuizJobLoading ? "max-w-2xl" : "max-w-lg"
+                        } bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden transition-all duration-200`}
+                    >
+                        <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
+                                <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
+                                <span className="truncate">
+                                    {isQuizJobLoading
+                                        ? `Đang tạo: ${quizTitle}`
+                                        : "Sinh bài kiểm tra trắc nghiệm bằng AI"}
+                                </span>
                             </h2>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => !isQuizJobLoading && setIsQuizModalOpen(false)}
                                 disabled={isQuizJobLoading}
-                                className="h-7 w-7 p-0"
+                                className="h-7 w-7 p-0 shrink-0"
                             >
                                 <X className="w-4 h-4" />
                             </Button>
                         </div>
+
+                        {isQuizJobLoading ? (
+                            <div className="p-6 space-y-4">
+                                <QuizLivePreview
+                                    stageMessage={quizStageMessage}
+                                    progressText={quizProgressText}
+                                    items={quizStreamedItems}
+                                    completedCount={quizCompletedCount}
+                                    totalExpected={quizTotalExpected ?? quizQuestionCount}
+                                    onCancel={cancelQuizJob}
+                                />
+                            </div>
+                        ) : (
                         <form onSubmit={handleStartGenerateQuiz} className="p-6 space-y-4">
                             <div>
                                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1.5">
@@ -1164,7 +1295,6 @@ export const CourseDetailPage: React.FC = () => {
                                     value={quizTitle}
                                     onChange={(e) => setQuizTitle(e.target.value)}
                                     required
-                                    disabled={isQuizJobLoading}
                                 />
                             </div>
 
@@ -1176,7 +1306,6 @@ export const CourseDetailPage: React.FC = () => {
                                     <select
                                         value={quizQuestionCount}
                                         onChange={(e) => setQuizQuestionCount(Number(e.target.value))}
-                                        disabled={isQuizJobLoading}
                                         className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                     >
                                         <option value={5}>5 câu</option>
@@ -1192,7 +1321,6 @@ export const CourseDetailPage: React.FC = () => {
                                     <select
                                         value={quizDifficulty}
                                         onChange={(e) => setQuizDifficulty(e.target.value as QuizDifficulty)}
-                                        disabled={isQuizJobLoading}
                                         className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                     >
                                         <option value="EASY">Dễ (Khái niệm cơ bản)</option>
@@ -1208,10 +1336,9 @@ export const CourseDetailPage: React.FC = () => {
                                 </label>
                                 <Input
                                     type="text"
-                                    placeholder="Ví dụ: Kiểm soát tắc nghẽn, Sliding Window..."
+                                    placeholder="Ví dụ: Kiểm soát tắc nghẽn, Cửa sổ trượt..."
                                     value={quizTopic}
                                     onChange={(e) => setQuizTopic(e.target.value)}
-                                    disabled={isQuizJobLoading}
                                 />
                             </div>
 
@@ -1222,7 +1349,7 @@ export const CourseDetailPage: React.FC = () => {
                                 <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1.5 bg-slate-50/50">
                                     {materials.filter((m) => m.status === "EXTRACTED").length === 0 ? (
                                         <p className="text-xs text-slate-400 p-2 text-center">
-                                            Chưa có tài liệu nào ở trạng thái "Sẵn sàng" để sinh quiz.
+                                            Chưa có tài liệu nào ở trạng thái "Đã sẵn sàng học" để tạo Quiz.
                                         </p>
                                     ) : (
                                         materials
@@ -1237,7 +1364,6 @@ export const CourseDetailPage: React.FC = () => {
                                                         <input
                                                             type="checkbox"
                                                             checked={checked}
-                                                            disabled={isQuizJobLoading}
                                                             onChange={(e) => {
                                                                 if (e.target.checked) {
                                                                     setQuizSelectedMaterialIds((prev) => [...prev, mat.id]);
@@ -1247,9 +1373,9 @@ export const CourseDetailPage: React.FC = () => {
                                                                     );
                                                                 }
                                                             }}
-                                                            className="rounded border-slate-300 text-primary focus:ring-primary"
+                                                            className="rounded border-slate-300 text-primary focus:ring-primary shrink-0"
                                                         />
-                                                        <span className="truncate">{mat.fileName}</span>
+                                                        <span className="truncate min-w-0 flex-1">{mat.fileName}</span>
                                                     </label>
                                                 );
                                             })
@@ -1257,45 +1383,24 @@ export const CourseDetailPage: React.FC = () => {
                                 </div>
                             </div>
 
-                            {isQuizJobLoading && (
-                                <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2.5">
-                                        <Sparkles className="w-4 h-4 text-primary animate-spin" />
-                                        <span className="text-xs font-medium text-slate-800">
-                                            {quizProgressText}
-                                        </span>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={cancelQuizJob}
-                                        className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
-                                    >
-                                        Hủy tác vụ
-                                    </Button>
-                                </div>
-                            )}
-
                             <div className="pt-2 flex items-center justify-end gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"
                                     onClick={() => setIsQuizModalOpen(false)}
-                                    disabled={isQuizJobLoading}
                                 >
                                     Đóng
                                 </Button>
                                 <Button
                                     type="submit"
-                                    isLoading={isQuizJobLoading}
                                     className="gap-2"
                                 >
-                                    <Sparkles className="w-4 h-4" />
+                                    <Sparkles className="w-4 h-4 shrink-0" />
                                     <span>Tạo Quiz ngay</span>
                                 </Button>
                             </div>
                         </form>
+                        )}
                     </div>
                 </div>
             )}

@@ -22,6 +22,7 @@ public record ClassEventResponse(
         EventSource source,
         Integer version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        boolean googleMeetGenerated
 ) {
 }

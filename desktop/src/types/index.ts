@@ -295,6 +295,7 @@ export interface QuizQuestion {
     position: number;
     content: string;
     type: string;
+    explanation?: string | null;
     options: QuizOption[];
 }
 
@@ -308,10 +309,25 @@ export interface QuizDetail {
     questions: QuizQuestion[];
 }
 
+export interface UpdateQuizOptionInput {
+    id?: number;
+    label: string;
+    content: string;
+    correct: boolean;
+}
+
+export interface UpdateQuizQuestionInput {
+    id?: number;
+    content: string;
+    explanation?: string | null;
+    options: UpdateQuizOptionInput[];
+}
+
 export interface UpdateQuizRequest {
     title: string;
-    difficulty?: QuizDifficulty;
+    difficulty: QuizDifficulty;
     version: number;
+    questions?: UpdateQuizQuestionInput[];
 }
 
 export interface StartAttemptResponse {
@@ -606,4 +622,50 @@ export interface StudentDashboardData {
         remindAt?: string | null;
     }>;
     dueFlashcardsCount?: number;
+}
+
+// =============================================================================
+// Classroom Materials Sync Types
+// =============================================================================
+
+export interface ClassroomMaterialSyncItem {
+    classMaterialId: number;
+    classId: number;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    uploaderName: string | null;
+    createdAt: string;
+    alreadySynced: boolean;
+    syncedMaterialId: number | null;
+}
+
+export interface ClassroomSyncGroup {
+    classId: number;
+    className: string;
+    role: string;
+    totalCount: number;
+    unsyncedCount: number;
+    materials: ClassroomMaterialSyncItem[];
+}
+
+export interface ClassroomSyncPreviewResponse {
+    totalClassrooms: number;
+    totalMaterials: number;
+    unsyncedCount: number;
+    classrooms: ClassroomSyncGroup[];
+}
+
+export interface SyncClassMaterialsRequest {
+    classIds?: number[];
+    classMaterialIds?: number[];
+    targetCourseId?: number;
+}
+
+export interface SyncClassMaterialsResponse {
+    classroomCount: number;
+    syncedCount: number;
+    skippedCount: number;
+    extractionQueuedCount: number;
+    materialIds: number[];
 }

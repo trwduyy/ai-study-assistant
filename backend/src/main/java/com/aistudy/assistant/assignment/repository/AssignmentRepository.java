@@ -37,8 +37,10 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
         Long getTotalStudents();
     }
 
-    @EntityGraph(attributePaths = {"classroom", "creator"})
+    @EntityGraph(attributePaths = {"classroom", "creator", "quiz"})
     Optional<Assignment> findWithDetailsById(Long id);
+
+    long countByClassroomIdAndIsClassTestFalse(Long classId);
 
     @Query(
             value = """
@@ -46,6 +48,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
                         a.id,
                         a.classroom.id,
                         a.title,
+                        a.assignmentType,
+                        q.id,
+                        q.title,
                         a.maxScore,
                         a.openAt,
                         a.dueAt,
@@ -58,13 +63,16 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
                         a.createdAt
                     )
                     FROM Assignment a
+                    LEFT JOIN a.quiz q
                     LEFT JOIN Submission s ON s.assignment.id = a.id AND s.student.id = :studentId
                     WHERE a.classroom.id = :classId
+                      AND a.isClassTest = false
                     """,
             countQuery = """
                     SELECT COUNT(a)
                     FROM Assignment a
                     WHERE a.classroom.id = :classId
+                      AND a.isClassTest = false
                     """
     )
     Page<AssignmentSummaryResponse> findProjectedByClassIdAndStudent(
@@ -97,6 +105,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
                   com.aistudy.assistant.classroom.entity.ClassRole.OWNER_TEACHER,
                   com.aistudy.assistant.classroom.entity.ClassRole.CO_TEACHER
               )
+              AND a.isClassTest = false
               AND a.dueAt IS NOT NULL
               AND a.dueAt >= :now
             ORDER BY a.dueAt ASC, a.id ASC
@@ -123,6 +132,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
             WHERE sm.user.id = :studentId
               AND sm.status = com.aistudy.assistant.classroom.entity.ClassMemberStatus.ACTIVE
               AND sm.classRole = com.aistudy.assistant.classroom.entity.ClassRole.STUDENT
+              AND a.isClassTest = false
               AND a.dueAt IS NOT NULL
               AND a.dueAt >= :now
               AND NOT EXISTS (

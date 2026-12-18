@@ -70,7 +70,29 @@ public class AiFlashcardValidator {
 
             cards.add(new GeneratedFlashcard(front, back, sourceChunkId));
         }
-        return cards;
+        return validateCards(cards, allowedChunkIds);
+    }
+
+    public List<GeneratedFlashcard> validateCards(List<GeneratedFlashcard> cards, Set<Long> allowedChunkIds) {
+        if (cards == null || cards.isEmpty()) {
+            throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "AI không tạo được thẻ flashcard nào hợp lệ.");
+        }
+        List<GeneratedFlashcard> validated = new ArrayList<>(cards.size());
+        for (int index = 0; index < cards.size(); index++) {
+            GeneratedFlashcard card = cards.get(index);
+            if (card == null || !StringUtils.hasText(card.front())) {
+                throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "Thẻ thứ " + (index + 1) + " bị thiếu nội dung mặt trước (front).");
+            }
+            if (!StringUtils.hasText(card.back())) {
+                throw new AppException(ErrorCode.AI_OUTPUT_INVALID, "Thẻ thứ " + (index + 1) + " bị thiếu nội dung mặt sau (back).");
+            }
+            Long sourceChunkId = card.sourceChunkId();
+            if (sourceChunkId != null && allowedChunkIds != null && !allowedChunkIds.contains(sourceChunkId)) {
+                sourceChunkId = null;
+            }
+            validated.add(new GeneratedFlashcard(card.front().trim(), card.back().trim(), sourceChunkId));
+        }
+        return validated;
     }
 
     public Map<String, Object> buildFlashcardJsonSchema() {

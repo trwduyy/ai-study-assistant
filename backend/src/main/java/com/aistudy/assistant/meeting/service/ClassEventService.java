@@ -10,7 +10,11 @@ import java.time.Instant;
 
 public interface ClassEventService {
 
-    ClassEventResponse createClassEvent(Long classId, CreateClassEventRequest request);
+    default ClassEventResponse createClassEvent(Long classId, CreateClassEventRequest request) {
+        return createClassEvent(classId, request, null);
+    }
+
+    ClassEventResponse createClassEvent(Long classId, CreateClassEventRequest request, String idempotencyKey);
 
     Page<ClassEventResponse> getClassEvents(Long classId, Instant from, Instant to, Pageable pageable);
 

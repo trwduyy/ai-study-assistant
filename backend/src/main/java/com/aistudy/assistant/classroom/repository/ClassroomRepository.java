@@ -46,24 +46,37 @@ public interface ClassroomRepository extends JpaRepository<Classroom, Long> {
                     FROM Classroom c
                     JOIN c.owner o
                     WHERE (:status IS NULL OR c.status = :status)
+                      AND (:ownerId IS NULL OR o.id = :ownerId)
+                      AND (:subject IS NULL
+                           OR LOWER(COALESCE(c.subject, '')) LIKE LOWER(CONCAT('%', :subject, '%')))
                       AND (:keyword IS NULL
                            OR LOWER(c.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
                            OR LOWER(COALESCE(c.subject, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(c.code) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR LOWER(c.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                           OR LOWER(o.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                           OR LOWER(o.email) LIKE LOWER(CONCAT('%', :keyword, '%')))
                     """,
             countQuery = """
                     SELECT COUNT(c)
                     FROM Classroom c
+                    JOIN c.owner o
                     WHERE (:status IS NULL OR c.status = :status)
+                      AND (:ownerId IS NULL OR o.id = :ownerId)
+                      AND (:subject IS NULL
+                           OR LOWER(COALESCE(c.subject, '')) LIKE LOWER(CONCAT('%', :subject, '%')))
                       AND (:keyword IS NULL
                            OR LOWER(c.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
                            OR LOWER(COALESCE(c.subject, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(c.code) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR LOWER(c.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                           OR LOWER(o.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                           OR LOWER(o.email) LIKE LOWER(CONCAT('%', :keyword, '%')))
                     """
     )
     Page<AdminClassroomResponse> findProjectedAllForAdmin(
             @Param("status") ClassroomStatus status,
             @Param("keyword") String keyword,
+            @Param("subject") String subject,
+            @Param("ownerId") Long ownerId,
             Pageable pageable
     );
 

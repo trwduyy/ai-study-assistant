@@ -34,8 +34,10 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { PageHeader } from "../components/common/PageHeader";
 import { DateInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { Pagination } from "../components/ui/pagination";
 
 export const ClassesPage: React.FC = () => {
@@ -90,7 +92,7 @@ export const ClassesPage: React.FC = () => {
             }
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách lớp học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách lớp học."));
         } finally {
             setIsLoading(false);
         }
@@ -159,7 +161,7 @@ export const ClassesPage: React.FC = () => {
             toast.success("Tạo lớp học thành công!");
             void fetchClasses();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo lớp học thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo lớp học thất bại."));
         } finally {
             setIsSubmitting(false);
         }
@@ -197,7 +199,7 @@ export const ClassesPage: React.FC = () => {
             void fetchClasses();
             void fetchMyJoinRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể gửi yêu cầu tham gia lớp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể gửi yêu cầu tham gia lớp."));
         } finally {
             setIsJoining(false);
         }
@@ -241,42 +243,38 @@ export const ClassesPage: React.FC = () => {
     };
 
     return (
-        <div className="space-y-6 p-6 max-w-7xl mx-auto">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <GraduationCap className="w-7 h-7 text-primary" />
-                        {isTeacher ? "Quản lý Lớp học phần" : "Lớp học của tôi"}
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        {isTeacher
-                            ? "Theo dõi các lớp đang phụ trách, tạo lớp mới và quản lý sinh viên"
-                            : "Tham gia lớp học phần bằng mã lớp, xem tài liệu, bài tập và bảng tin"}
-                    </p>
-                </div>
-                <div className="flex items-center gap-3">
-                    {isTeacher ? (
+        <div className="space-y-6">
+            <PageHeader
+                title={isTeacher ? "Lớp của tôi" : "Lớp học"}
+                description={
+                    isTeacher
+                        ? "Theo dõi các lớp đang phụ trách, tạo lớp mới và quản lý sinh viên."
+                        : "Tham gia lớp học phần bằng mã lớp, xem tài liệu, bài tập và bảng tin."
+                }
+                actions={
+                    isTeacher ? (
                         <Button
                             variant="default"
+                            size="sm"
                             onClick={() => setIsCreateOpen(true)}
                             className="gap-2"
                         >
-                            <Plus className="w-4 h-4" />
-                            Tạo lớp mới
+                            <Plus className="w-4 h-4 shrink-0" />
+                            <span>Tạo lớp mới</span>
                         </Button>
                     ) : (
                         <Button
                             variant="default"
+                            size="sm"
                             onClick={() => setIsJoinOpen(true)}
                             className="gap-2 bg-teal-700 hover:bg-teal-800"
                         >
-                            <Plus className="w-4 h-4" />
-                            Tham gia lớp
+                            <Plus className="w-4 h-4 shrink-0" />
+                            <span>Tham gia lớp</span>
                         </Button>
-                    )}
-                </div>
-            </div>
+                    )
+                }
+            />
 
             {/* Filters Bar */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -291,7 +289,7 @@ export const ClassesPage: React.FC = () => {
                 </form>
 
                 <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <span className="text-xs text-slate-500 font-medium">Trạng thái:</span>
+                    <span className="text-xs text-slate-500 font-medium whitespace-nowrap">Trạng thái:</span>
                     <div className="flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs">
                         {(["ALL", "OPEN", "CLOSED", "ARCHIVED"] as const).map((st) => (
                             <button
@@ -300,7 +298,7 @@ export const ClassesPage: React.FC = () => {
                                     setStatusFilter(st);
                                     setPage(0);
                                 }}
-                                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                                className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                                     statusFilter === st
                                         ? "bg-white text-slate-900 shadow-sm"
                                         : "text-slate-500 hover:text-slate-900"
@@ -325,8 +323,8 @@ export const ClassesPage: React.FC = () => {
                     <CardContent className="p-4 space-y-3">
                         <div className="flex items-center justify-between">
                             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                <Clock className="w-4 h-4 text-teal-700" />
-                                <span>Yêu cầu tham gia lớp đã gửi ({myJoinRequests.length})</span>
+                                <Clock className="w-4 h-4 text-teal-700 shrink-0" />
+                                <span className="min-w-0 flex-1">Yêu cầu tham gia lớp đã gửi ({myJoinRequests.length})</span>
                             </h2>
                         </div>
                         <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
@@ -335,7 +333,7 @@ export const ClassesPage: React.FC = () => {
                                     key={req.id}
                                     className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                                 >
-                                    <div className="space-y-0.5 min-w-0">
+                                    <div className="space-y-0.5 min-w-0 flex-1">
                                         <p className="font-semibold text-slate-900 truncate">
                                             {req.className}
                                         </p>
@@ -393,12 +391,12 @@ export const ClassesPage: React.FC = () => {
                     action={
                         isTeacher ? (
                             <Button onClick={() => setIsCreateOpen(true)} className="gap-2">
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Tạo lớp mới
                             </Button>
                         ) : (
                             <Button onClick={() => setIsJoinOpen(true)} className="gap-2 bg-teal-700 hover:bg-teal-800">
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Tham gia lớp
                             </Button>
                         )
@@ -422,7 +420,7 @@ export const ClassesPage: React.FC = () => {
                                             {getStatusBadge(cls.status)}
                                             <Badge
                                                 variant="outline"
-                                                className={`text-[11px] font-medium ${
+                                                className={`text-[11px] font-medium whitespace-nowrap shrink-0 ${
                                                     isOwner
                                                         ? "text-primary border-primary/30 bg-blue-50/50"
                                                         : isCo
@@ -431,9 +429,9 @@ export const ClassesPage: React.FC = () => {
                                                 }`}
                                             >
                                                 {isOwner
-                                                    ? "Chủ nhiệm"
+                                                    ? "Giảng viên phụ trách"
                                                     : isCo
-                                                    ? "Đồng giảng dạy"
+                                                    ? "Giảng viên đồng giảng dạy"
                                                     : "Sinh viên"}
                                             </Badge>
                                         </div>
@@ -457,17 +455,17 @@ export const ClassesPage: React.FC = () => {
                                         </div>
 
                                         {/* Class Code pill */}
-                                        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between">
-                                            <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                                                <span className="text-slate-400">Mã lớp:</span>
-                                                <span className="font-mono font-bold tracking-wider text-slate-900">
+                                        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-1.5 text-xs text-slate-600 min-w-0">
+                                                <span className="text-slate-400 whitespace-nowrap">Mã lớp:</span>
+                                                <span className="font-mono font-bold tracking-wider text-slate-900 truncate">
                                                     {cls.code}
                                                 </span>
                                             </div>
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopyCode(cls.code, cls.id)}
-                                                className="p-1 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors"
+                                                className="p-1 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors shrink-0"
                                                 title="Sao chép mã lớp"
                                             >
                                                 {copiedClassId === cls.id ? (
@@ -479,20 +477,20 @@ export const ClassesPage: React.FC = () => {
                                         </div>
 
                                         {/* Meta info: Members & Teacher */}
-                                        <div className="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-                                            <span className="flex items-center gap-1">
-                                                <Users className="w-3.5 h-3.5" />
+                                        <div className="flex items-center justify-between gap-2 text-xs text-slate-500 pt-2 border-t border-slate-100">
+                                            <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                                                <Users className="w-3.5 h-3.5 shrink-0" />
                                                 <strong>{cls.memberCount}</strong> thành viên
                                             </span>
-                                            <span className="truncate max-w-[140px]" title={cls.ownerName}>
-                                                GV: {cls.ownerName}
+                                            <span className="truncate min-w-0" title={cls.ownerName || "Chưa cập nhật"}>
+                                                Giảng viên phụ trách: {cls.ownerName || "Chưa cập nhật"}
                                             </span>
                                         </div>
                                     </div>
 
                                     {/* Action button */}
-                                    <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between">
-                                        <span className="text-[11px] text-slate-400">
+                                    <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
+                                        <span className="text-[11px] text-slate-400 truncate min-w-0">
                                             {cls.startAt
                                                 ? `Bắt đầu: ${formatDate(cls.startAt)}`
                                                 : "Lớp học phần"}
@@ -501,10 +499,10 @@ export const ClassesPage: React.FC = () => {
                                             size="sm"
                                             variant="ghost"
                                             onClick={() => navigate(`/classes/${cls.id}`)}
-                                            className="text-xs font-semibold gap-1 text-primary hover:text-primary hover:bg-primary/10 h-8"
+                                            className="text-xs font-semibold gap-1 text-primary hover:text-primary hover:bg-primary/10 h-8 shrink-0"
                                         >
                                             <span>Vào lớp</span>
-                                            <ArrowRight className="w-3.5 h-3.5" />
+                                            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                                         </Button>
                                     </div>
                                 </Card>
@@ -557,12 +555,12 @@ export const ClassesPage: React.FC = () => {
                                 >
                                     {hasCopiedCode ? (
                                         <>
-                                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                            Đã chép
+                                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                            Đã sao chép
                                         </>
                                     ) : (
                                         <>
-                                            <Copy className="w-3.5 h-3.5" />
+                                            <Copy className="w-3.5 h-3.5 shrink-0" />
                                             Sao chép mã
                                         </>
                                     )}
@@ -675,8 +673,8 @@ export const ClassesPage: React.FC = () => {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Plus className="w-5 h-5 text-teal-700" />
-                            Tham gia lớp học
+                            <Plus className="w-5 h-5 text-teal-700 shrink-0" />
+                            <span>Tham gia lớp học</span>
                         </DialogTitle>
                     </DialogHeader>
 
@@ -703,8 +701,8 @@ export const ClassesPage: React.FC = () => {
 
                         <div className="p-3 rounded-lg bg-teal-50 border border-teal-100 text-xs text-teal-800 space-y-1">
                             <p className="font-semibold flex items-center gap-1.5">
-                                <Clock className="w-3.5 h-3.5" />
-                                Lưu ý xét duyệt:
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                                <span>Lưu ý xét duyệt:</span>
                             </p>
                             <p className="text-[11px] leading-relaxed">
                                 Sau khi gửi mã thành công, yêu cầu của bạn sẽ ở trạng thái chờ duyệt. Bạn chỉ có thể truy cập tài liệu và bài tập sau khi giảng viên chấp thuận.

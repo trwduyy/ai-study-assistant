@@ -19,7 +19,31 @@ export interface SubmitTestAttemptRequest {
 }
 
 export const testService = {
-    async createTest(classId: number, data: CreateClassTestRequest): Promise<ClassTest> {
+    async createTest(
+        classId: number,
+        data: CreateClassTestRequest,
+        files?: File[]
+    ): Promise<ClassTest> {
+        if (files && files.length > 0) {
+            const formData = new FormData();
+            formData.append(
+                "data",
+                new Blob([JSON.stringify(data)], { type: "application/json" })
+            );
+            files.forEach((file) => {
+                formData.append("files", file);
+            });
+
+            const response = await apiClient.post<ApiResponse<ClassTest>>(
+                `/classes/${classId}/tests`,
+                formData,
+                {
+                    headers: { "Content-Type": "multipart/form-data" }
+                }
+            );
+            return response.data.data;
+        }
+
         const response = await apiClient.post<ApiResponse<ClassTest>>(`/classes/${classId}/tests`, data);
         return response.data.data;
     },

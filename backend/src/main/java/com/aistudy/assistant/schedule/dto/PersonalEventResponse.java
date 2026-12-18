@@ -20,6 +20,7 @@ public record PersonalEventResponse(
         EventSource source,
         Integer version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        boolean locallyModified
 ) {
 }

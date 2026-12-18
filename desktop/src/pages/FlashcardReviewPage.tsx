@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     ArrowLeft,
     CheckCircle2,
@@ -17,10 +17,13 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const FlashcardReviewPage: React.FC = () => {
     const { deckId } = useParams<{ deckId: string }>();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const isPracticeMode = searchParams.get("mode") === "practice";
     const navigate = useNavigate();
     const id = Number(deckId);
 
@@ -36,14 +39,32 @@ export const FlashcardReviewPage: React.FC = () => {
         const fetchReviewQueue = async () => {
             try {
                 setIsLoading(true);
-                const data = await flashcardService.getDueCards(id);
-                setQueue(data);
-                if (data.cards.length === 0) {
-                    setIsFinished(true);
+                setCurrentIndex(0);
+                setIsFlipped(false);
+                setIsFinished(false);
+
+                if (isPracticeMode) {
+                    const detail = await flashcardService.getDeckDetail(id);
+                    const shuffled = [...detail.cards].sort(() => Math.random() - 0.5);
+                    setQueue({
+                        deckId: detail.id,
+                        deckTitle: detail.title,
+                        dueCount: shuffled.length,
+                        cards: shuffled
+                    });
+                    if (shuffled.length === 0) {
+                        setIsFinished(true);
+                    }
+                } else {
+                    const data = await flashcardService.getDueCards(id);
+                    setQueue(data);
+                    if (data.cards.length === 0) {
+                        setIsFinished(true);
+                    }
                 }
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể tải danh sách thẻ cần ôn.");
+                setError(getFriendlyErrorMessage(err, "Không thể tải danh sách thẻ cần ôn."));
             } finally {
                 setIsLoading(false);
             }
@@ -52,10 +73,25 @@ export const FlashcardReviewPage: React.FC = () => {
         if (!isNaN(id)) {
             void fetchReviewQueue();
         }
-    }, [id]);
+    }, [id, isPracticeMode]);
 
     const handleFlip = () => {
         setIsFlipped((prev) => !prev);
+    };
+
+    const handleStartPractice = () => {
+        if (isPracticeMode) {
+            setQueue((prev) =>
+                prev ? { ...prev, cards: [...prev.cards].sort(() => Math.random() - 0.5) } : prev
+            );
+            setCurrentIndex(0);
+            setIsFlipped(false);
+            setIsFinished(false);
+        } else {
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.set("mode", "practice");
+            setSearchParams(nextParams, { replace: true });
+        }
     };
 
     const handleRating = async (rating: FlashcardRating) => {
@@ -63,6 +99,24 @@ export const FlashcardReviewPage: React.FC = () => {
 
         const currentCard = queue.cards[currentIndex];
         if (!currentCard) return;
+
+        // Practice mode: never overwrite SM-2 schedule; requeue FORGOT/HARD at the end
+        if (isPracticeMode) {
+            const requeue = rating === "FORGOT" || rating === "HARD";
+            const nextCards = requeue ? [...queue.cards, currentCard] : queue.cards;
+            if (requeue) {
+                setQueue({ ...queue, cards: nextCards });
+                toast.info("Đã đưa thẻ xuống cuối hàng đợi để ôn lại.");
+            }
+            if (currentIndex + 1 < nextCards.length) {
+                setCurrentIndex((prev) => prev + 1);
+                setIsFlipped(false);
+            } else {
+                setIsFinished(true);
+                toast.success("Tuyệt vời! Bạn đã ôn lại xong toàn bộ bộ thẻ.");
+            }
+            return;
+        }
 
         try {
             setIsSubmitting(true);
@@ -76,7 +130,7 @@ export const FlashcardReviewPage: React.FC = () => {
                 toast.success("Tuyệt vời! Bạn đã hoàn thành buổi ôn tập hôm nay.");
             }
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi lưu kết quả ôn tập.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi lưu kết quả ôn tập."));
         } finally {
             setIsSubmitting(false);
         }
@@ -132,13 +186,24 @@ export const FlashcardReviewPage: React.FC = () => {
                         Hoàn thành mục tiêu ôn tập!
                     </h2>
                     <p className="text-sm text-slate-500">
-                        Bạn đã ôn tập xong toàn bộ thẻ đến hạn hôm nay của bộ thẻ "{queue?.deckTitle}".
+                        Bạn đã ôn tập xong toàn bộ thẻ đến hạn hôm nay{" "}
+                        {queue?.deckTitle ? `của bộ thẻ "${queue.deckTitle}"` : "của bộ thẻ này"}.
                     </p>
                 </div>
-                <Button onClick={() => navigate("/flashcards")} className="gap-2">
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Quay lại danh sách bộ thẻ</span>
-                </Button>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                    <Button
+                        variant="outline"
+                        onClick={handleStartPractice}
+                        className="gap-2 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                    >
+                        <RotateCcw className="w-4 h-4 shrink-0" />
+                        <span>Ôn lại toàn bộ bộ thẻ</span>
+                    </Button>
+                    <Button onClick={() => navigate("/flashcards")} className="gap-2">
+                        <ArrowLeft className="w-4 h-4 shrink-0" />
+                        <span>Quay lại danh sách bộ thẻ</span>
+                    </Button>
+                </div>
             </div>
         );
     }
@@ -150,16 +215,23 @@ export const FlashcardReviewPage: React.FC = () => {
     return (
         <div className="max-w-2xl mx-auto space-y-6 pb-20">
             {/* Top Toolbar */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
                 <button
                     onClick={() => navigate("/flashcards")}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition whitespace-nowrap shrink-0"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     <span>Dừng buổi ôn tập</span>
                 </button>
-                <div className="text-xs text-slate-500 font-semibold">
-                    {queue.deckTitle}
+                <div className="flex items-center gap-2 min-w-0">
+                    {isPracticeMode && (
+                        <Badge variant="info" className="text-[10px] whitespace-nowrap shrink-0">
+                            Ôn lại tự do
+                        </Badge>
+                    )}
+                    <div className="text-xs text-slate-500 font-semibold truncate min-w-0">
+                        {queue.deckTitle}
+                    </div>
                 </div>
             </div>
 
@@ -185,12 +257,12 @@ export const FlashcardReviewPage: React.FC = () => {
                 className="w-full min-h-[320px] rounded-2xl border-2 border-slate-200 bg-white shadow-elevated p-8 flex flex-col justify-between cursor-pointer hover:border-primary/50 transition-all select-none"
             >
                 {/* Card Top Label */}
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                    <Badge variant={isFlipped ? "success" : "default"} className="text-[11px]">
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                    <Badge variant={isFlipped ? "success" : "default"} className="text-[11px] whitespace-nowrap shrink-0">
                         {isFlipped ? "Mặt sau: Câu trả lời" : "Mặt trước: Khái niệm / Câu hỏi"}
                     </Badge>
-                    <span className="text-[11px]">
-                        Bấm thẻ hoặc nhấn Phím Cách (Space) để lật
+                    <span className="text-[11px] text-right">
+                        Bấm thẻ hoặc nhấn Phím Cách để lật
                     </span>
                 </div>
 
@@ -217,7 +289,9 @@ export const FlashcardReviewPage: React.FC = () => {
             {isFlipped ? (
                 <div className="space-y-2 animate-in fade-in">
                     <p className="text-xs font-semibold text-center text-slate-500 uppercase tracking-wider">
-                        Đánh giá mức nhớ (Phím tắt: 1 - 4)
+                        {isPracticeMode
+                            ? "Đánh giá tự do (không ảnh hưởng lịch ôn SM-2 • Phím 1-4)"
+                            : "Đánh giá mức nhớ (Phím tắt: 1 - 4)"}
                     </p>
                     <div className="grid grid-cols-4 gap-3">
                         <Button
@@ -228,7 +302,9 @@ export const FlashcardReviewPage: React.FC = () => {
                             className="flex flex-col h-16 border-rose-200 hover:bg-rose-50 text-rose-700"
                         >
                             <span className="text-xs font-bold">1: Quên</span>
-                            <span className="text-[10px] text-slate-400 mt-0.5">Ôn lại ngay</span>
+                            <span className="text-[10px] text-slate-400 mt-0.5">
+                                {isPracticeMode ? "Cuối hàng đợi" : "Ôn lại ngay"}
+                            </span>
                         </Button>
 
                         <Button
@@ -239,7 +315,9 @@ export const FlashcardReviewPage: React.FC = () => {
                             className="flex flex-col h-16 border-amber-200 hover:bg-amber-50 text-amber-700"
                         >
                             <span className="text-xs font-bold">2: Khó</span>
-                            <span className="text-[10px] text-slate-400 mt-0.5">+1 ngày</span>
+                            <span className="text-[10px] text-slate-400 mt-0.5">
+                                {isPracticeMode ? "Ôn lại phiên này" : "+1 ngày"}
+                            </span>
                         </Button>
 
                         <Button
@@ -250,7 +328,9 @@ export const FlashcardReviewPage: React.FC = () => {
                             className="flex flex-col h-16 border-blue-200 hover:bg-blue-50 text-blue-700"
                         >
                             <span className="text-xs font-bold">3: Tạm</span>
-                            <span className="text-[10px] text-slate-400 mt-0.5">+3 ngày</span>
+                            <span className="text-[10px] text-slate-400 mt-0.5">
+                                {isPracticeMode ? "Đã nhớ" : "+3 ngày"}
+                            </span>
                         </Button>
 
                         <Button
@@ -261,15 +341,17 @@ export const FlashcardReviewPage: React.FC = () => {
                             className="flex flex-col h-16 border-emerald-200 hover:bg-emerald-50 text-emerald-700"
                         >
                             <span className="text-xs font-bold">4: Dễ</span>
-                            <span className="text-[10px] text-slate-400 mt-0.5">+7 ngày</span>
+                            <span className="text-[10px] text-slate-400 mt-0.5">
+                                {isPracticeMode ? "Đã thuộc" : "+7 ngày"}
+                            </span>
                         </Button>
                     </div>
                 </div>
             ) : (
                 <div className="text-center">
                     <Button onClick={handleFlip} className="gap-2 px-8">
-                        <RotateCcw className="w-4 h-4" />
-                        <span>Lật thẻ xem đáp án (Space)</span>
+                        <RotateCcw className="w-4 h-4 shrink-0" />
+                        <span>Lật thẻ xem đáp án</span>
                     </Button>
                 </div>
             )}

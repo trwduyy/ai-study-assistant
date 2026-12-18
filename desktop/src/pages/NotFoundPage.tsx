@@ -1,17 +1,15 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Compass } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 
 export const NotFoundPage: React.FC = () => {
     const navigate = useNavigate();
-    const { user } = useAuth();
-    const homePath = user?.role === "ADMIN" ? "/admin/users" : "/dashboard";
+    const homePath = "/dashboard";
 
     return (
-        <div className="min-h-[70vh] flex items-center justify-center p-6">
+        <div className="min-h-[70vh] flex items-center justify-center">
             <Card className="max-w-md w-full border-border shadow-sm text-center">
                 <CardContent className="p-8 space-y-4">
                     <div className="h-14 w-14 rounded-2xl bg-blue-50 text-primary flex items-center justify-center mx-auto">
@@ -19,7 +17,7 @@ export const NotFoundPage: React.FC = () => {
                     </div>
                     <div className="space-y-1.5">
                         <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                            Mã lỗi 404
+                            Không tìm thấy trang
                         </p>
                         <h1 className="text-xl font-bold text-slate-900">
                             Không tìm thấy trang
@@ -32,7 +30,7 @@ export const NotFoundPage: React.FC = () => {
                         onClick={() => navigate(homePath, { replace: true })}
                         className="gap-2 w-full"
                     >
-                        <ArrowLeft className="h-4 w-4" />
+                        <ArrowLeft className="h-4 w-4 shrink-0" />
                         <span>Quay về trang chính</span>
                     </Button>
                 </CardContent>

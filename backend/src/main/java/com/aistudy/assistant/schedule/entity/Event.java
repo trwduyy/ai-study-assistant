@@ -81,6 +81,10 @@ public class Event extends BaseVersionedEntity {
     @Column(name = "external_id", length = 255)
     private String externalId;
 
+    @Builder.Default
+    @Column(name = "locally_modified", nullable = false)
+    private boolean locallyModified = false;
+
     @PrePersist
     protected void ensureDefaults() {
         if (this.timezone == null || this.timezone.isBlank()) {

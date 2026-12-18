@@ -38,4 +38,11 @@ public class CreateClassEventRequest {
 
     @Size(max = 500, message = "Đường dẫn cuộc họp tối đa 500 ký tự.")
     private String meetingUrl;
+
+    @Builder.Default
+    private Boolean autoCreateGoogleMeet = Boolean.FALSE;
+
+    public boolean isAutoCreateGoogleMeet() {
+        return Boolean.TRUE.equals(autoCreateGoogleMeet);
+    }
 }

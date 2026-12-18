@@ -39,6 +39,7 @@ import com.aistudy.assistant.classroom.repository.ClassPostRepository;
 import com.aistudy.assistant.classroom.repository.ClassroomRepository;
 import com.aistudy.assistant.classroom.service.ClassroomAccessService;
 import com.aistudy.assistant.classroom.service.ClassroomService;
+import com.aistudy.assistant.classroom.support.ClassroomCodeGenerator;
 import com.aistudy.assistant.common.dto.FieldErrorDetail;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
@@ -71,7 +72,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,11 +88,6 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class ClassroomServiceImpl implements ClassroomService {
-
-    private static final String CLASS_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-    private static final int CLASS_CODE_LENGTH = 8;
-    private static final int MAX_CODE_GENERATION_ATTEMPTS = 20;
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final ClassroomRepository classroomRepository;
     private final ClassMemberRepository classMemberRepository;
@@ -119,8 +114,9 @@ public class ClassroomServiceImpl implements ClassroomService {
         Long currentUserId = SecurityUtils.currentUserId();
         validateDateRange(request.getStartAt(), request.getEndAt());
 
-        User owner = userRepository.findById(currentUserId)
+        User caller = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        User owner = resolveClassroomOwner(caller, request.getOwnerId());
 
         String uniqueCode = generateUniqueClassCode();
         Instant now = Instant.now();
@@ -149,9 +145,60 @@ public class ClassroomServiceImpl implements ClassroomService {
         classMemberRepository.save(ownerMembership);
         eventPublisher.publishEvent(new ClassroomCreatedEvent(savedClassroom.getId(), owner.getId()));
 
-        log.info("Created classroom id={} code={} by owner userId={}",
-                savedClassroom.getId(), savedClassroom.getCode(), currentUserId);
-        return classroomMapper.toClassroomResponse(savedClassroom, ClassRole.OWNER_TEACHER, 1L);
+        if (caller.getRole() == UserRole.ADMIN) {
+            Map<String, Object> auditMetadata = new LinkedHashMap<>();
+            auditMetadata.put("classCode", savedClassroom.getCode());
+            auditMetadata.put("className", savedClassroom.getName());
+            auditMetadata.put("ownerId", owner.getId());
+            auditMetadata.put("ownerEmail", owner.getEmail());
+            auditLogService.record(
+                    currentUserId,
+                    "ADMIN_CLASSROOM_CREATED",
+                    "CLASSROOM",
+                    savedClassroom.getId(),
+                    auditMetadata
+            );
+        }
+
+        ClassRole callerClassRole = Objects.equals(owner.getId(), currentUserId)
+                ? ClassRole.OWNER_TEACHER
+                : null;
+
+        log.info("Created classroom id={} code={} ownerId={} by caller userId={}",
+                savedClassroom.getId(), savedClassroom.getCode(), owner.getId(), currentUserId);
+        return classroomMapper.toClassroomResponse(savedClassroom, callerClassRole, 1L);
+    }
+
+    private User resolveClassroomOwner(User caller, Long requestedOwnerId) {
+        if (requestedOwnerId == null || Objects.equals(requestedOwnerId, caller.getId())) {
+            if (caller.getRole() != UserRole.TEACHER && caller.getRole() != UserRole.ADMIN) {
+                throw new AppException(ErrorCode.FORBIDDEN, "Bạn không có quyền tạo lớp học.");
+            }
+            return caller;
+        }
+
+        if (caller.getRole() != UserRole.ADMIN) {
+            throw new AppException(
+                    ErrorCode.FORBIDDEN,
+                    "Chỉ Quản trị viên mới được phép tạo lớp thay cho giảng viên khác."
+            );
+        }
+
+        User targetOwner = userRepository.findById(requestedOwnerId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        if (targetOwner.getStatus() != UserStatus.ACTIVE) {
+            throw new AppException(
+                    ErrorCode.UNPROCESSABLE_ENTITY,
+                    "Tài khoản giảng viên được chỉ định hiện không hoạt động."
+            );
+        }
+        if (targetOwner.getRole() != UserRole.TEACHER && targetOwner.getRole() != UserRole.ADMIN) {
+            throw new AppException(
+                    ErrorCode.UNPROCESSABLE_ENTITY,
+                    "Chủ nhiệm lớp phải có vai trò Giảng viên hoặc Quản trị viên."
+            );
+        }
+        return targetOwner;
     }
 
     @Override
@@ -417,7 +464,11 @@ public class ClassroomServiceImpl implements ClassroomService {
     public Page<ClassMemberResponse> getMembers(Long classId, ClassRole role, Pageable pageable) {
         Long currentUserId = SecurityUtils.currentUserId();
         classroomAccessService.requireActiveMember(classId, currentUserId);
-        return classMemberRepository.findProjectedActiveMembers(classId, role, pageable);
+        return classMemberRepository.findProjectedActiveMembers(
+                classId,
+                role,
+                ClassMemberRepository.toPageOnly(pageable)
+        );
     }
 
     @Override
@@ -796,22 +847,7 @@ public class ClassroomServiceImpl implements ClassroomService {
     }
 
     private String generateUniqueClassCode() {
-        for (int attempt = 0; attempt < MAX_CODE_GENERATION_ATTEMPTS; attempt++) {
-            String candidate = randomClassCode();
-            if (!classroomRepository.existsByCode(candidate)) {
-                return candidate;
-            }
-        }
-        throw new AppException(ErrorCode.INTERNAL_ERROR, "Không thể sinh mã lớp học duy nhất. Vui lòng thử lại.");
-    }
-
-    private String randomClassCode() {
-        StringBuilder sb = new StringBuilder(CLASS_CODE_LENGTH);
-        for (int i = 0; i < CLASS_CODE_LENGTH; i++) {
-            int idx = SECURE_RANDOM.nextInt(CLASS_CODE_ALPHABET.length());
-            sb.append(CLASS_CODE_ALPHABET.charAt(idx));
-        }
-        return sb.toString();
+        return ClassroomCodeGenerator.generateUnique(classroomRepository::existsByCode);
     }
 
     private void validateDateRange(Instant startAt, Instant endAt) {

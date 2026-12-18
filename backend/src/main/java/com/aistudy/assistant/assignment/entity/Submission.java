@@ -2,6 +2,7 @@ package com.aistudy.assistant.assignment.entity;
 
 import com.aistudy.assistant.common.entity.BaseVersionedEntity;
 import com.aistudy.assistant.identity.entity.User;
+import com.aistudy.assistant.learning.entity.QuizAttempt;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -72,6 +73,10 @@ public class Submission extends BaseVersionedEntity {
 
     @Column(name = "idempotency_key", unique = true, length = 64)
     private String idempotencyKey;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "quiz_attempt_id")
+    private QuizAttempt quizAttempt;
 
     @PrePersist
     protected void ensureDefaults() {

@@ -6,6 +6,7 @@ import com.aistudy.assistant.assignment.dto.CreateAssignmentRequest;
 import com.aistudy.assistant.assignment.dto.UpdateAssignmentRequest;
 import com.aistudy.assistant.assignment.entity.Assignment;
 import com.aistudy.assistant.assignment.entity.AssignmentAttachment;
+import com.aistudy.assistant.assignment.entity.AssignmentType;
 import com.aistudy.assistant.assignment.entity.Submission;
 import com.aistudy.assistant.assignment.mapper.AssignmentMapper;
 import com.aistudy.assistant.assignment.repository.AssignmentAttachmentRepository;
@@ -24,6 +25,8 @@ import com.aistudy.assistant.common.exception.ErrorCode;
 import com.aistudy.assistant.identity.entity.User;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
+import com.aistudy.assistant.learning.entity.Quiz;
+import com.aistudy.assistant.learning.repository.QuizRepository;
 import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +70,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private final NotificationOutboxService notificationOutboxService;
     private final FileStorageService fileStorageService;
     private final AssignmentMapper assignmentMapper;
+    private final QuizRepository quizRepository;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -76,6 +80,16 @@ public class AssignmentServiceImpl implements AssignmentService {
             List<MultipartFile> files) {
         Long currentUserId = SecurityUtils.currentUserId();
         validateDateWindow(request.getOpenAt(), request.getDueAt());
+        AssignmentType assignmentType = request.getAssignmentType() != null
+                ? request.getAssignmentType()
+                : AssignmentType.ESSAY;
+        if (assignmentType == AssignmentType.QUIZ && request.getQuizId() == null) {
+            throw new AppException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Vui lòng chọn bộ câu hỏi Quiz cho bài tập.",
+                    List.of(new FieldErrorDetail("quizId", "quizId là bắt buộc khi giao bài tập dạng Quiz."))
+            );
+        }
 
         // 1. Validate teacher access in a brief read-only transaction before disk I/O
         transactionTemplate.executeWithoutResult(status -> {
@@ -94,11 +108,25 @@ public class AssignmentServiceImpl implements AssignmentService {
                 User creator = userRepository.findById(currentUserId)
                         .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
+                Quiz quiz = null;
+                if (assignmentType == AssignmentType.QUIZ) {
+                    quiz = quizRepository.findByIdAndDeletedAtIsNull(request.getQuizId())
+                            .orElseThrow(() -> new AppException(ErrorCode.QUIZ_NOT_FOUND));
+                    if (!quiz.getOwner().getId().equals(currentUserId)) {
+                        throw new AppException(
+                                ErrorCode.NOT_RESOURCE_OWNER,
+                                "Bạn chỉ có thể giao bài tập từ quiz do mình sở hữu."
+                        );
+                    }
+                }
+
                 Assignment assignment = Assignment.builder()
                         .classroom(classroom)
                         .creator(creator)
                         .title(request.getTitle().trim())
                         .instructions(trimToNull(request.getInstructions()))
+                        .assignmentType(assignmentType)
+                        .quiz(quiz)
                         .maxScore(request.getMaxScore() != null ? request.getMaxScore() : DEFAULT_MAX_SCORE)
                         .openAt(request.getOpenAt())
                         .dueAt(request.getDueAt())

@@ -23,11 +23,11 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
         )}
         role="alert"
     >
-        <div className="flex items-start gap-2.5">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
-            <div className="space-y-0.5">
+            <div className="min-w-0 flex-1 space-y-0.5">
                 {title && <p className="font-semibold text-red-900">{title}</p>}
-                <p className="text-red-700">{message}</p>
+                <p className="break-words text-red-700">{message}</p>
             </div>
         </div>
         {onRetry && (
@@ -37,7 +37,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
                 onClick={onRetry}
                 className="h-8 gap-1.5 border-red-200 text-xs text-red-700 hover:bg-red-100 shrink-0"
             >
-                <RefreshCw className="h-3 w-3" />
+                <RefreshCw className="h-3 w-3 shrink-0" />
                 <span>Thử lại</span>
             </Button>
         )}

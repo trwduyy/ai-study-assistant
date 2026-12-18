@@ -1,4 +1,4 @@
-import apiClient, { withIdempotencyKey } from "./apiClient";
+import apiClient, { ApiRequestError } from "./apiClient";
 import {
     ApiResponse,
     AttemptReview,
@@ -44,6 +44,20 @@ export const quizService = {
     async getQuiz(id: number): Promise<QuizDetail> {
         const response = await apiClient.get<ApiResponse<QuizDetail>>(`/quizzes/${id}`);
         return response.data.data;
+    },
+
+    async previewQuiz(id: number): Promise<{ detail: QuizDetail; answersAvailable: boolean }> {
+        try {
+            const response = await apiClient.get<ApiResponse<QuizDetail>>(`/quizzes/${id}/preview`);
+            return { detail: response.data.data, answersAvailable: true };
+        } catch (err: unknown) {
+            // Fall back to GET /quizzes/{id} if the running backend does not expose /preview yet
+            if (err instanceof ApiRequestError && (err.status === 404 || err.status === 405)) {
+                const detail = await this.getQuiz(id);
+                return { detail, answersAvailable: false };
+            }
+            throw err;
+        }
     },
 
     async updateQuiz(id: number, data: UpdateQuizRequest): Promise<QuizSummary> {

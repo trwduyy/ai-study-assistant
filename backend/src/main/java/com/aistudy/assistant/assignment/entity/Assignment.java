@@ -3,8 +3,11 @@ package com.aistudy.assistant.assignment.entity;
 import com.aistudy.assistant.classroom.entity.Classroom;
 import com.aistudy.assistant.common.entity.BaseVersionedEntity;
 import com.aistudy.assistant.identity.entity.User;
+import com.aistudy.assistant.learning.entity.Quiz;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -46,6 +49,19 @@ public class Assignment extends BaseVersionedEntity {
     @Column(name = "instructions", columnDefinition = "TEXT")
     private String instructions;
 
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    @Column(name = "assignment_type", nullable = false, length = 20)
+    private AssignmentType assignmentType = AssignmentType.ESSAY;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "quiz_id")
+    private Quiz quiz;
+
+    @Builder.Default
+    @Column(name = "is_class_test", nullable = false)
+    private Boolean isClassTest = Boolean.FALSE;
+
     @Builder.Default
     @Column(name = "max_score", nullable = false, precision = 6, scale = 2)
     private BigDecimal maxScore = new BigDecimal("10.00");
@@ -66,6 +82,12 @@ public class Assignment extends BaseVersionedEntity {
 
     @PrePersist
     protected void ensureDefaults() {
+        if (this.assignmentType == null) {
+            this.assignmentType = AssignmentType.ESSAY;
+        }
+        if (this.isClassTest == null) {
+            this.isClassTest = Boolean.FALSE;
+        }
         if (this.maxScore == null) {
             this.maxScore = new BigDecimal("10.00");
         }

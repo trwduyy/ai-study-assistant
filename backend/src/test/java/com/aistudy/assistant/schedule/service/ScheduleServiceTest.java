@@ -322,8 +322,199 @@ class ScheduleServiceTest {
 
         assertEquals(3, calendar.size());
         assertTrue(calendar.get(0).readOnly(), "Class event must be readOnly for student");
-        assertTrue(calendar.get(1).readOnly(), "Google event must always be readOnly");
+        assertFalse(calendar.get(1).readOnly(), "Google personal event must be locally editable by its owner");
         assertFalse(calendar.get(2).readOnly(), "Manual personal event must be editable by owner");
+    }
+
+    @Test
+    @DisplayName("updatePersonalEvent allows owner to edit Google personal event locally and marks locallyModified=true")
+    void updatePersonalEvent_GoogleEventByOwner_UpdatesLocallySetsFlagAndPreservesSource() {
+        Instant startAt = Instant.now().plus(2, ChronoUnit.HOURS);
+        Instant newStartAt = startAt.plus(1, ChronoUnit.HOURS);
+        Instant newEndAt = newStartAt.plus(2, ChronoUnit.HOURS);
+
+        Event googleEvent = Event.builder()
+                .id(3001L)
+                .owner(studentUser)
+                .classroom(null)
+                .type(EventType.PERSONAL)
+                .title("Học nhóm (Google)")
+                .description("Ghi chú cũ")
+                .startAt(startAt)
+                .endAt(startAt.plus(1, ChronoUnit.HOURS))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.UPCOMING)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-personal-3001")
+                .locallyModified(false)
+                .version(1)
+                .build();
+
+        UpdatePersonalEventRequest request = UpdatePersonalEventRequest.builder()
+                .title("Ôn thi môn Mạng (đã sửa)")
+                .description("Ghi chú mới trên app")
+                .startAt(newStartAt)
+                .endAt(newEndAt)
+                .timezone("Asia/Ho_Chi_Minh")
+                .meetingUrl("https://meet.google.com/abc-defg-hij")
+                .version(1)
+                .build();
+
+        when(eventRepository.findWithDetailsById(3001L)).thenReturn(Optional.of(googleEvent));
+        when(eventRepository.saveAndFlush(any(Event.class))).thenAnswer(inv -> {
+            Event saved = inv.getArgument(0);
+            saved.setVersion(2);
+            saved.setUpdatedAt(Instant.now());
+            return saved;
+        });
+
+        PersonalEventResponse response = scheduleService.updatePersonalEvent(3001L, request, null);
+
+        assertEquals(3001L, response.id());
+        assertEquals("Ôn thi môn Mạng (đã sửa)", response.title());
+        assertEquals(EventSource.GOOGLE, response.source());
+        assertEquals("gcal-personal-3001", googleEvent.getExternalId());
+        assertTrue(response.locallyModified());
+        assertEquals(2, response.version());
+    }
+
+    @Test
+    @DisplayName("updatePersonalEvent on Google event throws 409 VERSION_CONFLICT when version mismatches")
+    void updatePersonalEvent_GoogleEventVersionMismatch_ThrowsConflict() {
+        Instant startAt = Instant.now().plus(2, ChronoUnit.HOURS);
+        Event googleEvent = Event.builder()
+                .id(3002L)
+                .owner(studentUser)
+                .classroom(null)
+                .type(EventType.PERSONAL)
+                .title("Google Event")
+                .startAt(startAt)
+                .endAt(startAt.plus(1, ChronoUnit.HOURS))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.UPCOMING)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-3002")
+                .version(3)
+                .build();
+
+        UpdatePersonalEventRequest request = UpdatePersonalEventRequest.builder()
+                .title("Sửa bị lệch version")
+                .startAt(startAt)
+                .endAt(startAt.plus(2, ChronoUnit.HOURS))
+                .version(1)
+                .build();
+
+        when(eventRepository.findWithDetailsById(3002L)).thenReturn(Optional.of(googleEvent));
+
+        AppException ex = assertThrows(
+                AppException.class,
+                () -> scheduleService.updatePersonalEvent(3002L, request, 2)
+        );
+        assertEquals(ErrorCode.VERSION_CONFLICT, ex.getErrorCode());
+        verify(eventRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("updatePersonalEvent and deletePersonalEvent block non-owner on Google personal event with 403")
+    void modifyGooglePersonalEvent_NonOwner_ThrowsForbidden() {
+        Instant startAt = Instant.now().plus(2, ChronoUnit.HOURS);
+        Event otherGoogleEvent = Event.builder()
+                .id(3003L)
+                .owner(otherStudentUser)
+                .classroom(null)
+                .type(EventType.PERSONAL)
+                .title("Google Event của bạn khác")
+                .startAt(startAt)
+                .endAt(startAt.plus(1, ChronoUnit.HOURS))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.UPCOMING)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-3003")
+                .version(0)
+                .build();
+
+        UpdatePersonalEventRequest request = UpdatePersonalEventRequest.builder()
+                .title("Sửa trộm")
+                .startAt(startAt)
+                .endAt(startAt.plus(1, ChronoUnit.HOURS))
+                .version(0)
+                .build();
+
+        when(eventRepository.findWithDetailsById(3003L)).thenReturn(Optional.of(otherGoogleEvent));
+
+        AppException updateEx = assertThrows(
+                AppException.class,
+                () -> scheduleService.updatePersonalEvent(3003L, request, null)
+        );
+        AppException deleteEx = assertThrows(
+                AppException.class,
+                () -> scheduleService.deletePersonalEvent(3003L)
+        );
+
+        assertEquals(ErrorCode.FORBIDDEN, updateEx.getErrorCode());
+        assertEquals(ErrorCode.FORBIDDEN, deleteEx.getErrorCode());
+        verify(eventRepository, never()).saveAndFlush(any());
+        verify(eventRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("deletePersonalEvent hides Google event locally with CANCELLED + locallyModified=true")
+    void deletePersonalEvent_GoogleEventByOwner_MarksCancelledAndLocallyModified() {
+        Instant startAt = Instant.now().plus(2, ChronoUnit.HOURS);
+        Event googleEvent = Event.builder()
+                .id(3004L)
+                .owner(studentUser)
+                .classroom(null)
+                .type(EventType.PERSONAL)
+                .title("Sự kiện Google cần ẩn")
+                .startAt(startAt)
+                .endAt(startAt.plus(1, ChronoUnit.HOURS))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.UPCOMING)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-3004")
+                .locallyModified(false)
+                .version(0)
+                .build();
+
+        when(eventRepository.findWithDetailsById(3004L)).thenReturn(Optional.of(googleEvent));
+        when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        scheduleService.deletePersonalEvent(3004L);
+
+        assertEquals(EventStatus.CANCELLED, googleEvent.getStatus());
+        assertTrue(googleEvent.isLocallyModified());
+        assertEquals("gcal-3004", googleEvent.getExternalId());
+        verify(eventRepository).save(googleEvent);
+    }
+
+    @Test
+    @DisplayName("resetGoogleLocalOverride clears locallyModified so next Google sync can refresh")
+    void resetGoogleLocalOverride_ClearsLocallyModified() {
+        Instant startAt = Instant.now().plus(2, ChronoUnit.HOURS);
+        Event googleEvent = Event.builder()
+                .id(3005L)
+                .owner(studentUser)
+                .classroom(null)
+                .type(EventType.PERSONAL)
+                .title("Google Event đã sửa")
+                .startAt(startAt)
+                .endAt(startAt.plus(1, ChronoUnit.HOURS))
+                .timezone("Asia/Ho_Chi_Minh")
+                .status(EventStatus.UPCOMING)
+                .source(EventSource.GOOGLE)
+                .externalId("gcal-3005")
+                .locallyModified(true)
+                .version(1)
+                .build();
+
+        when(eventRepository.findWithDetailsById(3005L)).thenReturn(Optional.of(googleEvent));
+        when(eventRepository.saveAndFlush(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PersonalEventResponse response = scheduleService.resetGoogleLocalOverride(3005L);
+
+        assertFalse(googleEvent.isLocallyModified());
+        assertFalse(response.locallyModified());
     }
 
     private void authenticateAs(User user) {

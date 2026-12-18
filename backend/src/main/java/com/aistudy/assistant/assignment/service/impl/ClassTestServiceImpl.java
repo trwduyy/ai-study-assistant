@@ -7,8 +7,14 @@ import com.aistudy.assistant.assignment.dto.ClassTestSubmitResultResponse;
 import com.aistudy.assistant.assignment.dto.CreateClassTestRequest;
 import com.aistudy.assistant.assignment.dto.StartClassTestAttemptResponse;
 import com.aistudy.assistant.assignment.dto.UpdateClassTestRequest;
+import com.aistudy.assistant.assignment.entity.Assignment;
+import com.aistudy.assistant.assignment.entity.AssignmentAttachment;
+import com.aistudy.assistant.assignment.entity.AssignmentType;
 import com.aistudy.assistant.assignment.entity.ClassTest;
+import com.aistudy.assistant.assignment.entity.ClassTestType;
 import com.aistudy.assistant.assignment.mapper.AssignmentMapper;
+import com.aistudy.assistant.assignment.repository.AssignmentAttachmentRepository;
+import com.aistudy.assistant.assignment.repository.AssignmentRepository;
 import com.aistudy.assistant.assignment.repository.ClassTestRepository;
 import com.aistudy.assistant.assignment.service.ClassTestService;
 import com.aistudy.assistant.classroom.entity.ClassMember;
@@ -38,6 +44,7 @@ import com.aistudy.assistant.learning.repository.QuestionOptionRepository;
 import com.aistudy.assistant.learning.repository.QuestionRepository;
 import com.aistudy.assistant.learning.repository.QuizAttemptRepository;
 import com.aistudy.assistant.learning.repository.QuizRepository;
+import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,7 +52,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -77,6 +86,8 @@ public class ClassTestServiceImpl implements ClassTestService {
     private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 64;
 
     private final ClassTestRepository classTestRepository;
+    private final AssignmentRepository assignmentRepository;
+    private final AssignmentAttachmentRepository assignmentAttachmentRepository;
     private final QuizRepository quizRepository;
     private final QuestionRepository questionRepository;
     private final QuestionOptionRepository questionOptionRepository;
@@ -87,61 +98,143 @@ public class ClassTestServiceImpl implements ClassTestService {
     private final ClassroomAccessService classroomAccessService;
     private final NotificationOutboxService notificationOutboxService;
     private final IdempotencyService idempotencyService;
+    private final FileStorageService fileStorageService;
     private final AssignmentMapper assignmentMapper;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
-    @Transactional
-    public ClassTestResponse createTest(Long classId, CreateClassTestRequest request) {
+    public ClassTestResponse createTest(
+            Long classId,
+            CreateClassTestRequest request,
+            List<MultipartFile> files) {
         Long currentUserId = SecurityUtils.currentUserId();
-        classroomAccessService.requireTeacherInClass(classId, currentUserId);
-        Classroom classroom = classroomAccessService.requireClassroomExists(classId);
-
         validateTimeWindow(request.getStartAt(), request.getEndAt());
 
-        Quiz quiz = quizRepository.findByIdAndDeletedAtIsNull(request.getQuizId())
-                .orElseThrow(() -> new AppException(ErrorCode.QUIZ_NOT_FOUND));
-        if (!quiz.getOwner().getId().equals(currentUserId)) {
-            throw new AppException(ErrorCode.NOT_RESOURCE_OWNER, "Bạn chỉ có thể tạo bài kiểm tra từ quiz do mình sở hữu.");
+        ClassTestType testType = request.getTestType() != null ? request.getTestType() : ClassTestType.QUIZ;
+        List<MultipartFile> nonEmptyFiles = filterNonEmptyFiles(files);
+
+        if (testType == ClassTestType.QUIZ && request.getQuizId() == null) {
+            throw new AppException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Vui lòng chọn bộ câu hỏi Quiz cho bài kiểm tra.",
+                    List.of(new FieldErrorDetail("quizId", "Mã bài quiz không được để trống."))
+            );
         }
-
-        ClassTest classTest = ClassTest.builder()
-                .classroom(classroom)
-                .quiz(quiz)
-                .title(request.getTitle().trim())
-                .startAt(request.getStartAt())
-                .endAt(request.getEndAt())
-                .durationMinutes(request.getDurationMinutes())
-                .maxAttempts(request.getMaxAttempts() != null ? request.getMaxAttempts() : 1)
-                .shuffleQuestions(Boolean.TRUE.equals(request.getShuffleQuestions()))
-                .build();
-
-        ClassTest saved = classTestRepository.save(classTest);
-
-        List<ClassMember> activeStudents = classMemberRepository.findActiveWithUserByClassIdAndRoles(
-                classId,
-                List.of(ClassRole.STUDENT)
-        );
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("classId", classroom.getId());
-        payload.put("className", classroom.getName());
-        payload.put("testId", saved.getId());
-        payload.put("title", saved.getTitle());
-        payload.put("startAt", saved.getStartAt().toString());
-        payload.put("endAt", saved.getEndAt().toString());
-        for (ClassMember student : activeStudents) {
-            notificationOutboxService.enqueueForAllChannels(
-                    student.getUser(),
-                    "CLASS_TEST_CREATED",
-                    "CLASS_TEST",
-                    saved.getId(),
-                    "",
-                    payload
+        if (testType == ClassTestType.ESSAY
+                && !StringUtils.hasText(request.getInstructions())
+                && nonEmptyFiles.isEmpty()) {
+            throw new AppException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Vui lòng nhập đề bài tự luận hoặc đính kèm tệp đề bài."
             );
         }
 
-        log.info("Created classTest id={} for classId={} using quizId={} by teacher userId={}",
-                saved.getId(), classId, quiz.getId(), currentUserId);
-        return assignmentMapper.toClassTestResponse(saved, 0L);
+        // Validate teacher access before any disk I/O
+        transactionTemplate.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            classroomAccessService.requireTeacherInClass(classId, currentUserId);
+        });
+
+        List<FileStorageService.StoredFile> storedFiles = testType == ClassTestType.ESSAY
+                ? storeFilesOutsideTransaction(nonEmptyFiles, currentUserId)
+                : List.of();
+
+        try {
+            ClassTest saved = transactionTemplate.execute(status -> {
+                classroomAccessService.requireTeacherInClass(classId, currentUserId);
+                Classroom classroom = classroomAccessService.requireClassroomExists(classId);
+
+                Quiz quiz = null;
+                Assignment backingAssignment = null;
+                BigDecimal maxScore = request.getMaxScore() != null ? request.getMaxScore() : MAX_SCORE;
+                String instructions = StringUtils.hasText(request.getInstructions())
+                        ? request.getInstructions().trim()
+                        : null;
+
+                if (testType == ClassTestType.QUIZ) {
+                    quiz = quizRepository.findByIdAndDeletedAtIsNull(request.getQuizId())
+                            .orElseThrow(() -> new AppException(ErrorCode.QUIZ_NOT_FOUND));
+                    if (!quiz.getOwner().getId().equals(currentUserId)) {
+                        throw new AppException(ErrorCode.NOT_RESOURCE_OWNER, "Bạn chỉ có thể tạo bài kiểm tra từ quiz do mình sở hữu.");
+                    }
+                } else {
+                    User creator = userRepository.findById(currentUserId)
+                            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+                    backingAssignment = assignmentRepository.save(Assignment.builder()
+                            .classroom(classroom)
+                            .creator(creator)
+                            .title(request.getTitle().trim())
+                            .instructions(instructions)
+                            .assignmentType(AssignmentType.ESSAY)
+                            .isClassTest(Boolean.TRUE)
+                            .maxScore(maxScore)
+                            .openAt(request.getStartAt())
+                            .dueAt(request.getEndAt())
+                            .allowLate(Boolean.FALSE)
+                            .maxSubmissions(1)
+                            .build());
+
+                    if (!storedFiles.isEmpty()) {
+                        List<AssignmentAttachment> attachments = new ArrayList<>();
+                        for (FileStorageService.StoredFile sf : storedFiles) {
+                            attachments.add(AssignmentAttachment.builder()
+                                    .assignment(backingAssignment)
+                                    .fileName(sf.sanitizedOriginalName())
+                                    .storedPath(sf.relativeStoredPath())
+                                    .build());
+                        }
+                        assignmentAttachmentRepository.saveAll(attachments);
+                    }
+                }
+
+                ClassTest classTest = ClassTest.builder()
+                        .classroom(classroom)
+                        .quiz(quiz)
+                        .testType(testType)
+                        .title(request.getTitle().trim())
+                        .instructions(instructions)
+                        .maxScore(maxScore)
+                        .assignment(backingAssignment)
+                        .startAt(request.getStartAt())
+                        .endAt(request.getEndAt())
+                        .durationMinutes(request.getDurationMinutes())
+                        .maxAttempts(request.getMaxAttempts() != null ? request.getMaxAttempts() : 1)
+                        .shuffleQuestions(testType == ClassTestType.QUIZ && Boolean.TRUE.equals(request.getShuffleQuestions()))
+                        .build();
+
+                ClassTest persisted = classTestRepository.save(classTest);
+
+                List<ClassMember> activeStudents = classMemberRepository.findActiveWithUserByClassIdAndRoles(
+                        classId,
+                        List.of(ClassRole.STUDENT)
+                );
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("classId", classroom.getId());
+                payload.put("className", classroom.getName());
+                payload.put("testId", persisted.getId());
+                payload.put("title", persisted.getTitle());
+                payload.put("startAt", persisted.getStartAt().toString());
+                payload.put("endAt", persisted.getEndAt().toString());
+                for (ClassMember student : activeStudents) {
+                    notificationOutboxService.enqueueForAllChannels(
+                            student.getUser(),
+                            "CLASS_TEST_CREATED",
+                            "CLASS_TEST",
+                            persisted.getId(),
+                            "",
+                            payload
+                    );
+                }
+                return persisted;
+            });
+
+            log.info("Created classTest id={} type={} for classId={} by teacher userId={}",
+                    saved.getId(), testType, classId, currentUserId);
+            return assignmentMapper.toClassTestResponse(saved, 0L);
+        } catch (RuntimeException ex) {
+            cleanupStoredFiles(storedFiles);
+            throw ex;
+        }
     }
 
     @Override
@@ -187,7 +280,11 @@ public class ClassTestServiceImpl implements ClassTestService {
                 .orElseThrow(() -> new AppException(ErrorCode.CLASS_TEST_NOT_FOUND));
         classroomAccessService.requireTeacherInClass(test.getClassroom().getId(), currentUserId);
 
+        Assignment backingAssignment = test.getAssignment();
         classTestRepository.delete(test);
+        if (backingAssignment != null) {
+            assignmentRepository.delete(backingAssignment);
+        }
         log.info("Deleted classTest id={} by teacher userId={}", testId, currentUserId);
     }
 
@@ -198,6 +295,10 @@ public class ClassTestServiceImpl implements ClassTestService {
         ClassTest test = classTestRepository.findWithDetailsById(testId)
                 .orElseThrow(() -> new AppException(ErrorCode.CLASS_TEST_NOT_FOUND));
         classroomAccessService.requireActiveMember(test.getClassroom().getId(), currentUserId);
+
+        if (test.getTestType() == ClassTestType.ESSAY) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Bài kiểm tra tự luận được làm và nộp trực tiếp trong chi tiết bài kiểm tra.");
+        }
 
         Instant now = Instant.now();
         if (now.isBefore(test.getStartAt()) || now.isAfter(test.getEndAt())) {
@@ -520,5 +621,38 @@ public class ClassTestServiceImpl implements ClassTestService {
 
     private double roundTwoDecimals(double value) {
         return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private List<MultipartFile> filterNonEmptyFiles(List<MultipartFile> files) {
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        return files.stream()
+                .filter(f -> f != null && !f.isEmpty())
+                .toList();
+    }
+
+    private List<FileStorageService.StoredFile> storeFilesOutsideTransaction(
+            List<MultipartFile> files,
+            Long userId) {
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        List<FileStorageService.StoredFile> stored = new ArrayList<>();
+        try {
+            for (MultipartFile file : files) {
+                stored.add(fileStorageService.storeFile(file, userId));
+            }
+            return stored;
+        } catch (RuntimeException ex) {
+            cleanupStoredFiles(stored);
+            throw ex;
+        }
+    }
+
+    private void cleanupStoredFiles(List<FileStorageService.StoredFile> storedFiles) {
+        for (FileStorageService.StoredFile sf : storedFiles) {
+            fileStorageService.deleteFile(sf.relativeStoredPath());
+        }
     }
 }

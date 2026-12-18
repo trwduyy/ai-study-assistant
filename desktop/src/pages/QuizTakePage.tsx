@@ -17,6 +17,8 @@ import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getQuizDifficultyLabel } from "../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const QuizTakePage: React.FC = () => {
@@ -66,7 +68,7 @@ export const QuizTakePage: React.FC = () => {
 
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể khởi tạo lượt làm bài.");
+                setError(getFriendlyErrorMessage(err, "Không thể khởi tạo lượt làm bài."));
             } finally {
                 setIsLoading(false);
             }
@@ -158,24 +160,24 @@ export const QuizTakePage: React.FC = () => {
                 idempotencyKeyRef.current
             );
 
-            toast.success("Nộp bài thi thành công!");
+            toast.success("Nộp bài Quiz thành công!");
             navigate(`/attempts/${result.attemptId}`);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Nộp bài thi thất bại. Vui lòng bấm thử lại.");
+            toast.error(getFriendlyErrorMessage(err, "Nộp bài Quiz thất bại. Vui lòng bấm thử lại."));
         } finally {
             setIsSubmitting(false);
         }
     };
 
     if (isLoading) {
-        return <LoadingState text="Đang chuẩn bị đề thi và tạo lượt làm bài..." />;
+        return <LoadingState text="Đang chuẩn bị bài Quiz và tạo lượt làm bài..." />;
     }
 
     if (error || !quiz) {
         return (
             <ErrorBanner
-                title="Không thể làm bài thi"
-                message={error || "Bài thi không tồn tại."}
+                title="Không thể làm bài Quiz"
+                message={error || "Bài Quiz không tồn tại."}
                 onRetry={() => window.location.reload()}
             />
         );
@@ -184,23 +186,23 @@ export const QuizTakePage: React.FC = () => {
     return (
         <div className="max-w-4xl mx-auto space-y-6 pb-20">
             {/* Top Toolbar */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
                 <button
                     onClick={() => navigate(-1)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition whitespace-nowrap shrink-0"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     <span>Quay lại</span>
                 </button>
-                <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
+                <div className="flex items-center gap-4 text-xs font-semibold text-slate-600 shrink-0">
                     {isDraftSaving && (
-                        <span className="flex items-center gap-1 text-slate-400 text-[11px] animate-pulse">
-                            <Save className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1 text-slate-400 text-[11px] animate-pulse whitespace-nowrap">
+                            <Save className="w-3.5 h-3.5 shrink-0" />
                             <span>Đang lưu nháp...</span>
                         </span>
                     )}
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 shadow-sm">
-                        <Clock className="w-4 h-4 text-primary" />
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 shadow-sm whitespace-nowrap">
+                        <Clock className="w-4 h-4 text-primary shrink-0" />
                         <span className="font-mono text-sm text-slate-900 font-bold">
                             {formatTimer(elapsedSeconds)}
                         </span>
@@ -212,9 +214,9 @@ export const QuizTakePage: React.FC = () => {
             <Card className="border-slate-200 shadow-sm">
                 <CardContent className="p-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-slate-900">{quiz.title}</h1>
+                        <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <h1 className="text-2xl font-bold tracking-tight text-foreground min-w-0">{quiz.title}</h1>
                                 <Badge
                                     variant={
                                         quiz.difficulty === "EASY"
@@ -223,13 +225,9 @@ export const QuizTakePage: React.FC = () => {
                                             ? "danger"
                                             : "warning"
                                     }
-                                    className="text-xs"
+                                    className="text-xs whitespace-nowrap shrink-0"
                                 >
-                                    {quiz.difficulty === "EASY"
-                                        ? "Dễ"
-                                        : quiz.difficulty === "HARD"
-                                        ? "Khó"
-                                        : "Vừa"}
+                                    {getQuizDifficultyLabel(quiz.difficulty)}
                                 </Badge>
                             </div>
                             <p className="text-xs text-slate-500">
@@ -237,13 +235,13 @@ export const QuizTakePage: React.FC = () => {
                             </p>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 shrink-0">
                             <Button
                                 onClick={handleSubmitQuiz}
                                 isLoading={isSubmitting}
                                 className="gap-2 px-6"
                             >
-                                <Send className="w-4 h-4" />
+                                <Send className="w-4 h-4 shrink-0" />
                                 <span>Nộp bài ngay</span>
                             </Button>
                         </div>
@@ -282,7 +280,7 @@ export const QuizTakePage: React.FC = () => {
                                         <span className="w-7 h-7 rounded-lg bg-blue-50 text-primary text-xs font-bold flex items-center justify-center shrink-0 border border-blue-100 mt-0.5">
                                             {qIdx + 1}
                                         </span>
-                                        <p className="text-sm font-semibold text-slate-900 leading-relaxed pt-0.5">
+                                        <p className="text-sm font-semibold text-slate-900 leading-relaxed pt-0.5 min-w-0 flex-1">
                                             {question.content}
                                         </p>
                                     </div>
@@ -312,7 +310,7 @@ export const QuizTakePage: React.FC = () => {
                                                     >
                                                         {opt.label}
                                                     </div>
-                                                    <span className="flex-1 leading-normal">
+                                                    <span className="min-w-0 flex-1 leading-normal">
                                                         {opt.content}
                                                     </span>
                                                 </button>
@@ -327,16 +325,16 @@ export const QuizTakePage: React.FC = () => {
 
             {/* Bottom Submit Sticky Bar */}
             <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/95 backdrop-blur border-t border-slate-200 shadow-elevated z-20">
-                <div className="max-w-4xl mx-auto flex items-center justify-between">
-                    <span className="text-xs text-slate-600 font-medium">
+                <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-600 font-medium min-w-0 flex-1">
                         Đã chọn {answeredCount}/{totalQuestions} câu • Hệ thống tự động lưu nháp
                     </span>
                     <Button
                         onClick={handleSubmitQuiz}
                         isLoading={isSubmitting}
-                        className="gap-2 px-8"
+                        className="gap-2 px-8 shrink-0"
                     >
-                        <Send className="w-4 h-4" />
+                        <Send className="w-4 h-4 shrink-0" />
                         <span>Nộp bài</span>
                     </Button>
                 </div>

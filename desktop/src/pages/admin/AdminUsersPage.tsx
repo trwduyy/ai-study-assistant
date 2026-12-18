@@ -3,6 +3,7 @@ import {
     CheckCircle2,
     Eye,
     EyeOff,
+    FileSpreadsheet,
     KeyRound,
     Lock,
     Pencil,
@@ -11,6 +12,7 @@ import {
     ShieldAlert,
     Unlock,
     UserCog,
+    UserPlus,
     Users
 } from "lucide-react";
 import { toast } from "sonner";
@@ -37,25 +39,29 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
+import { PageHeader } from "../../components/common/PageHeader";
+import { UserExcelImportModal } from "../../components/admin/UserExcelImportModal";
+import { getRoleLabel } from "../../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
 function getRoleBadge(role: UserRole): React.ReactNode {
     switch (role) {
         case "ADMIN":
             return (
-                <Badge variant="danger" icon={<ShieldAlert className="h-3 w-3" />}>
+                <Badge variant="danger" icon={<ShieldAlert className="h-3 w-3" />} className="whitespace-nowrap">
                     Quản trị viên
                 </Badge>
             );
         case "TEACHER":
             return (
-                <Badge variant="default" icon={<Shield className="h-3 w-3" />}>
+                <Badge variant="default" icon={<Shield className="h-3 w-3" />} className="whitespace-nowrap">
                     Giảng viên
                 </Badge>
             );
         case "STUDENT":
         default:
             return (
-                <Badge variant="secondary" icon={<Users className="h-3 w-3" />}>
+                <Badge variant="secondary" icon={<Users className="h-3 w-3" />} className="whitespace-nowrap">
                     Sinh viên
                 </Badge>
             );
@@ -66,20 +72,20 @@ function getStatusBadge(status: UserStatus): React.ReactNode {
     switch (status) {
         case "ACTIVE":
             return (
-                <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />}>
+                <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />} className="whitespace-nowrap">
                     Đang hoạt động
                 </Badge>
             );
         case "LOCKED":
             return (
-                <Badge variant="danger" icon={<Lock className="h-3 w-3" />}>
+                <Badge variant="danger" icon={<Lock className="h-3 w-3" />} className="whitespace-nowrap">
                     Đã khóa
                 </Badge>
             );
         case "DISABLED":
         default:
             return (
-                <Badge variant="outline" icon={<Lock className="h-3 w-3" />}>
+                <Badge variant="outline" icon={<Lock className="h-3 w-3" />} className="whitespace-nowrap">
                     Vô hiệu hóa
                 </Badge>
             );
@@ -97,9 +103,25 @@ export const AdminUsersPage: React.FC = () => {
     const [keyword, setKeyword] = useState<string>("");
     const [roleFilter, setRoleFilter] = useState<"ALL" | UserRole>("ALL");
     const [statusFilter, setStatusFilter] = useState<"ALL" | UserStatus>("ALL");
+    const [adminClassFilter, setAdminClassFilter] = useState<string>("ALL");
+    const [adminClasses, setAdminClasses] = useState<string[]>([]);
     const [page, setPage] = useState<number>(0);
     const [totalPages, setTotalPages] = useState<number>(1);
     const [totalElements, setTotalElements] = useState<number>(0);
+
+    // Create User Modal
+    const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
+    const [createFullName, setCreateFullName] = useState<string>("");
+    const [createEmail, setCreateEmail] = useState<string>("");
+    const [createRole, setCreateRole] = useState<UserRole>("STUDENT");
+    const [createUserCode, setCreateUserCode] = useState<string>("");
+    const [createAdminClass, setCreateAdminClass] = useState<string>("");
+    const [createPassword, setCreatePassword] = useState<string>("");
+    const [createError, setCreateError] = useState<string | null>(null);
+    const [isCreatingUser, setIsCreatingUser] = useState<boolean>(false);
+
+    // Excel Import Modals
+    const [importModalMode, setImportModalMode] = useState<"STUDENTS" | "TEACHERS" | null>(null);
 
     // Status change confirmation modal
     const [statusModalUser, setStatusModalUser] = useState<AdminUserItem | null>(null);
@@ -113,6 +135,8 @@ export const AdminUsersPage: React.FC = () => {
     // Info tab state
     const [editFullName, setEditFullName] = useState<string>("");
     const [editEmail, setEditEmail] = useState<string>("");
+    const [editUserCode, setEditUserCode] = useState<string>("");
+    const [editAdminClass, setEditAdminClass] = useState<string>("");
     const [editFormError, setEditFormError] = useState<string | null>(null);
     const [isUpdatingInfo, setIsUpdatingInfo] = useState<boolean>(false);
 
@@ -128,6 +152,15 @@ export const AdminUsersPage: React.FC = () => {
     const [passwordFormError, setPasswordFormError] = useState<string | null>(null);
     const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
 
+    const fetchAdminClasses = useCallback(async (): Promise<void> => {
+        try {
+            const list = await adminService.listAdministrativeClasses();
+            setAdminClasses(list);
+        } catch {
+            // Non-blocking
+        }
+    }, []);
+
     const fetchUsers = useCallback(async (): Promise<void> => {
         try {
             setIsLoading(true);
@@ -135,6 +168,7 @@ export const AdminUsersPage: React.FC = () => {
                 keyword: keyword.trim() || undefined,
                 role: roleFilter === "ALL" ? undefined : roleFilter,
                 status: statusFilter === "ALL" ? undefined : statusFilter,
+                administrativeClass: adminClassFilter === "ALL" ? undefined : adminClassFilter,
                 page,
                 size: 15
             });
@@ -143,15 +177,19 @@ export const AdminUsersPage: React.FC = () => {
             setTotalElements(res.meta?.totalElements ?? res.items.length);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách người dùng.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách người dùng."));
         } finally {
             setIsLoading(false);
         }
-    }, [keyword, page, roleFilter, statusFilter]);
+    }, [adminClassFilter, keyword, page, roleFilter, statusFilter]);
 
     useEffect(() => {
         void fetchUsers();
     }, [fetchUsers]);
+
+    useEffect(() => {
+        void fetchAdminClasses();
+    }, [fetchAdminClasses]);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -164,6 +202,8 @@ export const AdminUsersPage: React.FC = () => {
         setManageTab("info");
         setEditFullName(target.fullName);
         setEditEmail(target.email);
+        setEditUserCode(target.userCode ?? "");
+        setEditAdminClass(target.administrativeClass ?? "");
         setEditFormError(null);
         setNextRole(target.role);
         setNewPassword("");
@@ -171,6 +211,57 @@ export const AdminUsersPage: React.FC = () => {
         setShowNewPassword(false);
         setShowConfirmPassword(false);
         setPasswordFormError(null);
+    };
+
+    const openCreateModal = () => {
+        setCreateFullName("");
+        setCreateEmail("");
+        setCreateRole("STUDENT");
+        setCreateUserCode("");
+        setCreateAdminClass("");
+        setCreatePassword("");
+        setCreateError(null);
+        setCreateModalOpen(true);
+    };
+
+    const handleConfirmCreateUser = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const trimmedName = createFullName.trim();
+        const trimmedEmail = createEmail.trim();
+        if (trimmedName.length < 2) {
+            setCreateError("Họ và tên phải có ít nhất 2 ký tự.");
+            return;
+        }
+        if (!trimmedEmail) {
+            setCreateError("Email không được để trống.");
+            return;
+        }
+        if (createPassword && (createPassword.length < 8 || createPassword.length > 100)) {
+            setCreateError("Mật khẩu phải từ 8 đến 100 ký tự (hoặc để trống để dùng mặc định Test@12345).");
+            return;
+        }
+
+        try {
+            setIsCreatingUser(true);
+            setCreateError(null);
+            await adminService.createUser({
+                fullName: trimmedName,
+                email: trimmedEmail,
+                role: createRole,
+                userCode: createUserCode.trim() || undefined,
+                administrativeClass: createAdminClass.trim() || undefined,
+                password: createPassword || undefined
+            });
+            toast.success(`Đã tạo tài khoản "${trimmedName}" thành công.`);
+            setCreateModalOpen(false);
+            setPage(0);
+            void fetchUsers();
+            void fetchAdminClasses();
+        } catch (err: unknown) {
+            setCreateError(getFriendlyErrorMessage(err, "Không thể tạo tài khoản."));
+        } finally {
+            setIsCreatingUser(false);
+        }
     };
 
     const handleConfirmRoleChange = async () => {
@@ -194,10 +285,12 @@ export const AdminUsersPage: React.FC = () => {
                     ? { ...prev, role: updated.role, version: updated.version }
                     : prev
             );
-            toast.success(`Đã đổi vai trò của ${manageUser.fullName} thành ${nextRole}.`);
+            toast.success(
+                `Đã đổi vai trò của ${manageUser.fullName} thành ${getRoleLabel(nextRole)}.`
+            );
             setManageUser(null);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể cập nhật vai trò.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể cập nhật vai trò."));
         } finally {
             setIsUpdatingRole(false);
         }
@@ -231,7 +324,7 @@ export const AdminUsersPage: React.FC = () => {
             );
             setStatusModalUser(null);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể cập nhật trạng thái tài khoản.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể cập nhật trạng thái tài khoản."));
         } finally {
             setIsUpdatingStatus(false);
         }
@@ -258,6 +351,8 @@ export const AdminUsersPage: React.FC = () => {
             const updated = await adminService.updateUserInfo(manageUser.id, {
                 fullName: trimmedName,
                 email: trimmedEmail,
+                userCode: editUserCode.trim(),
+                administrativeClass: editAdminClass.trim(),
                 version: manageUser.version
             });
             setUsers((prev) =>
@@ -267,11 +362,14 @@ export const AdminUsersPage: React.FC = () => {
                               ...u,
                               fullName: updated.fullName,
                               email: updated.email,
+                              userCode: updated.userCode ?? null,
+                              administrativeClass: updated.administrativeClass ?? null,
                               version: updated.version
                           }
                         : u
                 )
             );
+            void fetchAdminClasses();
             toast.success("Đã cập nhật thông tin người dùng");
             setManageUser(null);
         } catch (err: unknown) {
@@ -289,7 +387,7 @@ export const AdminUsersPage: React.FC = () => {
                 return;
             }
             setEditFormError(
-                err instanceof Error ? err.message : "Không thể cập nhật thông tin người dùng."
+                getFriendlyErrorMessage(err, "Không thể cập nhật thông tin người dùng.")
             );
         } finally {
             setIsUpdatingInfo(false);
@@ -317,7 +415,7 @@ export const AdminUsersPage: React.FC = () => {
             setManageUser(null);
         } catch (err: unknown) {
             setPasswordFormError(
-                err instanceof Error ? err.message : "Không thể đặt lại mật khẩu cho tài khoản này."
+                getFriendlyErrorMessage(err, "Không thể đặt lại mật khẩu cho tài khoản này.")
             );
         } finally {
             setIsResettingPassword(false);
@@ -326,28 +424,53 @@ export const AdminUsersPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <Users className="h-6 w-6 text-primary" />
-                        <span>Quản lý Người dùng</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Tra cứu, phân quyền vai trò và khóa/mở khóa tài khoản trong hệ thống ({totalElements} tài khoản).
-                    </p>
-                </div>
-            </div>
+            <PageHeader
+                title="Quản lý người dùng"
+                description={`Tra cứu, cấp mới tài khoản, nhập Excel và phân quyền người dùng (${totalElements} tài khoản).`}
+                actions={
+                    <>
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={openCreateModal}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                            <span>Tạo tài khoản</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setImportModalMode("STUDENTS")}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>Nhập Excel Sinh viên</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setImportModalMode("TEACHERS")}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <FileSpreadsheet className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                            <span>Nhập Excel Giảng viên</span>
+                        </Button>
+                    </>
+                }
+            />
 
             {/* Filters */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 w-full lg:w-96">
-                    <div className="relative flex-1">
-                        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <div className="relative flex-1 min-w-0">
+                        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                         <Input
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
-                            placeholder="Tìm theo tên hoặc email..."
+                            placeholder="Tìm theo tên, email, mã SV/GV..."
                             className="pl-9 h-9 text-sm"
                         />
                     </div>
@@ -358,7 +481,7 @@ export const AdminUsersPage: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                     <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground font-medium">Vai trò:</span>
+                        <span className="text-muted-foreground font-medium whitespace-nowrap">Vai trò:</span>
                         <select
                             value={roleFilter}
                             onChange={(e) => {
@@ -375,7 +498,7 @@ export const AdminUsersPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground font-medium">Trạng thái:</span>
+                        <span className="text-muted-foreground font-medium whitespace-nowrap">Trạng thái:</span>
                         <select
                             value={statusFilter}
                             onChange={(e) => {
@@ -387,6 +510,25 @@ export const AdminUsersPage: React.FC = () => {
                             <option value="ALL">Tất cả trạng thái</option>
                             <option value="ACTIVE">Đang hoạt động</option>
                             <option value="LOCKED">Đã khóa</option>
+                        </select>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                        <span className="text-muted-foreground font-medium whitespace-nowrap">Lớp hành chính:</span>
+                        <select
+                            value={adminClassFilter}
+                            onChange={(e) => {
+                                setAdminClassFilter(e.target.value);
+                                setPage(0);
+                            }}
+                            className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium"
+                        >
+                            <option value="ALL">Tất cả lớp</option>
+                            {adminClasses.map((cls) => (
+                                <option key={cls} value={cls}>
+                                    {cls}
+                                </option>
+                            ))}
                         </select>
                     </div>
                 </div>
@@ -415,10 +557,12 @@ export const AdminUsersPage: React.FC = () => {
                                 <thead className="bg-slate-50 text-slate-700 text-xs uppercase font-semibold border-b border-border">
                                     <tr>
                                         <th className="py-3.5 px-4">Người dùng</th>
-                                        <th className="py-3.5 px-4">Vai trò</th>
-                                        <th className="py-3.5 px-4">Trạng thái</th>
-                                        <th className="py-3.5 px-4">Ngày tạo</th>
-                                        <th className="py-3.5 px-4 text-right">Thao tác</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Mã SV/GV</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Lớp hành chính</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Vai trò</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Trạng thái</th>
+                                        <th className="py-3.5 px-4 whitespace-nowrap">Ngày tạo</th>
+                                        <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border">
@@ -435,13 +579,13 @@ export const AdminUsersPage: React.FC = () => {
                                         return (
                                             <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                                                 <td className="py-3.5 px-4">
-                                                    <div className="flex items-center gap-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
                                                         <Avatar className="h-9 w-9 shrink-0">
                                                             <AvatarFallback className="text-xs">
                                                                 {initials || "ND"}
                                                             </AvatarFallback>
                                                         </Avatar>
-                                                        <div className="min-w-0">
+                                                        <div className="min-w-0 flex-1">
                                                             <p className="font-semibold text-slate-900 truncate">
                                                                 {item.fullName}{" "}
                                                                 {isSelf && (
@@ -451,17 +595,35 @@ export const AdminUsersPage: React.FC = () => {
                                                                 )}
                                                             </p>
                                                             <p className="text-xs text-muted-foreground truncate">
-                                                                {item.email} • ID: {item.id}
+                                                                {item.email}
                                                             </p>
                                                         </div>
                                                     </div>
                                                 </td>
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                                    {item.userCode ? (
+                                                        <span className="font-mono text-xs font-semibold bg-slate-100 px-2 py-0.5 rounded text-slate-800 whitespace-nowrap">
+                                                            {item.userCode}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-xs text-muted-foreground">—</span>
+                                                    )}
+                                                </td>
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                                    {item.administrativeClass ? (
+                                                        <Badge variant="outline" className="whitespace-nowrap">
+                                                            {item.administrativeClass}
+                                                        </Badge>
+                                                    ) : (
+                                                        <span className="text-xs text-muted-foreground">—</span>
+                                                    )}
+                                                </td>
                                                 <td className="py-3.5 px-4">{getRoleBadge(item.role)}</td>
                                                 <td className="py-3.5 px-4">{getStatusBadge(item.status)}</td>
-                                                <td className="py-3.5 px-4 text-xs text-muted-foreground">
+                                                <td className="py-3.5 px-4 text-xs text-muted-foreground whitespace-nowrap">
                                                     {formatDate(item.createdAt)}
                                                 </td>
-                                                <td className="py-3.5 px-4 text-right">
+                                                <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                                     <div className="flex items-center justify-end gap-2">
                                                         <Button
                                                             size="sm"
@@ -470,7 +632,7 @@ export const AdminUsersPage: React.FC = () => {
                                                             onClick={() => openManageModal(item)}
                                                             className="h-8 text-xs gap-1"
                                                         >
-                                                            <Pencil className="h-3.5 w-3.5" />
+                                                            <Pencil className="h-3.5 w-3.5 shrink-0" />
                                                             <span>Chỉnh sửa</span>
                                                         </Button>
 
@@ -487,12 +649,12 @@ export const AdminUsersPage: React.FC = () => {
                                                         >
                                                             {item.status === "ACTIVE" ? (
                                                                 <>
-                                                                    <Lock className="h-3.5 w-3.5" />
+                                                                    <Lock className="h-3.5 w-3.5 shrink-0" />
                                                                     <span>Khóa</span>
                                                                 </>
                                                             ) : (
                                                                 <>
-                                                                    <Unlock className="h-3.5 w-3.5" />
+                                                                    <Unlock className="h-3.5 w-3.5 shrink-0" />
                                                                     <span>Mở khóa</span>
                                                                 </>
                                                             )}
@@ -528,8 +690,7 @@ export const AdminUsersPage: React.FC = () => {
                     <DialogHeader>
                         <DialogTitle>Quản lý tài khoản người dùng</DialogTitle>
                         <DialogDescription>
-                            <strong>{manageUser?.fullName}</strong> ({manageUser?.email}) • ID:{" "}
-                            {manageUser?.id}
+                            <strong>{manageUser?.fullName}</strong> ({manageUser?.email})
                         </DialogDescription>
                     </DialogHeader>
 
@@ -540,16 +701,16 @@ export const AdminUsersPage: React.FC = () => {
                         }
                     >
                         <TabsList className="grid w-full grid-cols-3">
-                            <TabsTrigger value="info" className="text-xs gap-1.5 flex items-center justify-center">
-                                <Pencil className="h-3.5 w-3.5" />
+                            <TabsTrigger value="info" className="text-xs gap-1.5 flex items-center justify-center whitespace-nowrap">
+                                <Pencil className="h-3.5 w-3.5 shrink-0" />
                                 <span>Thông tin</span>
                             </TabsTrigger>
-                            <TabsTrigger value="role" className="text-xs gap-1.5 flex items-center justify-center">
-                                <UserCog className="h-3.5 w-3.5" />
+                            <TabsTrigger value="role" className="text-xs gap-1.5 flex items-center justify-center whitespace-nowrap">
+                                <UserCog className="h-3.5 w-3.5 shrink-0" />
                                 <span>Vai trò</span>
                             </TabsTrigger>
-                            <TabsTrigger value="password" className="text-xs gap-1.5 flex items-center justify-center">
-                                <KeyRound className="h-3.5 w-3.5" />
+                            <TabsTrigger value="password" className="text-xs gap-1.5 flex items-center justify-center whitespace-nowrap">
+                                <KeyRound className="h-3.5 w-3.5 shrink-0" />
                                 <span>Mật khẩu</span>
                             </TabsTrigger>
                         </TabsList>
@@ -577,11 +738,38 @@ export const AdminUsersPage: React.FC = () => {
                                         type="email"
                                         value={editEmail}
                                         onChange={(e) => setEditEmail(e.target.value)}
-                                        placeholder="user@example.com"
+                                        placeholder="ten.ban@actvn.edu.vn"
                                         disabled={isUpdatingInfo}
                                         required
                                         maxLength={255}
                                     />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-1.5">
+                                        <label className="text-xs font-semibold text-slate-700">
+                                            Mã SV/GV
+                                        </label>
+                                        <Input
+                                            value={editUserCode}
+                                            onChange={(e) => setEditUserCode(e.target.value)}
+                                            placeholder="VD: CT080201 / GV001"
+                                            disabled={isUpdatingInfo}
+                                            maxLength={50}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-xs font-semibold text-slate-700">
+                                            Lớp hành chính
+                                        </label>
+                                        <Input
+                                            value={editAdminClass}
+                                            onChange={(e) => setEditAdminClass(e.target.value)}
+                                            placeholder="VD: CT8A"
+                                            disabled={isUpdatingInfo}
+                                            maxLength={50}
+                                        />
+                                    </div>
                                 </div>
 
                                 <DialogFooter>
@@ -612,9 +800,9 @@ export const AdminUsersPage: React.FC = () => {
                                         disabled={isUpdatingRole}
                                         className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20"
                                     >
-                                        <option value="STUDENT">Sinh viên (STUDENT)</option>
-                                        <option value="TEACHER">Giảng viên (TEACHER)</option>
-                                        <option value="ADMIN">Quản trị viên (ADMIN)</option>
+                                        <option value="STUDENT">Sinh viên</option>
+                                        <option value="TEACHER">Giảng viên</option>
+                                        <option value="ADMIN">Quản trị viên</option>
                                     </select>
                                 </div>
 
@@ -743,8 +931,8 @@ export const AdminUsersPage: React.FC = () => {
                         </DialogTitle>
                         <DialogDescription>
                             {nextStatus === "LOCKED"
-                                ? `Tài khoản ${statusModalUser?.fullName} sẽ bị đăng xuất và không thể đăng nhập cho đến khi được mở khóa.`
-                                : `Khôi phục quyền đăng nhập cho tài khoản ${statusModalUser?.fullName}.`}
+                                ? `Tài khoản ${statusModalUser?.fullName || "này"} sẽ bị đăng xuất và không thể đăng nhập cho đến khi được mở khóa.`
+                                : `Khôi phục quyền đăng nhập cho tài khoản ${statusModalUser?.fullName || "này"}.`}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -772,6 +960,147 @@ export const AdminUsersPage: React.FC = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Create Single User Dialog */}
+            <Dialog
+                open={createModalOpen}
+                onOpenChange={(open) => {
+                    if (!open && !isCreatingUser) {
+                        setCreateModalOpen(false);
+                    }
+                }}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Tạo tài khoản mới</DialogTitle>
+                        <DialogDescription>
+                            Cấp tài khoản mới cho sinh viên, giảng viên hoặc quản trị viên. Bỏ trống
+                            mật khẩu để dùng mật khẩu mặc định <strong>Test@12345</strong>.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={(e) => void handleConfirmCreateUser(e)} className="space-y-3.5">
+                        {createError && <ErrorBanner message={createError} />}
+
+                        <div className="space-y-1">
+                            <label className="text-xs font-semibold text-slate-700">
+                                Họ và tên <span className="text-rose-600">*</span>
+                            </label>
+                            <Input
+                                value={createFullName}
+                                onChange={(e) => setCreateFullName(e.target.value)}
+                                placeholder="Nguyễn Văn A"
+                                disabled={isCreatingUser}
+                                required
+                                minLength={2}
+                                maxLength={150}
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-xs font-semibold text-slate-700">
+                                Email <span className="text-rose-600">*</span>
+                            </label>
+                            <Input
+                                type="email"
+                                value={createEmail}
+                                onChange={(e) => setCreateEmail(e.target.value)}
+                                placeholder="ten.ban@actvn.edu.vn"
+                                disabled={isCreatingUser}
+                                required
+                                maxLength={255}
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-xs font-semibold text-slate-700">
+                                Vai trò <span className="text-rose-600">*</span>
+                            </label>
+                            <select
+                                value={createRole}
+                                onChange={(e) => setCreateRole(e.target.value as UserRole)}
+                                disabled={isCreatingUser}
+                                className="w-full text-sm rounded-lg border border-border p-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            >
+                                <option value="STUDENT">Sinh viên</option>
+                                <option value="TEACHER">Giảng viên</option>
+                                <option value="ADMIN">Quản trị viên</option>
+                            </select>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Mã SV/GV
+                                </label>
+                                <Input
+                                    value={createUserCode}
+                                    onChange={(e) => setCreateUserCode(e.target.value)}
+                                    placeholder={createRole === "TEACHER" ? "VD: GV001" : "VD: CT080201"}
+                                    disabled={isCreatingUser}
+                                    maxLength={50}
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Lớp hành chính
+                                </label>
+                                <Input
+                                    value={createAdminClass}
+                                    onChange={(e) => setCreateAdminClass(e.target.value)}
+                                    placeholder="VD: CT8A"
+                                    disabled={isCreatingUser}
+                                    maxLength={50}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-xs font-semibold text-slate-700">
+                                Mật khẩu (tùy chọn)
+                            </label>
+                            <Input
+                                type="password"
+                                value={createPassword}
+                                onChange={(e) => setCreatePassword(e.target.value)}
+                                placeholder="Để trống để dùng mặc định Test@12345"
+                                disabled={isCreatingUser}
+                                maxLength={100}
+                            />
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setCreateModalOpen(false)}
+                                disabled={isCreatingUser}
+                            >
+                                Hủy
+                            </Button>
+                            <Button type="submit" disabled={isCreatingUser}>
+                                {isCreatingUser ? "Đang tạo..." : "Tạo tài khoản"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Excel Import Modal (Students / Teachers) */}
+            {importModalMode && (
+                <UserExcelImportModal
+                    mode={importModalMode}
+                    open={!!importModalMode}
+                    onOpenChange={(open) => {
+                        if (!open) setImportModalMode(null);
+                    }}
+                    onImported={() => {
+                        setPage(0);
+                        void fetchUsers();
+                        void fetchAdminClasses();
+                    }}
+                />
+            )}
         </div>
     );
 };

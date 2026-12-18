@@ -10,6 +10,7 @@ import com.aistudy.assistant.learning.dto.AttemptAnswerInput;
 import com.aistudy.assistant.learning.dto.AttemptReviewResponse;
 import com.aistudy.assistant.learning.dto.QuizAttemptSummaryResponse;
 import com.aistudy.assistant.learning.dto.QuizDetailResponse;
+import com.aistudy.assistant.learning.dto.QuizPreviewResponse;
 import com.aistudy.assistant.learning.dto.QuizSubmitResultResponse;
 import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import com.aistudy.assistant.learning.dto.SaveAttemptDraftRequest;
@@ -22,6 +23,7 @@ import com.aistudy.assistant.learning.entity.AttemptAnswer;
 import com.aistudy.assistant.learning.entity.AttemptStatus;
 import com.aistudy.assistant.learning.entity.Question;
 import com.aistudy.assistant.learning.entity.QuestionOption;
+import com.aistudy.assistant.learning.entity.QuestionType;
 import com.aistudy.assistant.learning.entity.Quiz;
 import com.aistudy.assistant.learning.entity.QuizAttempt;
 import com.aistudy.assistant.learning.mapper.QuizMapper;
@@ -83,6 +85,15 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public QuizPreviewResponse getQuizPreview(Long quizId) {
+        Quiz quiz = requireOwnedQuiz(quizId);
+        List<Question> questions = questionRepository.findByQuizIdWithDetails(quizId);
+        Map<Long, List<QuestionOption>> optionsMap = loadOptionsMap(questions);
+        return quizMapper.toPreviewResponse(quiz, questions, optionsMap);
+    }
+
+    @Override
     @Transactional
     public QuizSummaryResponse updateQuiz(Long quizId, UpdateQuizRequest request) {
         Quiz quiz = requireOwnedQuiz(quizId);
@@ -91,8 +102,162 @@ public class QuizServiceImpl implements QuizService {
         }
         quiz.setTitle(request.title().trim());
         quiz.setDifficulty(request.difficulty());
+
+        if (request.questions() != null) {
+            updateQuizQuestions(quiz, request.questions());
+        }
+
         quiz = quizRepository.saveAndFlush(quiz);
         return quizMapper.toSummaryResponse(quiz);
+    }
+
+    private void updateQuizQuestions(Quiz quiz, List<UpdateQuizRequest.QuestionInput> inputs) {
+        if (inputs.isEmpty()) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Bộ câu hỏi phải có ít nhất 1 câu hỏi.");
+        }
+
+        List<Question> existingQuestions = questionRepository.findByQuizIdWithDetails(quiz.getId());
+        Map<Long, Question> existingById = existingQuestions.stream()
+                .collect(Collectors.toMap(Question::getId, q -> q));
+        Map<Long, List<QuestionOption>> existingOptionsMap = loadOptionsMap(existingQuestions);
+
+        Set<Long> incomingIds = inputs.stream()
+                .map(UpdateQuizRequest.QuestionInput::id)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        List<Question> removedQuestions = existingQuestions.stream()
+                .filter(q -> !incomingIds.contains(q.getId()))
+                .toList();
+
+        if (!removedQuestions.isEmpty()) {
+            List<Long> removedIds = removedQuestions.stream().map(Question::getId).toList();
+            if (attemptAnswerRepository.existsByQuestionIdIn(removedIds)) {
+                throw new AppException(
+                        ErrorCode.BAD_REQUEST,
+                        "Một số câu hỏi đã có dữ liệu bài làm nên không thể xóa. Bạn vẫn có thể chỉnh sửa nội dung và đáp án."
+                );
+            }
+            List<QuestionOption> removedOptions = removedIds.stream()
+                    .flatMap(qId -> existingOptionsMap.getOrDefault(qId, List.of()).stream())
+                    .toList();
+            if (!removedOptions.isEmpty()) {
+                questionOptionRepository.deleteAll(removedOptions);
+                questionOptionRepository.flush();
+            }
+            questionRepository.deleteAll(removedQuestions);
+            questionRepository.flush();
+        }
+
+        for (int index = 0; index < inputs.size(); index++) {
+            UpdateQuizRequest.QuestionInput input = inputs.get(index);
+            String trimmedContent = input.content().trim();
+            String trimmedExplanation = StringUtils.hasText(input.explanation()) ? input.explanation().trim() : null;
+
+            long correctCount = input.options().stream()
+                    .filter(UpdateQuizRequest.OptionInput::correct)
+                    .count();
+            if (correctCount == 0) {
+                throw new AppException(
+                        ErrorCode.BAD_REQUEST,
+                        "Câu " + (index + 1) + " phải có ít nhất 1 đáp án đúng."
+                );
+            }
+
+            Set<String> seenLabels = new LinkedHashSet<>();
+            for (UpdateQuizRequest.OptionInput optInput : input.options()) {
+                String normalizedLabel = optInput.label().trim().toUpperCase();
+                if (!seenLabels.add(normalizedLabel)) {
+                    throw new AppException(
+                            ErrorCode.BAD_REQUEST,
+                            "Câu " + (index + 1) + " có nhãn đáp án bị trùng (" + normalizedLabel + ")."
+                    );
+                }
+            }
+
+            Question question;
+            boolean isNewQuestion = input.id() == null || !existingById.containsKey(input.id());
+            if (isNewQuestion) {
+                question = Question.builder()
+                        .quiz(quiz)
+                        .position(index + 1)
+                        .content(trimmedContent)
+                        .type(correctCount > 1 ? QuestionType.MULTI_CHOICE : QuestionType.SINGLE_CHOICE)
+                        .explanation(trimmedExplanation)
+                        .build();
+                question = questionRepository.save(question);
+            } else {
+                question = existingById.get(input.id());
+                question.setPosition(index + 1);
+                question.setContent(trimmedContent);
+                question.setType(correctCount > 1 ? QuestionType.MULTI_CHOICE : QuestionType.SINGLE_CHOICE);
+                question.setExplanation(trimmedExplanation);
+                question = questionRepository.save(question);
+            }
+
+            syncQuestionOptions(
+                    question,
+                    existingOptionsMap.getOrDefault(question.getId(), List.of()),
+                    input.options()
+            );
+        }
+
+        quiz.setQuestionCount(inputs.size());
+    }
+
+    private void syncQuestionOptions(
+            Question question,
+            List<QuestionOption> existingOptions,
+            List<UpdateQuizRequest.OptionInput> optionInputs) {
+        Map<Long, QuestionOption> existingOptById = existingOptions.stream()
+                .collect(Collectors.toMap(QuestionOption::getId, opt -> opt));
+
+        Set<Long> incomingOptIds = optionInputs.stream()
+                .map(UpdateQuizRequest.OptionInput::id)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        List<QuestionOption> removedOptions = existingOptions.stream()
+                .filter(opt -> !incomingOptIds.contains(opt.getId()))
+                .toList();
+        if (!removedOptions.isEmpty()) {
+            questionOptionRepository.deleteAll(removedOptions);
+            questionOptionRepository.flush();
+        }
+
+        List<QuestionOption> keptOptions = existingOptions.stream()
+                .filter(opt -> incomingOptIds.contains(opt.getId()))
+                .toList();
+        // Temporarily move kept option labels out of the way to avoid unique (question_id, label) collisions on reorder
+        if (!keptOptions.isEmpty()) {
+            for (int i = 0; i < keptOptions.size(); i++) {
+                keptOptions.get(i).setLabel("T" + i);
+            }
+            questionOptionRepository.saveAll(keptOptions);
+            questionOptionRepository.flush();
+        }
+
+        List<QuestionOption> toSave = new ArrayList<>(optionInputs.size());
+        for (UpdateQuizRequest.OptionInput optInput : optionInputs) {
+            String normalizedLabel = optInput.label().trim().toUpperCase();
+            String trimmedContent = optInput.content().trim();
+            if (optInput.id() != null && existingOptById.containsKey(optInput.id())) {
+                QuestionOption existingOpt = existingOptById.get(optInput.id());
+                existingOpt.setLabel(normalizedLabel);
+                existingOpt.setContent(trimmedContent);
+                existingOpt.setIsCorrect(optInput.correct());
+                toSave.add(existingOpt);
+            } else {
+                toSave.add(QuestionOption.builder()
+                        .question(question)
+                        .label(normalizedLabel)
+                        .content(trimmedContent)
+                        .isCorrect(optInput.correct())
+                        .build());
+            }
+        }
+        questionOptionRepository.saveAll(toSave);
+        questionOptionRepository.flush();
     }
 
     @Override

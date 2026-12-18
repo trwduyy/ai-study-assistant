@@ -5,7 +5,6 @@ import {
     Calendar,
     ChevronRight,
     FileQuestion,
-    History,
     RotateCcw
 } from "lucide-react";
 import learningService from "../services/learningService";
@@ -18,6 +17,8 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { PageHeader } from "../components/common/PageHeader";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface HistoryEntry {
     attempt: QuizAttemptSummary;
@@ -65,7 +66,7 @@ export const QuizHistoryPage: React.FC = () => {
                 setEntries(all);
                 setError(null);
             } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : "Không thể tải lịch sử làm bài.");
+                setError(getFriendlyErrorMessage(err, "Không thể tải lịch sử làm bài."));
             } finally {
                 setIsLoading(false);
             }
@@ -75,7 +76,7 @@ export const QuizHistoryPage: React.FC = () => {
     }, []);
 
     if (isLoading) {
-        return <LoadingState text="Đang tải lịch sử các lượt làm bài quiz..." />;
+        return <LoadingState text="Đang tải lịch sử các lượt làm bài Quiz..." />;
     }
 
     if (error) {
@@ -90,15 +91,10 @@ export const QuizHistoryPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                    <History className="w-6 h-6 text-primary" />
-                    <span>Lịch sử luyện tập Quiz</span>
-                </h1>
-                <p className="text-sm text-slate-500 mt-1">
-                    Xem lại kết quả các bài trắc nghiệm đã làm và giải thích câu hỏi chi tiết
-                </p>
-            </div>
+            <PageHeader
+                title="Lịch sử luyện tập"
+                description="Xem lại kết quả các bài trắc nghiệm đã làm và giải thích câu hỏi chi tiết."
+            />
 
             {entries.length === 0 ? (
                 <EmptyState
@@ -122,7 +118,7 @@ export const QuizHistoryPage: React.FC = () => {
                                 className="hover:border-primary/40 transition-all shadow-sm"
                             >
                                 <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                    <div className="flex items-center gap-4">
+                                    <div className="flex items-center gap-4 min-w-0 flex-1">
                                         <div
                                             className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 border ${
                                                 isPassed
@@ -133,16 +129,16 @@ export const QuizHistoryPage: React.FC = () => {
                                             {attempt.score}/{attempt.maxScore}
                                         </div>
 
-                                        <div className="space-y-1 min-w-0">
+                                        <div className="space-y-1 min-w-0 flex-1">
                                             <h3 className="font-semibold text-slate-900 text-sm truncate">
                                                 {quiz.title}
                                             </h3>
-                                            <div className="flex items-center gap-2 text-xs text-slate-500">
-                                                <span>
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                                <span className="whitespace-nowrap">
                                                     {attempt.correctCount}/{attempt.totalQuestions} câu đúng
                                                 </span>
                                                 <span>•</span>
-                                                <span>
+                                                <span className="whitespace-nowrap">
                                                     {formatDateTime(attempt.submittedAt)}
                                                 </span>
                                             </div>
@@ -157,14 +153,14 @@ export const QuizHistoryPage: React.FC = () => {
                                             className="gap-1 text-xs"
                                         >
                                             <span>Xem kết quả</span>
-                                            <ChevronRight className="w-3.5 h-3.5" />
+                                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                                         </Button>
                                         <Button
                                             size="sm"
                                             onClick={() => navigate(`/quizzes/${quiz.id}/take`)}
                                             className="gap-1 text-xs"
                                         >
-                                            <RotateCcw className="w-3.5 h-3.5" />
+                                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                                             <span>Làm lại</span>
                                         </Button>
                                     </div>

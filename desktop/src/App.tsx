@@ -1,5 +1,5 @@
 import React from "react";
-import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { WebSocketProvider } from "./contexts/WebSocketContext";
@@ -40,10 +40,6 @@ import ForbiddenPage from "./pages/ForbiddenPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 const RoleHomeRedirect: React.FC = () => {
-    const { user } = useAuth();
-    if (user?.role === "ADMIN") {
-        return <Navigate to="/admin/users" replace />;
-    }
     return <Navigate to="/dashboard" replace />;
 };
 
@@ -53,6 +49,11 @@ const AiMaterialsRoute: React.FC = () => {
         return <Navigate to="/my-classes" replace />;
     }
     return <CoursesPage />;
+};
+
+const LegacyCourseRedirect: React.FC = () => {
+    const { courseId } = useParams<{ courseId: string }>();
+    return <Navigate to={courseId ? `/ai-materials/${courseId}` : "/ai-materials"} replace />;
 };
 
 const App: React.FC = () => {
@@ -78,8 +79,8 @@ const App: React.FC = () => {
                                         </ProtectedRoute>
                                     }
                                 />
-                                <Route path="courses" element={<CoursesPage />} />
-                                <Route path="courses/:courseId" element={<CourseDetailPage />} />
+                                <Route path="courses" element={<Navigate to="/ai-materials" replace />} />
+                                <Route path="courses/:courseId" element={<LegacyCourseRedirect />} />
                                 <Route path="materials/:materialId" element={<MaterialStudyPage />} />
                                 <Route path="quizzes/:quizId/take" element={<QuizTakePage />} />
                                 <Route path="attempts/:attemptId" element={<QuizResultPage />} />
@@ -87,6 +88,7 @@ const App: React.FC = () => {
                                 <Route path="flashcards" element={<FlashcardsPage />} />
                                 <Route path="flashcards/:deckId/review" element={<FlashcardReviewPage />} />
                                 <Route path="ai-materials" element={<AiMaterialsRoute />} />
+                                <Route path="ai-materials/:courseId" element={<CourseDetailPage />} />
                                 <Route path="profile" element={<ProfilePage />} />
 
                                 {/* Classroom & Assignment Modules (FE-2A) */}

@@ -3,9 +3,11 @@ import {
     AlertTriangle,
     BookOpen,
     Calendar as CalendarIcon,
+    CheckCircle2,
     CheckSquare,
     ChevronLeft,
     ChevronRight,
+    Circle,
     Clock,
     Download,
     ExternalLink,
@@ -16,16 +18,24 @@ import {
     Pencil,
     Plus,
     RefreshCw,
+    Sparkles,
     Trash2,
     Unlink,
     UploadCloud,
     UserRound,
     Video
 } from "lucide-react";
+import axios from "axios";
 import { toast } from "sonner";
 import { useAuth } from "../contexts/AuthContext";
 import classroomService from "../services/classroomService";
+import planService from "../services/planService";
 import scheduleService, { openExternalBrowserUrl } from "../services/scheduleService";
+import {
+    GeneratedMeetSummaryCard,
+    MeetingLinkModeSelector
+} from "../components/schedule/MeetingLinkModeSelector";
+import { useGoogleConnectionStatus } from "../hooks/useGoogleConnectionStatus";
 import {
     CalendarEvent,
     CalendarImportPreview,
@@ -34,7 +44,9 @@ import {
     EventSource,
     EventStatus,
     EventType,
-    GoogleIntegrationStatus
+    GoogleAuthorizeMode,
+    GoogleIntegrationStatus,
+    Task
 } from "../types";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -61,6 +73,9 @@ import {
 } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { LoadingState } from "../components/common/LoadingState";
+import { PageHeader } from "../components/common/PageHeader";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
+import { formatFileSize, formatTimezoneLabel } from "../utils/displayLabels";
 
 const WEEKDAY_LABELS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
 
@@ -168,15 +183,15 @@ function getEventTypeMeta(type: EventType): {
 function getSourceBadge(source: EventSource): React.ReactNode {
     if (source === "GOOGLE") {
         return (
-            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="text-[10px]">
+            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="text-[10px] whitespace-nowrap">
                 Google
             </Badge>
         );
     }
     if (source === "ICS" || source === "CSV") {
         return (
-            <Badge variant="outline" icon={<FileSpreadsheet className="h-3 w-3 text-slate-600" />} className="text-[10px]">
-                {source}
+            <Badge variant="outline" icon={<FileSpreadsheet className="h-3 w-3 text-slate-600" />} className="text-[10px] whitespace-nowrap">
+                Lịch đã nhập
             </Badge>
         );
     }
@@ -186,14 +201,14 @@ function getSourceBadge(source: EventSource): React.ReactNode {
 function getStatusBadge(status: EventStatus): React.ReactNode {
     switch (status) {
         case "ONGOING":
-            return <Badge variant="success">Đang diễn ra</Badge>;
+            return <Badge variant="success" className="whitespace-nowrap">Đang diễn ra</Badge>;
         case "ENDED":
-            return <Badge variant="outline">Đã kết thúc</Badge>;
+            return <Badge variant="outline" className="whitespace-nowrap">Đã kết thúc</Badge>;
         case "CANCELLED":
-            return <Badge variant="danger">Đã hủy</Badge>;
+            return <Badge variant="danger" className="whitespace-nowrap">Đã hủy</Badge>;
         case "UPCOMING":
         default:
-            return <Badge variant="info">Sắp diễn ra</Badge>;
+            return <Badge variant="info" className="whitespace-nowrap">Sắp diễn ra</Badge>;
     }
 }
 
@@ -205,6 +220,9 @@ export const CalendarPage: React.FC = () => {
     const [viewMode, setViewMode] = useState<CalendarViewMode>("WEEK");
     const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
     const [events, setEvents] = useState<CalendarEvent[]>([]);
+    const [tasks, setTasks] = useState<Task[]>([]);
+    const [showTasks, setShowTasks] = useState<boolean>(true);
+    const [togglingTaskId, setTogglingTaskId] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -235,6 +253,7 @@ export const CalendarPage: React.FC = () => {
     const [classEventStart, setClassEventStart] = useState<string>("");
     const [classEventEnd, setClassEventEnd] = useState<string>("");
     const [classEventMeetUrl, setClassEventMeetUrl] = useState<string>("");
+    const [classEventAutoCreateMeet, setClassEventAutoCreateMeet] = useState<boolean>(false);
     const [isSavingClassEvent, setIsSavingClassEvent] = useState<boolean>(false);
 
     // Import (.ics / .csv) Modal
@@ -246,19 +265,21 @@ export const CalendarPage: React.FC = () => {
     const [acceptedIndices, setAcceptedIndices] = useState<number[]>([]);
     const [isConfirmingImport, setIsConfirmingImport] = useState<boolean>(false);
 
-    // Google Calendar Integration Modal & Status
-    const [googleStatus, setGoogleStatus] = useState<GoogleIntegrationStatus>(() =>
-        scheduleService.getStoredGoogleStatus(user?.id)
-    );
+    // Google Calendar Integration Modal & Status (auto-sync on focus/visibility return)
+    const {
+        googleStatus,
+        setGoogleStatus,
+        isLoadingGoogleStatus,
+        isAuthorizingGoogle,
+        isWaitingOAuthConsent,
+        setIsWaitingOAuthConsent,
+        refreshGoogleStatus,
+        authorizeGoogle,
+        resetDisconnectedStatus
+    } = useGoogleConnectionStatus(user?.id);
     const [isGoogleModalOpen, setIsGoogleModalOpen] = useState<boolean>(false);
-    const [isAuthorizingGoogle, setIsAuthorizingGoogle] = useState<boolean>(false);
-    const [isWaitingOAuthConsent, setIsWaitingOAuthConsent] = useState<boolean>(false);
     const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
     const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState<boolean>(false);
-
-    useEffect(() => {
-        setGoogleStatus(scheduleService.getStoredGoogleStatus(user?.id));
-    }, [user?.id]);
 
     // Compute visible date range [from, to]
     const visibleRange = useMemo(() => {
@@ -288,18 +309,29 @@ export const CalendarPage: React.FC = () => {
     const fetchCalendarEvents = useCallback(async (): Promise<void> => {
         try {
             setIsLoading(true);
-            const data = await scheduleService.getCalendar(
-                visibleRange.from.toISOString(),
-                visibleRange.to.toISOString(),
-                viewMode
-            );
+            const [data, taskRes] = await Promise.all([
+                scheduleService.getCalendar(
+                    visibleRange.from.toISOString(),
+                    visibleRange.to.toISOString(),
+                    viewMode
+                ),
+                planService
+                    .listTasks({
+                        from: toLocalDateKey(visibleRange.from),
+                        to: toLocalDateKey(visibleRange.to),
+                        size: 200
+                    })
+                    .catch(() => ({ items: [] as Task[], meta: null }))
+            ]);
             setEvents(data);
+            setTasks(taskRes.items);
             setError(null);
 
             if (data.some((ev) => ev.source === "GOOGLE")) {
                 setGoogleStatus((prev) => {
                     if (prev.connected) return prev;
                     const updated: GoogleIntegrationStatus = {
+                        ...prev,
                         provider: "GOOGLE",
                         connected: true,
                         connectedAt: prev.connectedAt || new Date().toISOString(),
@@ -310,7 +342,7 @@ export const CalendarPage: React.FC = () => {
                 });
             }
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải lịch học tổng hợp.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải lịch học tổng hợp."));
         } finally {
             setIsLoading(false);
         }
@@ -336,6 +368,76 @@ export const CalendarPage: React.FC = () => {
         };
         void loadTaughtClasses();
     }, [isTeacherOrAdmin]);
+
+    // Group tasks by local yyyy-MM-dd key
+    const tasksByDateKey = useMemo(() => {
+        const map = new Map<string, Task[]>();
+        for (const task of tasks) {
+            if (!task.taskDate) continue;
+            const list = map.get(task.taskDate) ?? [];
+            list.push(task);
+            map.set(task.taskDate, list);
+        }
+        return map;
+    }, [tasks]);
+
+    const handleToggleTask = useCallback(async (task: Task, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (togglingTaskId === task.id) return;
+        try {
+            setTogglingTaskId(task.id);
+            const updated = await planService.toggleTaskComplete(task.id, task.status !== "DONE");
+            setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+            toast.success(
+                updated.status === "DONE"
+                    ? `Đã hoàn thành "${updated.title}"`
+                    : `Đã chuyển "${updated.title}" về Cần làm`
+            );
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Không thể cập nhật trạng thái nhiệm vụ."));
+        } finally {
+            setTogglingTaskId(null);
+        }
+    }, [togglingTaskId]);
+
+    const renderTaskPill = (task: Task, size: "sm" | "md" = "sm") => {
+        const isDone = task.status === "DONE";
+        const isMissed = task.status === "MISSED";
+        const tooltipParts = [task.title];
+        if (task.goalTitle) tooltipParts.push(`Mục tiêu: ${task.goalTitle}`);
+        if (task.remindAt) tooltipParts.push(`Nhắc lúc: ${formatTime(task.remindAt)}`);
+
+        return (
+            <button
+                key={`task-${task.id}`}
+                type="button"
+                disabled={togglingTaskId === task.id}
+                onClick={(e) => void handleToggleTask(task, e)}
+                title={tooltipParts.join(" • ")}
+                className={`w-full text-left rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
+                    size === "md" ? "px-3 py-1.5 text-xs font-medium" : "px-1.5 py-0.5 text-[11px] font-medium"
+                } ${
+                    isDone
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80 line-through opacity-80 hover:opacity-100"
+                        : isMissed
+                        ? "bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                        : "bg-rose-500 text-white hover:bg-rose-600 shadow-sm"
+                }`}
+            >
+                {isDone ? (
+                    <CheckCircle2 className={`${size === "md" ? "h-3.5 w-3.5" : "h-3 w-3"} shrink-0`} />
+                ) : (
+                    <Circle className={`${size === "md" ? "h-3.5 w-3.5" : "h-3 w-3"} shrink-0`} />
+                )}
+                <span className="truncate min-w-0 flex-1">{task.title}</span>
+                {size === "md" && task.remindAt && (
+                    <span className="text-[11px] opacity-85 whitespace-nowrap shrink-0">
+                        {formatTime(task.remindAt)}
+                    </span>
+                )}
+            </button>
+        );
+    };
 
     // Group events by local date key
     const eventsByDateKey = useMemo(() => {
@@ -454,7 +556,11 @@ export const CalendarPage: React.FC = () => {
                     meetingUrl: personalMeetUrl.trim() || null,
                     version: editingPersonalEvent.version
                 });
-                toast.success("Đã cập nhật sự kiện cá nhân!");
+                toast.success(
+                    editingPersonalEvent.source === "GOOGLE"
+                        ? "Đã lưu chỉnh sửa trên StudyNest (không làm thay đổi Google Calendar)!"
+                        : "Đã cập nhật sự kiện cá nhân!"
+                );
             } else {
                 await scheduleService.createPersonalEvent({
                     title: personalTitle.trim(),
@@ -469,7 +575,7 @@ export const CalendarPage: React.FC = () => {
             setIsPersonalModalOpen(false);
             void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lưu sự kiện cá nhân thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Lưu sự kiện cá nhân thất bại."));
         } finally {
             setIsSavingPersonal(false);
         }
@@ -492,7 +598,9 @@ export const CalendarPage: React.FC = () => {
         setClassEventStart(toDateTimeLocalValue(start.toISOString()));
         setClassEventEnd(toDateTimeLocalValue(end.toISOString()));
         setClassEventMeetUrl("");
+        setClassEventAutoCreateMeet(Boolean(googleStatus.connected && googleStatus.canCreateGoogleMeet));
         setIsClassEventModalOpen(true);
+        void refreshGoogleStatus(false);
     };
 
     const openEditClassEventModal = (ev: CalendarEvent) => {
@@ -509,6 +617,7 @@ export const CalendarPage: React.FC = () => {
         setClassEventStart(toDateTimeLocalValue(ev.startAt));
         setClassEventEnd(toDateTimeLocalValue(ev.endAt));
         setClassEventMeetUrl(ev.meetingUrl || "");
+        setClassEventAutoCreateMeet(false);
         setIsClassEventModalOpen(true);
     };
 
@@ -538,27 +647,61 @@ export const CalendarPage: React.FC = () => {
                     meetingUrl: classEventMeetUrl.trim() || null,
                     version: editingClassEvent.version
                 });
-                toast.success("Đã cập nhật sự kiện lớp học!");
+                toast.success(
+                    editingClassEvent.googleMeetGenerated
+                        ? "Đã cập nhật sự kiện lớp và đồng bộ sang lịch Google liên kết!"
+                        : "Đã cập nhật sự kiện lớp học!"
+                );
+                setIsClassEventModalOpen(false);
+                void fetchCalendarEvents();
             } else {
                 if (!classEventClassId) {
                     toast.error("Vui lòng chọn lớp học phần.");
                     return;
                 }
-                await scheduleService.createClassEvent(Number(classEventClassId), {
+
+                if (classEventAutoCreateMeet && (!googleStatus.connected || !googleStatus.canCreateGoogleMeet)) {
+                    const latest = await refreshGoogleStatus(false);
+                    if (!latest?.connected || !latest?.canCreateGoogleMeet) {
+                        toast.error(
+                            !latest?.connected
+                                ? "Vui lòng kết nối tài khoản Google trước khi tạo Google Meet tự động, hoặc chuyển sang dán link thủ công."
+                                : "Tài khoản Google chưa được cấp quyền tạo phòng họp Google Meet. Vui lòng cấp quyền hoặc dán link thủ công."
+                        );
+                        return;
+                    }
+                }
+
+                const created = await scheduleService.createClassEvent(Number(classEventClassId), {
                     type: classEventType,
                     title: classEventTitle.trim(),
                     description: classEventDesc.trim() || null,
                     startAt: startDate.toISOString(),
                     endAt: endDate.toISOString(),
                     timezone: defaultTimezone,
-                    meetingUrl: classEventMeetUrl.trim() || null
+                    meetingUrl: classEventAutoCreateMeet ? null : classEventMeetUrl.trim() || null,
+                    autoCreateGoogleMeet: classEventAutoCreateMeet
                 });
-                toast.success("Đã tạo sự kiện lớp học và thông báo cho sinh viên!");
+                toast.success(
+                    created.googleMeetGenerated
+                        ? "Đã tạo sự kiện kèm link Google Meet tự động và thông báo tới sinh viên!"
+                        : "Đã tạo sự kiện lớp học và thông báo cho sinh viên!"
+                );
+                setIsClassEventModalOpen(false);
+                if (created.googleMeetGenerated && created.meetingUrl) {
+                    setSelectedEvent(created);
+                }
+                void fetchCalendarEvents();
             }
-            setIsClassEventModalOpen(false);
-            void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lưu sự kiện lớp học thất bại.");
+            const errorCode = axios.isAxiosError(err) ? err.response?.data?.error?.code : undefined;
+            if (
+                errorCode === "GOOGLE_MEET_NOT_CONNECTED" ||
+                errorCode === "GOOGLE_MEET_PERMISSION_REQUIRED"
+            ) {
+                void refreshGoogleStatus(false);
+            }
+            toast.error(getFriendlyErrorMessage(err, "Lưu sự kiện lớp học thất bại."));
         } finally {
             setIsSavingClassEvent(false);
         }
@@ -566,8 +709,13 @@ export const CalendarPage: React.FC = () => {
 
     const handleDeleteOrCancelEvent = async (ev: CalendarEvent) => {
         const isClass = ev.classId !== null;
+        const isGooglePersonal = !isClass && ev.source === "GOOGLE";
         const confirmMsg = isClass
-            ? `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch đến sinh viên.`
+            ? ev.googleMeetGenerated
+                ? `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch tới sinh viên và đồng bộ hủy sự kiện trên lịch Google liên kết.`
+                : `Bạn có chắc muốn hủy sự kiện lớp "${ev.title}"? Hệ thống sẽ gửi thông báo hủy lịch đến sinh viên.`
+            : isGooglePersonal
+            ? `Bạn có chắc muốn xóa sự kiện "${ev.title}"? Sự kiện chỉ bị ẩn/xóa trên ứng dụng này và không ảnh hưởng đến Google Calendar của bạn.`
             : `Bạn có chắc muốn xóa sự kiện cá nhân "${ev.title}" không?`;
         if (!window.confirm(confirmMsg)) return;
 
@@ -578,14 +726,34 @@ export const CalendarPage: React.FC = () => {
                 toast.success("Đã hủy sự kiện lớp học.");
             } else {
                 await scheduleService.deletePersonalEvent(ev.id);
-                toast.success("Đã xóa sự kiện cá nhân.");
+                toast.success(
+                    isGooglePersonal
+                        ? "Đã xóa sự kiện khỏi StudyNest (lịch trên Google Calendar vẫn được giữ nguyên)."
+                        : "Đã xóa sự kiện cá nhân."
+                );
             }
             setSelectedEvent(null);
             void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa/hủy sự kiện.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa/hủy sự kiện."));
         } finally {
             setIsDeletingEvent(false);
+        }
+    };
+
+    const handleResetGoogleLocalOverride = async (ev: CalendarEvent) => {
+        try {
+            setIsSavingPersonal(true);
+            await scheduleService.resetGoogleLocalOverride(ev.id);
+            setIsPersonalModalOpen(false);
+            toast.success(
+                "Đã bỏ đánh dấu chỉnh sửa cục bộ. Bạn có thể bấm 'Đồng bộ ngay' để cập nhật lại từ Google Calendar."
+            );
+            void fetchCalendarEvents();
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Không thể khôi phục trạng thái đồng bộ."));
+        } finally {
+            setIsSavingPersonal(false);
         }
     };
 
@@ -625,7 +793,7 @@ export const CalendarPage: React.FC = () => {
                     : preview.items.map((item) => item.itemIndex)
             );
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể đọc tệp lịch.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể đọc tệp lịch."));
         } finally {
             setIsPreviewingImport(false);
         }
@@ -655,31 +823,18 @@ export const CalendarPage: React.FC = () => {
             resetImportModal();
             void fetchCalendarEvents();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xác nhận nhập lịch thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xác nhận nhập lịch thất bại."));
         } finally {
             setIsConfirmingImport(false);
         }
     };
 
     // -------------------------------------------------------------------------
-    // Google Calendar Read-Only Integration
+    // Google Calendar & Google Meet Integration
     // -------------------------------------------------------------------------
-    const handleAuthorizeGoogle = async () => {
-        try {
-            setIsAuthorizingGoogle(true);
-            const res = await scheduleService.authorizeGoogle();
-            openExternalBrowserUrl(res.authorizeUrl);
-            setIsWaitingOAuthConsent(true);
-            toast.info(
-                "Đã mở trình duyệt để bạn cấp quyền chỉ đọc Google Calendar. Sau khi hoàn tất, hãy nhấn 'Đồng bộ ngay'."
-            );
-        } catch (err: unknown) {
-            toast.error(
-                err instanceof Error ? err.message : "Không thể khởi tạo kết nối Google Calendar."
-            );
-        } finally {
-            setIsAuthorizingGoogle(false);
-        }
+    const handleAuthorizeGoogle = async (requestedMode?: GoogleAuthorizeMode) => {
+        const mode: GoogleAuthorizeMode = requestedMode ?? (isTeacherOrAdmin ? "meet" : "read");
+        await authorizeGoogle(mode);
     };
 
     const handleSyncGoogle = async () => {
@@ -689,14 +844,16 @@ export const CalendarPage: React.FC = () => {
                 from: visibleRange.from.toISOString(),
                 to: visibleRange.to.toISOString()
             });
-            const updated: GoogleIntegrationStatus = {
-                provider: "GOOGLE",
-                connected: true,
-                connectedAt: googleStatus.connectedAt || res.lastSyncedAt,
-                lastSyncedAt: res.lastSyncedAt
-            };
-            setGoogleStatus(updated);
-            scheduleService.saveStoredGoogleStatus(user?.id, updated);
+            const latestStatus = await refreshGoogleStatus(false);
+            if (!latestStatus) {
+                setGoogleStatus((prev) => ({
+                    ...prev,
+                    provider: "GOOGLE",
+                    connected: true,
+                    connectedAt: prev.connectedAt || res.lastSyncedAt,
+                    lastSyncedAt: res.lastSyncedAt
+                }));
+            }
             setIsWaitingOAuthConsent(false);
             toast.success(
                 `Đồng bộ thành công ${res.syncedCount} sự kiện (mới: ${res.createdCount}, cập nhật: ${res.updatedCount}).`
@@ -704,9 +861,10 @@ export const CalendarPage: React.FC = () => {
             void fetchCalendarEvents();
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Đồng bộ Google Calendar thất bại. Hãy kiểm tra lại bước cấp quyền."
+                getFriendlyErrorMessage(
+                    err,
+                    "Đồng bộ Google Calendar thất bại. Hãy kiểm tra lại bước cấp quyền."
+                )
             );
         } finally {
             setIsSyncingGoogle(false);
@@ -725,20 +883,12 @@ export const CalendarPage: React.FC = () => {
         try {
             setIsDisconnectingGoogle(true);
             await scheduleService.disconnectGoogle();
-            const resetStatus: GoogleIntegrationStatus = {
-                provider: "GOOGLE",
-                connected: false,
-                connectedAt: null,
-                lastSyncedAt: null
-            };
-            setGoogleStatus(resetStatus);
-            scheduleService.saveStoredGoogleStatus(user?.id, resetStatus);
-            setIsWaitingOAuthConsent(false);
+            resetDisconnectedStatus();
             toast.success("Đã ngắt kết nối Google Calendar.");
             void fetchCalendarEvents();
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể ngắt kết nối Google Calendar."
+                getFriendlyErrorMessage(err, "Không thể ngắt kết nối Google Calendar.")
             );
         } finally {
             setIsDisconnectingGoogle(false);
@@ -749,80 +899,110 @@ export const CalendarPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Top Header & Actions */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <CalendarIcon className="h-6 w-6 text-primary" />
-                        <span>Lịch học tổng hợp & Sự kiện</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Hợp nhất lịch học lớp, bài kiểm tra, cuộc họp Meet, sự kiện cá nhân và Google Calendar (múi giờ {defaultTimezone}).
-                    </p>
-                </div>
+            <PageHeader
+                title="Lịch học"
+                description={`Hợp nhất lịch lớp, bài kiểm tra, cuộc họp và sự kiện cá nhân (${formatTimezoneLabel(defaultTimezone)}).`}
+                actions={
+                    <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsGoogleModalOpen(true)}
+                            title={googleStatus.connected ? "Google Calendar (Đã kết nối)" : "Kết nối Google Calendar"}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <Globe className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>Google Calendar</span>
+                            {googleStatus.connected && (
+                                <span
+                                    className="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+                                    aria-label="Đã kết nối"
+                                />
+                            )}
+                        </Button>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsGoogleModalOpen(true)}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Globe className="h-3.5 w-3.5 text-emerald-600" />
-                        <span>
-                            {googleStatus.connected ? "Google Calendar (Đã nối)" : "Google Calendar"}
-                        </span>
-                    </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsImportModalOpen(true)}
+                            className="gap-1.5 whitespace-nowrap"
+                        >
+                            <UploadCloud className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span>Nhập lịch</span>
+                        </Button>
 
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsImportModalOpen(true)}
-                        className="gap-1.5 text-xs"
-                    >
-                        <UploadCloud className="h-3.5 w-3.5 text-primary" />
-                        <span>Nhập .ics / CSV</span>
-                    </Button>
+                        {isTeacherOrAdmin && (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={openCreateClassEventModal}
+                                className="gap-1.5 whitespace-nowrap"
+                            >
+                                <Video className="h-3.5 w-3.5 shrink-0" />
+                                <span>Tạo sự kiện lớp</span>
+                            </Button>
+                        )}
 
-                    {isTeacherOrAdmin && (
                         <Button
                             size="sm"
-                            variant="secondary"
-                            onClick={openCreateClassEventModal}
-                            className="gap-1.5 text-xs"
+                            onClick={openCreatePersonalModal}
+                            className="gap-1.5 whitespace-nowrap"
                         >
-                            <Video className="h-3.5 w-3.5" />
-                            <span>Tạo sự kiện lớp</span>
+                            <Plus className="h-3.5 w-3.5 shrink-0" />
+                            <span>Thêm sự kiện</span>
                         </Button>
-                    )}
+                    </>
+                }
+            />
 
-                    <Button
-                        size="sm"
-                        onClick={openCreatePersonalModal}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Thêm sự kiện cá nhân</span>
-                    </Button>
-                </div>
-            </div>
-
-            {/* Google Calendar Read-Only Status Bar */}
+            {/* Google Calendar Status Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-2.5 text-xs">
-                <div className="flex items-center gap-2.5 text-emerald-950">
-                    <Globe className="h-4 w-4 text-emerald-700 shrink-0" />
-                    <span>
-                        <strong>Google Calendar (chỉ đọc):</strong> Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn.
+                <div className="flex items-start sm:items-center gap-2.5 text-emerald-950 min-w-0 flex-1">
+                    <Globe className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" />
+                    <span className="min-w-0 flex-1">
+                        {googleStatus.connected ? (
+                            googleStatus.canCreateGoogleMeet ? (
+                                <>
+                                    <strong>Google Calendar &amp; Meet:</strong> Đã kết nối
+                                    {googleStatus.googleEmail ? ` (${googleStatus.googleEmail})` : ""} — Đã bật tạo Google Meet tự động cho sự kiện lớp.
+                                </>
+                            ) : (
+                                <>
+                                    <strong>Google Calendar:</strong> Đã kết nối
+                                    {googleStatus.googleEmail ? ` (${googleStatus.googleEmail})` : ""} — Chế độ chỉ xem lịch
+                                    {isTeacherOrAdmin ? " (có thể cấp thêm quyền tạo Google Meet)." : "."}
+                                </>
+                            )
+                        ) : (
+                            <>
+                                <strong>Google Calendar:</strong>{" "}
+                                {isTeacherOrAdmin
+                                    ? "Kết nối tài khoản Google để xem lịch tổng hợp và tự động tạo phòng họp Google Meet khi lập lịch lớp."
+                                    : "Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn."}
+                            </>
+                        )}
                     </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {googleStatus.connected ? (
                         <>
                             {googleStatus.lastSyncedAt && (
-                                <span className="text-[11px] text-emerald-800">
+                                <span className="text-[11px] text-emerald-800 whitespace-nowrap">
                                     Đồng bộ lần cuối:{" "}
                                     {formatShortDateTime(googleStatus.lastSyncedAt)}
                                 </span>
+                            )}
+                            {isTeacherOrAdmin && !googleStatus.canCreateGoogleMeet && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => void handleAuthorizeGoogle("meet")}
+                                    disabled={isAuthorizingGoogle}
+                                    className="h-7 text-xs gap-1 border-amber-300 bg-white text-amber-800 hover:bg-amber-50"
+                                >
+                                    <Sparkles className="h-3 w-3 shrink-0" />
+                                    <span>Cấp quyền tạo Google Meet</span>
+                                </Button>
                             )}
                             <Button
                                 size="sm"
@@ -831,7 +1011,7 @@ export const CalendarPage: React.FC = () => {
                                 disabled={isSyncingGoogle}
                                 className="h-7 text-xs gap-1 border-emerald-300 bg-white hover:bg-emerald-50"
                             >
-                                <RefreshCw className={`h-3 w-3 ${isSyncingGoogle ? "animate-spin" : ""}`} />
+                                <RefreshCw className={`h-3 w-3 shrink-0 ${isSyncingGoogle ? "animate-spin" : ""}`} />
                                 <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
                             </Button>
                         </>
@@ -839,7 +1019,10 @@ export const CalendarPage: React.FC = () => {
                         <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setIsGoogleModalOpen(true)}
+                            onClick={() => {
+                                setIsGoogleModalOpen(true);
+                                void refreshGoogleStatus(false);
+                            }}
                             className="h-7 text-xs border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
                         >
                             Kết nối ngay
@@ -856,11 +1039,11 @@ export const CalendarPage: React.FC = () => {
                             variant="outline"
                             size="sm"
                             onClick={handleToday}
-                            className="h-8 text-xs font-semibold"
+                            className="h-8 text-xs font-semibold shrink-0"
                         >
                             Hôm nay
                         </Button>
-                        <div className="flex items-center rounded-lg border border-border bg-surface">
+                        <div className="flex items-center rounded-lg border border-border bg-surface shrink-0">
                             <button
                                 type="button"
                                 onClick={handleNavigatePrev}
@@ -886,21 +1069,33 @@ export const CalendarPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-3">
                         {/* Legend with text + icon */}
                         <div className="hidden xl:flex items-center gap-2 text-[11px]">
-                            <Badge variant="default" icon={<BookOpen className="h-3 w-3" />}>
+                            <Badge variant="default" icon={<BookOpen className="h-3 w-3" />} className="whitespace-nowrap">
                                 Lịch lớp
                             </Badge>
-                            <Badge variant="warning" icon={<FileCheck className="h-3 w-3" />}>
+                            <Badge variant="warning" icon={<FileCheck className="h-3 w-3" />} className="whitespace-nowrap">
                                 Kiểm tra
                             </Badge>
-                            <Badge variant="secondary" icon={<Video className="h-3 w-3" />}>
+                            <Badge variant="secondary" icon={<Video className="h-3 w-3" />} className="whitespace-nowrap">
                                 Cuộc họp
                             </Badge>
-                            <Badge variant="info" icon={<UserRound className="h-3 w-3" />}>
+                            <Badge variant="info" icon={<UserRound className="h-3 w-3" />} className="whitespace-nowrap">
                                 Cá nhân
                             </Badge>
-                            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />}>
+                            <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="whitespace-nowrap">
                                 Google
                             </Badge>
+                            <button
+                                type="button"
+                                onClick={() => setShowTasks((prev) => !prev)}
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap ${
+                                    showTasks
+                                        ? "bg-rose-500 text-white border-rose-500"
+                                        : "bg-white text-slate-500 border-border hover:text-slate-800"
+                                }`}
+                            >
+                                <Circle className="h-3 w-3 shrink-0" />
+                                <span>Nhiệm vụ ({tasks.length})</span>
+                            </button>
                         </div>
 
                         {/* View Switcher */}
@@ -916,7 +1111,7 @@ export const CalendarPage: React.FC = () => {
                                     key={mode.key}
                                     type="button"
                                     onClick={() => setViewMode(mode.key)}
-                                    className={`px-3 py-1 rounded-md transition-colors ${
+                                    className={`px-3 py-1 rounded-md whitespace-nowrap transition-colors ${
                                         viewMode === mode.key
                                             ? "bg-surface text-slate-900 shadow-sm"
                                             : "text-slate-500 hover:text-slate-900"
@@ -942,20 +1137,35 @@ export const CalendarPage: React.FC = () => {
             ) : viewMode === "DAY" ? (
                 /* DAY VIEW */
                 <Card className="border-border shadow-sm">
-                    <CardContent className="p-5 space-y-3">
+                    <CardContent className="p-5 space-y-4">
                         {(() => {
                             const key = toLocalDateKey(anchorDate);
                             const dayEvents = eventsByDateKey.get(key) ?? [];
-                            if (dayEvents.length === 0) {
+                            const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
+
+                            if (dayEvents.length === 0 && dayTasks.length === 0) {
                                 return (
                                     <EmptyState
                                         icon={<CalendarIcon className="h-10 w-10 text-slate-300" />}
-                                        title="Không có sự kiện nào trong ngày này"
-                                        description="Bạn có thể thêm sự kiện cá nhân, nhập lịch hoặc đồng bộ Google Calendar."
+                                        title="Không có sự kiện hoặc nhiệm vụ nào trong ngày này"
+                                        description="Bạn có thể thêm sự kiện cá nhân, nhiệm vụ học tập, nhập lịch hoặc đồng bộ Google Calendar."
                                     />
                                 );
                             }
-                            return dayEvents.map((ev) => {
+
+                            return (
+                                <>
+                                    {dayTasks.length > 0 && (
+                                        <div className="space-y-1.5 pb-3 border-b border-border">
+                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                                Nhiệm vụ trong ngày ({dayTasks.length})
+                                            </p>
+                                            <div className="space-y-1.5">
+                                                {dayTasks.map((task) => renderTaskPill(task, "md"))}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {dayEvents.map((ev) => {
                                 const typeMeta = getEventTypeMeta(ev.type);
                                 return (
                                     <div
@@ -963,15 +1173,15 @@ export const CalendarPage: React.FC = () => {
                                         onClick={() => setSelectedEvent(ev)}
                                         className={`p-4 rounded-xl border border-border cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${typeMeta.cardClasses}`}
                                     >
-                                        <div className="space-y-1.5">
+                                        <div className="space-y-1.5 min-w-0 flex-1">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <Badge variant={typeMeta.badgeVariant} icon={typeMeta.icon}>
+                                                <Badge variant={typeMeta.badgeVariant} icon={typeMeta.icon} className="whitespace-nowrap">
                                                     {typeMeta.label}
                                                 </Badge>
                                                 {getSourceBadge(ev.source)}
                                                 {getStatusBadge(ev.status)}
                                                 {ev.className && (
-                                                    <Badge variant="outline" className="text-[11px]">
+                                                    <Badge variant="outline" className="text-[11px] whitespace-nowrap">
                                                         {ev.className}
                                                     </Badge>
                                                 )}
@@ -980,7 +1190,7 @@ export const CalendarPage: React.FC = () => {
                                                 {ev.title}
                                             </h3>
                                             <p className="text-xs text-slate-600 flex items-center gap-1.5">
-                                                <Clock className="h-3.5 w-3.5" />
+                                                <Clock className="h-3.5 w-3.5 shrink-0" />
                                                 <span>{formatTimeRange(ev.startAt, ev.endAt)}</span>
                                             </p>
                                         </div>
@@ -995,22 +1205,37 @@ export const CalendarPage: React.FC = () => {
                                                 }}
                                                 className="gap-1.5 text-xs shrink-0"
                                             >
-                                                <Video className="h-3.5 w-3.5" />
+                                                <Video className="h-3.5 w-3.5 shrink-0" />
                                                 <span>Mở Google Meet</span>
                                             </Button>
                                         )}
                                     </div>
                                 );
-                            });
+                            })}
+                                </>
+                            );
                         })()}
                     </CardContent>
                 </Card>
             ) : viewMode === "WEEK" ? (
                 /* WEEK VIEW */
+                (() => {
+                    const maxWeekTasks = showTasks
+                        ? Math.max(
+                              0,
+                              ...visibleRange.days.map(
+                                  (d) => (tasksByDateKey.get(toLocalDateKey(d)) ?? []).length
+                              )
+                          )
+                        : 0;
+                    const taskBandMinHeight = maxWeekTasks > 0 ? maxWeekTasks * 26 + 12 : 0;
+
+                    return (
                 <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
                     {visibleRange.days.map((day, idx) => {
                         const key = toLocalDateKey(day);
                         const dayEvents = eventsByDateKey.get(key) ?? [];
+                        const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
                         const isToday = key === todayKey;
 
                         return (
@@ -1037,10 +1262,23 @@ export const CalendarPage: React.FC = () => {
                                     </p>
                                 </div>
 
+                                {maxWeekTasks > 0 && (
+                                    <div
+                                        style={{ minHeight: `${taskBandMinHeight}px` }}
+                                        className="p-1.5 space-y-1 border-b border-border bg-slate-50/40"
+                                    >
+                                        {dayTasks.map((task) => renderTaskPill(task, "sm"))}
+                                    </div>
+                                )}
+
                                 <div className="p-2 space-y-2 flex-1">
-                                    {dayEvents.length === 0 ? (
+                                    {dayEvents.length === 0 && dayTasks.length === 0 ? (
                                         <p className="text-[11px] text-slate-400 text-center py-8">
                                             Trống
+                                        </p>
+                                    ) : dayEvents.length === 0 ? (
+                                        <p className="text-[11px] text-slate-400 text-center py-4">
+                                            Không có sự kiện
                                         </p>
                                     ) : (
                                         dayEvents.map((ev) => {
@@ -1053,9 +1291,9 @@ export const CalendarPage: React.FC = () => {
                                                     className={`w-full text-left p-2.5 rounded-lg border border-border/80 transition-all space-y-1 ${typeMeta.cardClasses}`}
                                                 >
                                                     <div className="flex items-center justify-between gap-1">
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700">
-                                                            {typeMeta.icon}
-                                                            {typeMeta.label}
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 whitespace-nowrap">
+                                                            <span className="inline-flex shrink-0">{typeMeta.icon}</span>
+                                                            <span>{typeMeta.label}</span>
                                                         </span>
                                                         {ev.source === "GOOGLE" && (
                                                             <Globe className="h-3 w-3 text-emerald-600 shrink-0" />
@@ -1066,7 +1304,7 @@ export const CalendarPage: React.FC = () => {
                                                     </p>
                                                     <p className="text-[10px] text-slate-600 flex items-center gap-1">
                                                         <Clock className="h-2.5 w-2.5 shrink-0" />
-                                                        <span>{formatTimeRange(ev.startAt, ev.endAt)}</span>
+                                                        <span className="truncate">{formatTimeRange(ev.startAt, ev.endAt)}</span>
                                                     </p>
                                                 </button>
                                             );
@@ -1077,6 +1315,8 @@ export const CalendarPage: React.FC = () => {
                         );
                     })}
                 </div>
+                    );
+                })()
             ) : (
                 /* MONTH VIEW */
                 <Card className="border-border shadow-sm overflow-hidden">
@@ -1091,8 +1331,15 @@ export const CalendarPage: React.FC = () => {
                         {visibleRange.days.map((day) => {
                             const key = toLocalDateKey(day);
                             const dayEvents = eventsByDateKey.get(key) ?? [];
+                            const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
+                            const totalItems = dayTasks.length + dayEvents.length;
                             const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
                             const isToday = key === todayKey;
+                            const MAX_MONTH_ITEMS = 4;
+                            const shownTasks = dayTasks.slice(0, MAX_MONTH_ITEMS);
+                            const remainingSlots = Math.max(0, MAX_MONTH_ITEMS - shownTasks.length);
+                            const shownEvents = dayEvents.slice(0, remainingSlots);
+                            const hiddenCount = totalItems - shownTasks.length - shownEvents.length;
 
                             return (
                                 <div
@@ -1118,15 +1365,16 @@ export const CalendarPage: React.FC = () => {
                                         >
                                             {day.getDate()}
                                         </button>
-                                        {dayEvents.length > 0 && (
+                                        {totalItems > 0 && (
                                             <span className="text-[10px] text-slate-400">
-                                                {dayEvents.length} sự kiện
+                                                {totalItems} mục
                                             </span>
                                         )}
                                     </div>
 
                                     <div className="space-y-1">
-                                        {dayEvents.slice(0, 3).map((ev) => {
+                                        {shownTasks.map((task) => renderTaskPill(task, "sm"))}
+                                        {shownEvents.map((ev) => {
                                             const typeMeta = getEventTypeMeta(ev.type);
                                             return (
                                                 <button
@@ -1137,13 +1385,13 @@ export const CalendarPage: React.FC = () => {
                                                     title={`${ev.title} (${formatTimeRange(ev.startAt, ev.endAt)})`}
                                                 >
                                                     <span className="shrink-0">{typeMeta.icon}</span>
-                                                    <span className="truncate font-medium text-slate-900">
+                                                    <span className="truncate min-w-0 flex-1 font-medium text-slate-900">
                                                         {ev.title}
                                                     </span>
                                                 </button>
                                             );
                                         })}
-                                        {dayEvents.length > 3 && (
+                                        {hiddenCount > 0 && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -1152,7 +1400,7 @@ export const CalendarPage: React.FC = () => {
                                                 }}
                                                 className="text-[10px] font-semibold text-primary hover:underline pl-1"
                                             >
-                                                +{dayEvents.length - 3} sự kiện khác
+                                                +{hiddenCount} mục khác
                                             </button>
                                         )}
                                     </div>
@@ -1173,13 +1421,25 @@ export const CalendarPage: React.FC = () => {
                                     {(() => {
                                         const meta = getEventTypeMeta(selectedEvent.type);
                                         return (
-                                            <Badge variant={meta.badgeVariant} icon={meta.icon}>
+                                            <Badge variant={meta.badgeVariant} icon={meta.icon} className="whitespace-nowrap">
                                                 {meta.label}
                                             </Badge>
                                         );
                                     })()}
                                     {getSourceBadge(selectedEvent.source)}
                                     {getStatusBadge(selectedEvent.status)}
+                                    {selectedEvent.source === "GOOGLE" &&
+                                        !selectedEvent.readOnly &&
+                                        selectedEvent.locallyModified && (
+                                            <Badge variant="warning" className="text-[11px] whitespace-nowrap">
+                                                Đã chỉnh sửa tại app
+                                            </Badge>
+                                        )}
+                                    {selectedEvent.readOnly && (
+                                        <Badge variant="outline" icon={<Lock className="h-3 w-3" />} className="text-[11px] whitespace-nowrap">
+                                            Chỉ xem
+                                        </Badge>
+                                    )}
                                 </div>
                                 <DialogTitle className="text-lg font-bold text-slate-900">
                                     {selectedEvent.title}
@@ -1195,20 +1455,20 @@ export const CalendarPage: React.FC = () => {
                                 <div className="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1.5 text-xs text-slate-700">
                                     <p className="flex items-center gap-2">
                                         <Clock className="h-4 w-4 text-primary shrink-0" />
-                                        <span>
+                                        <span className="min-w-0 flex-1">
                                             <strong>Bắt đầu:</strong>{" "}
                                             {formatFullLocalDateTime(selectedEvent.startAt)}
                                         </span>
                                     </p>
                                     <p className="flex items-center gap-2">
                                         <Clock className="h-4 w-4 text-slate-400 shrink-0" />
-                                        <span>
+                                        <span className="min-w-0 flex-1">
                                             <strong>Kết thúc:</strong>{" "}
                                             {formatFullLocalDateTime(selectedEvent.endAt)}
                                         </span>
                                     </p>
                                     <p className="text-[11px] text-slate-500 pl-6">
-                                        Múi giờ gốc: {selectedEvent.timezone}
+                                        Múi giờ: {formatTimezoneLabel(selectedEvent.timezone)}
                                     </p>
                                 </div>
 
@@ -1224,37 +1484,40 @@ export const CalendarPage: React.FC = () => {
                                 )}
 
                                 {selectedEvent.meetingUrl && (
-                                    <div className="p-3.5 rounded-xl border border-teal-200 bg-teal-50/60 flex items-center justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <p className="text-xs font-bold text-teal-900">
-                                                Phòng họp trực tuyến
-                                            </p>
-                                            <p className="text-xs text-teal-800 truncate">
-                                                {selectedEvent.meetingUrl}
-                                            </p>
+                                    <GeneratedMeetSummaryCard
+                                        meetingUrl={selectedEvent.meetingUrl}
+                                        googleMeetGenerated={Boolean(selectedEvent.googleMeetGenerated)}
+                                    />
+                                )}
+
+                                {selectedEvent.googleMeetGenerated &&
+                                    !selectedEvent.readOnly &&
+                                    selectedEvent.classId !== null && (
+                                        <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 text-xs text-blue-900 flex items-start gap-2">
+                                            <Globe className="h-4 w-4 shrink-0 text-[#2563EB] mt-0.5" />
+                                            <span className="min-w-0 flex-1">
+                                                Lịch này được đồng bộ với Google Calendar của bạn; khi đổi giờ, sửa nội dung hoặc hủy lịch, thay đổi sẽ tự động cập nhật sang lịch Google liên kết.
+                                            </span>
                                         </div>
-                                        <Button
-                                            size="sm"
-                                            variant="secondary"
-                                            onClick={() =>
-                                                openExternalBrowserUrl(selectedEvent.meetingUrl!)
-                                            }
-                                            className="gap-1.5 text-xs shrink-0"
-                                        >
-                                            <ExternalLink className="h-3.5 w-3.5" />
-                                            <span>Mở link Google Meet</span>
-                                        </Button>
+                                    )}
+
+                                {selectedEvent.source === "GOOGLE" && !selectedEvent.readOnly && (
+                                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+                                        <Globe className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                                        <span className="min-w-0 flex-1">
+                                            Chỉnh sửa tại đây chỉ lưu trên StudyNest, không làm thay đổi lịch gốc trên Google Calendar.
+                                        </span>
                                     </div>
                                 )}
 
-                                {(selectedEvent.readOnly || selectedEvent.source === "GOOGLE") && (
-                                    <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
-                                        <Lock className="h-4 w-4 shrink-0 text-slate-500" />
-                                        <span>
-                                            <strong>Chỉ đọc:</strong>{" "}
-                                            {selectedEvent.source === "GOOGLE"
-                                                ? "Sự kiện được đồng bộ từ Google Calendar nên chỉ hỗ trợ xem."
-                                                : "Sự kiện lớp học do giảng viên quản lý."}
+                                {selectedEvent.readOnly && (
+                                    <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+                                        <Lock className="h-4 w-4 shrink-0 text-slate-500 mt-0.5" />
+                                        <span className="min-w-0 flex-1">
+                                            <strong>Chỉ xem:</strong>{" "}
+                                            {selectedEvent.classId !== null
+                                                ? "Lịch do giảng viên tạo, bạn không thể chỉnh sửa."
+                                                : "Sự kiện này hiện chỉ hỗ trợ xem."}
                                         </span>
                                     </div>
                                 )}
@@ -1262,7 +1525,6 @@ export const CalendarPage: React.FC = () => {
 
                             <DialogFooter className="gap-2">
                                 {!selectedEvent.readOnly &&
-                                    selectedEvent.source !== "GOOGLE" &&
                                     (selectedEvent.classId === null || isTeacherOrAdmin) && (
                                         <>
                                             <Button
@@ -1272,7 +1534,7 @@ export const CalendarPage: React.FC = () => {
                                                 onClick={() => void handleDeleteOrCancelEvent(selectedEvent)}
                                                 className="text-rose-600 border-rose-200 hover:bg-rose-50 gap-1.5"
                                             >
-                                                <Trash2 className="h-3.5 w-3.5" />
+                                                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                                                 <span>
                                                     {selectedEvent.classId !== null
                                                         ? "Hủy sự kiện lớp"
@@ -1293,7 +1555,7 @@ export const CalendarPage: React.FC = () => {
                                                 }}
                                                 className="gap-1.5"
                                             >
-                                                <Pencil className="h-3.5 w-3.5" />
+                                                <Pencil className="h-3.5 w-3.5 shrink-0" />
                                                 <span>Chỉnh sửa</span>
                                             </Button>
                                         </>
@@ -1317,6 +1579,27 @@ export const CalendarPage: React.FC = () => {
                     </DialogHeader>
 
                     <form onSubmit={(e) => void handleSavePersonalEvent(e)} className="space-y-4">
+                        {editingPersonalEvent?.source === "GOOGLE" && (
+                            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
+                                <p className="flex items-start gap-2">
+                                    <Globe className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                                    <span className="min-w-0 flex-1">
+                                        Chỉnh sửa tại đây chỉ lưu trên StudyNest, không làm thay đổi lịch gốc trên Google Calendar.
+                                    </span>
+                                </p>
+                                {editingPersonalEvent.locallyModified && (
+                                    <button
+                                        type="button"
+                                        disabled={isSavingPersonal}
+                                        onClick={() => void handleResetGoogleLocalOverride(editingPersonalEvent)}
+                                        className="text-[11px] font-semibold text-primary hover:underline pl-6 disabled:opacity-50"
+                                    >
+                                        Cho phép đồng bộ lại theo Google Calendar ở lần tới
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
                                 Tiêu đề sự kiện <span className="text-rose-500">*</span>
@@ -1369,7 +1652,7 @@ export const CalendarPage: React.FC = () => {
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
-                                Link họp trực tuyến (tùy chọn)
+                                Đường dẫn họp trực tuyến (tùy chọn)
                             </label>
                             <Input
                                 type="url"
@@ -1399,8 +1682,8 @@ export const CalendarPage: React.FC = () => {
 
             {/* CLASS EVENT MODAL (TEACHER) */}
             <Dialog open={isClassEventModalOpen} onOpenChange={setIsClassEventModalOpen}>
-                <DialogContent className="max-w-lg">
-                    <DialogHeader>
+                <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
+                    <DialogHeader className="shrink-0 mb-0 pb-3 border-b border-slate-100">
                         <DialogTitle>
                             {editingClassEvent ? "Cập nhật sự kiện lớp học" : "Tạo sự kiện lớp học / Cuộc họp"}
                         </DialogTitle>
@@ -1409,7 +1692,8 @@ export const CalendarPage: React.FC = () => {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={(e) => void handleSaveClassEvent(e)} className="space-y-4">
+                    <form onSubmit={(e) => void handleSaveClassEvent(e)} className="flex flex-1 flex-col min-h-0">
+                        <div className="flex-1 overflow-y-auto py-4 pr-1 space-y-3.5">
                         {!editingClassEvent && (
                             <div className="space-y-1.5">
                                 <label className="text-xs font-semibold text-slate-700">
@@ -1490,32 +1774,62 @@ export const CalendarPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700">
-                                Dán link Google Meet (thủ công)
-                            </label>
-                            <Input
-                                type="url"
-                                value={classEventMeetUrl}
-                                onChange={(e) => setClassEventMeetUrl(e.target.value)}
-                                placeholder="https://meet.google.com/abc-defg-hij"
+                        {!editingClassEvent ? (
+                            <MeetingLinkModeSelector
+                                autoCreateGoogleMeet={classEventAutoCreateMeet}
+                                onChangeAutoCreate={setClassEventAutoCreateMeet}
+                                meetingUrl={classEventMeetUrl}
+                                onChangeMeetingUrl={setClassEventMeetUrl}
+                                googleStatus={googleStatus}
+                                isLoadingGoogleStatus={isLoadingGoogleStatus}
+                                isAuthorizingGoogle={isAuthorizingGoogle}
+                                isWaitingOAuthConsent={isWaitingOAuthConsent}
+                                onAuthorizeGoogleMeet={() => void handleAuthorizeGoogle("meet")}
+                                onRefreshGoogleStatus={() => void refreshGoogleStatus(true)}
                                 disabled={isSavingClassEvent}
                             />
-                        </div>
+                        ) : editingClassEvent.googleMeetGenerated ? (
+                            <div className="space-y-2">
+                                {editingClassEvent.meetingUrl && (
+                                    <GeneratedMeetSummaryCard
+                                        meetingUrl={editingClassEvent.meetingUrl}
+                                        googleMeetGenerated
+                                        compact
+                                    />
+                                )}
+                                <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                                    Sự kiện này đã gắn link Google Meet tạo tự động. Khi bạn đổi giờ hoặc sửa nội dung, thông tin sẽ tự động cập nhật sang lịch Google liên kết.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Dán đường dẫn Google Meet (thủ công)
+                                </label>
+                                <Input
+                                    type="url"
+                                    value={classEventMeetUrl}
+                                    onChange={(e) => setClassEventMeetUrl(e.target.value)}
+                                    placeholder="https://meet.google.com/abc-defg-hij"
+                                    disabled={isSavingClassEvent}
+                                />
+                            </div>
+                        )}
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">Mô tả chi tiết</label>
                             <textarea
                                 value={classEventDesc}
                                 onChange={(e) => setClassEventDesc(e.target.value)}
-                                rows={3}
+                                rows={2}
                                 placeholder="Nội dung buổi học hoặc dặn dò trước khi tham gia..."
                                 disabled={isSavingClassEvent}
                                 className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
                             />
                         </div>
+                        </div>
 
-                        <DialogFooter>
+                        <DialogFooter className="shrink-0 border-t border-slate-100 pt-3">
                             <Button
                                 type="button"
                                 variant="outline"
@@ -1540,7 +1854,7 @@ export const CalendarPage: React.FC = () => {
                 <DialogContent className="max-w-2xl">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <FileSpreadsheet className="h-5 w-5 text-primary" />
+                            <FileSpreadsheet className="h-5 w-5 text-primary shrink-0" />
                             <span>Nhập lịch từ tệp .ics hoặc .csv</span>
                         </DialogTitle>
                         <DialogDescription>
@@ -1550,8 +1864,8 @@ export const CalendarPage: React.FC = () => {
 
                     {!importPreview ? (
                         <form onSubmit={(e) => void handlePreviewImport(e)} className="space-y-4">
-                            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-border">
-                                <span className="text-xs text-slate-600">
+                            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-50 border border-border">
+                                <span className="text-xs text-slate-600 min-w-0 flex-1">
                                     Chưa có mẫu CSV chuẩn? Tải tệp mẫu để điền đúng cột thời gian.
                                 </span>
                                 <Button
@@ -1561,7 +1875,7 @@ export const CalendarPage: React.FC = () => {
                                     onClick={() => void scheduleService.downloadTemplateCsv()}
                                     className="gap-1.5 text-xs h-8 shrink-0"
                                 >
-                                    <Download className="h-3.5 w-3.5" />
+                                    <Download className="h-3.5 w-3.5 shrink-0" />
                                     <span>Tải tệp CSV mẫu</span>
                                 </Button>
                             </div>
@@ -1579,8 +1893,8 @@ export const CalendarPage: React.FC = () => {
                                     />
                                 </label>
                                 {importFile && (
-                                    <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate">
-                                        {importFile.name} ({(importFile.size / 1024).toFixed(1)} KB)
+                                    <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate tabular-nums">
+                                        {importFile.name} ({formatFileSize(importFile.size)})
                                     </p>
                                 )}
                             </div>
@@ -1614,15 +1928,15 @@ export const CalendarPage: React.FC = () => {
                     ) : (
                         <div className="space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-slate-50 border border-border text-xs">
-                                <div className="flex items-center gap-3">
-                                    <span>
+                                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                                    <span className="truncate">
                                         Tệp: <strong>{importPreview.fileName}</strong>
                                     </span>
-                                    <Badge variant="info">
+                                    <Badge variant="info" className="whitespace-nowrap">
                                         Đọc được {importPreview.totalParsed} sự kiện
                                     </Badge>
                                     {importPreview.conflictCount > 0 && (
-                                        <Badge variant="warning" icon={<AlertTriangle className="h-3 w-3" />}>
+                                        <Badge variant="warning" icon={<AlertTriangle className="h-3 w-3" />} className="whitespace-nowrap">
                                             {importPreview.conflictCount} mục trùng giờ
                                         </Badge>
                                     )}
@@ -1637,7 +1951,7 @@ export const CalendarPage: React.FC = () => {
                                                 : importPreview.items.map((i) => i.itemIndex)
                                         )
                                     }
-                                    className="text-primary font-semibold hover:underline"
+                                    className="text-primary font-semibold hover:underline whitespace-nowrap shrink-0"
                                 >
                                     {acceptedIndices.length === importPreview.items.length
                                         ? "Bỏ chọn tất cả"
@@ -1664,13 +1978,14 @@ export const CalendarPage: React.FC = () => {
                                             />
                                             <div className="min-w-0 flex-1 space-y-1">
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <p className="font-bold text-sm text-slate-900">
+                                                    <p className="font-bold text-sm text-slate-900 min-w-0 flex-1">
                                                         {item.title}
                                                     </p>
                                                     {item.hasConflict && (
                                                         <Badge
                                                             variant="warning"
                                                             icon={<AlertTriangle className="h-3 w-3" />}
+                                                            className="whitespace-nowrap shrink-0"
                                                         >
                                                             Trùng giờ
                                                         </Badge>
@@ -1717,7 +2032,7 @@ export const CalendarPage: React.FC = () => {
                                     disabled={isConfirmingImport || acceptedIndices.length === 0}
                                     className="gap-1.5"
                                 >
-                                    <CheckSquare className="h-4 w-4" />
+                                    <CheckSquare className="h-4 w-4 shrink-0" />
                                     <span>
                                         {isConfirmingImport
                                             ? "Đang nhập..."
@@ -1731,74 +2046,146 @@ export const CalendarPage: React.FC = () => {
             </Dialog>
 
             {/* GOOGLE CALENDAR MODAL */}
-            <Dialog open={isGoogleModalOpen} onOpenChange={setIsGoogleModalOpen}>
+            <Dialog
+                open={isGoogleModalOpen}
+                onOpenChange={(open) => {
+                    setIsGoogleModalOpen(open);
+                    if (open) {
+                        void refreshGoogleStatus(false);
+                    }
+                }}
+            >
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <Globe className="h-5 w-5 text-emerald-600" />
-                            <span>Kết nối Google Calendar (Chỉ đọc)</span>
+                            <Globe className="h-5 w-5 text-emerald-600 shrink-0" />
+                            <span>Kết nối Google Calendar</span>
                         </DialogTitle>
                         <DialogDescription>
-                            Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn.
+                            {isTeacherOrAdmin
+                                ? "Đồng bộ lịch cá nhân về ứng dụng (chỉ xem) và bật tính năng tự động tạo link Google Meet khi tạo lịch lớp."
+                                : "Chỉ đọc lịch từ Google về ứng dụng, không thay đổi dữ liệu trên Google Calendar của bạn."}
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="space-y-4 py-2 text-sm">
-                        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5">
-                            <p className="font-semibold">Quyền truy cập sử dụng:</p>
-                            <p>
-                                • Phạm vi chỉ đọc (<code>calendar.readonly</code>), không tạo, sửa hay xóa sự kiện trên tài khoản Google của bạn.
-                            </p>
-                            <p>
-                                • Các sự kiện đồng bộ từ Google sẽ hiển thị ở chế độ chỉ đọc trên lịch học.
-                            </p>
-                        </div>
-
-                        {googleStatus.connected ? (
-                            <div className="p-3.5 rounded-xl bg-slate-50 border border-border space-y-2 text-xs">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-semibold text-slate-700">Trạng thái:</span>
-                                    <Badge variant="success">Đã kết nối</Badge>
-                                </div>
-                                {googleStatus.lastSyncedAt && (
-                                    <div className="flex items-center justify-between text-slate-600">
-                                        <span>Đồng bộ gần nhất:</span>
-                                        <strong>
-                                            {formatDateTime(googleStatus.lastSyncedAt)}
-                                        </strong>
-                                    </div>
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-border space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-slate-700">Trạng thái:</span>
+                                {googleStatus.connected ? (
+                                    googleStatus.canCreateGoogleMeet ? (
+                                        <Badge variant="success">
+                                            Đã kết nối — Đã bật tạo Google Meet tự động
+                                        </Badge>
+                                    ) : (
+                                        <Badge variant="info">Đã kết nối — Chỉ xem lịch</Badge>
+                                    )
+                                ) : (
+                                    <Badge variant="outline">Chưa kết nối</Badge>
                                 )}
                             </div>
-                        ) : isWaitingOAuthConsent ? (
-                            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-2">
-                                <p className="font-semibold">Bước tiếp theo:</p>
+                            {googleStatus.googleEmail && (
+                                <div className="flex items-center justify-between gap-2 text-slate-600">
+                                    <span>Tài khoản Google:</span>
+                                    <strong className="truncate">{googleStatus.googleEmail}</strong>
+                                </div>
+                            )}
+                            {googleStatus.lastSyncedAt && (
+                                <div className="flex items-center justify-between gap-2 text-slate-600">
+                                    <span>Đồng bộ gần nhất:</span>
+                                    <strong>{formatDateTime(googleStatus.lastSyncedAt)}</strong>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1.5">
+                            <p className="font-semibold">Phạm vi hoạt động:</p>
+                            <p>
+                                • Lịch cá nhân chỉ đồng bộ một chiều từ Google Calendar về StudyNest; chỉnh sửa hoặc xóa tại app không làm thay đổi lịch gốc trên Google.
+                            </p>
+                            {isTeacherOrAdmin && (
                                 <p>
-                                    Sau khi bạn đăng nhập và cấp quyền trên trình duyệt mặc định, hãy bấm nút <strong>Đồng bộ ngay</strong> bên dưới để tải sự kiện về lịch.
+                                    • Khi bật quyền tạo Google Meet, giảng viên có thể sinh link phòng họp tự động và đồng bộ chỉnh sửa/hủy đối với sự kiện lớp.
+                                </p>
+                            )}
+                        </div>
+
+                        {isTeacherOrAdmin &&
+                            googleStatus.connected &&
+                            !googleStatus.canCreateGoogleMeet && (
+                                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
+                                    <p className="font-semibold flex items-center gap-1.5">
+                                        <Sparkles className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                                        <span>Nâng cấp để tự động tạo Google Meet</span>
+                                    </p>
+                                    <p>
+                                        Tài khoản của bạn hiện mới bật chế độ chỉ xem. Hãy bấm{" "}
+                                        <strong>Cấp quyền tạo Google Meet</strong> bên dưới để tạo phòng họp tự động cho sinh viên.
+                                    </p>
+                                </div>
+                            )}
+
+                        {isWaitingOAuthConsent && (
+                            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1.5">
+                                <p className="font-semibold">Đang chờ xác nhận trên trình duyệt:</p>
+                                <p>
+                                    Sau khi bạn đăng nhập và bấm đồng ý trên trình duyệt mặc định, hãy nhấn{" "}
+                                    <strong>Kiểm tra kết nối</strong> hoặc <strong>Đồng bộ ngay</strong> bên dưới.
                                 </p>
                             </div>
-                        ) : null}
+                        )}
                     </div>
 
-                    <DialogFooter className="gap-2">
+                    <DialogFooter className="flex-wrap gap-2">
                         {googleStatus.connected ? (
                             <>
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={isDisconnectingGoogle || isSyncingGoogle}
+                                    disabled={isDisconnectingGoogle || isSyncingGoogle || isAuthorizingGoogle}
                                     onClick={() => void handleDisconnectGoogle()}
                                     className="text-rose-600 border-rose-200 hover:bg-rose-50 gap-1.5"
                                 >
-                                    <Unlink className="h-3.5 w-3.5" />
+                                    <Unlink className="h-3.5 w-3.5 shrink-0" />
                                     <span>{isDisconnectingGoogle ? "Đang ngắt..." : "Ngắt kết nối"}</span>
                                 </Button>
+                                {isTeacherOrAdmin && !googleStatus.canCreateGoogleMeet && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={isAuthorizingGoogle || isSyncingGoogle}
+                                        onClick={() => void handleAuthorizeGoogle("meet")}
+                                        className="gap-1.5 border-amber-300 text-amber-900 hover:bg-amber-50"
+                                    >
+                                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                                        <span>
+                                            {isAuthorizingGoogle ? "Đang mở..." : "Cấp quyền tạo Google Meet"}
+                                        </span>
+                                    </Button>
+                                )}
+                                {isWaitingOAuthConsent && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={isLoadingGoogleStatus}
+                                        onClick={() => void refreshGoogleStatus(true)}
+                                        className="gap-1.5"
+                                    >
+                                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                        <span>Kiểm tra kết nối</span>
+                                    </Button>
+                                )}
                                 <Button
                                     type="button"
                                     disabled={isSyncingGoogle || isDisconnectingGoogle}
                                     onClick={() => void handleSyncGoogle()}
                                     className="gap-1.5"
                                 >
-                                    <RefreshCw className={`h-3.5 w-3.5 ${isSyncingGoogle ? "animate-spin" : ""}`} />
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 shrink-0 ${
+                                            isSyncingGoogle ? "animate-spin" : ""
+                                        }`}
+                                    />
                                     <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
                                 </Button>
                             </>
@@ -1807,29 +2194,51 @@ export const CalendarPage: React.FC = () => {
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    onClick={() => void handleAuthorizeGoogle()}
+                                    onClick={() => void handleAuthorizeGoogle(isTeacherOrAdmin ? "meet" : "read")}
                                     disabled={isAuthorizingGoogle || isSyncingGoogle}
                                     className="gap-1.5"
                                 >
-                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                     <span>
                                         {isAuthorizingGoogle
                                             ? "Đang mở..."
                                             : isWaitingOAuthConsent
                                             ? "Mở lại trang cấp quyền"
+                                            : isTeacherOrAdmin
+                                            ? "Kết nối Google để tạo Meet"
                                             : "Kết nối Google Calendar"}
                                     </span>
                                 </Button>
                                 {isWaitingOAuthConsent && (
-                                    <Button
-                                        type="button"
-                                        onClick={() => void handleSyncGoogle()}
-                                        disabled={isSyncingGoogle}
-                                        className="gap-1.5"
-                                    >
-                                        <RefreshCw className={`h-3.5 w-3.5 ${isSyncingGoogle ? "animate-spin" : ""}`} />
-                                        <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
-                                    </Button>
+                                    <>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => void refreshGoogleStatus(true)}
+                                            disabled={isLoadingGoogleStatus}
+                                            className="gap-1.5"
+                                        >
+                                            <RefreshCw
+                                                className={`h-3.5 w-3.5 shrink-0 ${
+                                                    isLoadingGoogleStatus ? "animate-spin" : ""
+                                                }`}
+                                            />
+                                            <span>Kiểm tra kết nối</span>
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            onClick={() => void handleSyncGoogle()}
+                                            disabled={isSyncingGoogle}
+                                            className="gap-1.5"
+                                        >
+                                            <RefreshCw
+                                                className={`h-3.5 w-3.5 shrink-0 ${
+                                                    isSyncingGoogle ? "animate-spin" : ""
+                                                }`}
+                                            />
+                                            <span>{isSyncingGoogle ? "Đang đồng bộ..." : "Đồng bộ ngay"}</span>
+                                        </Button>
+                                    </>
                                 )}
                             </>
                         )}

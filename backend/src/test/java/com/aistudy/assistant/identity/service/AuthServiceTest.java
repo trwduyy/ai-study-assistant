@@ -82,41 +82,16 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Should register new student account with normalized email and STUDENT role")
-    void register_Success() {
+    @DisplayName("Should reject public registration with 403 REGISTRATION_DISABLED")
+    void register_PublicRegistrationDisabled_ThrowsForbidden() {
         RegisterRequest request = RegisterRequest.builder()
                 .email("  SV01@ACTVN.EDU.VN ")
                 .password("StrongPassword@123")
                 .fullName("  Nguyễn Văn A ")
                 .build();
 
-        when(userRepository.existsByEmailIgnoreCase("sv01@actvn.edu.vn")).thenReturn(false);
-        when(passwordEncoder.encode("StrongPassword@123")).thenReturn("$2a$10$encodedHash");
-        when(userRepository.save(any(User.class))).thenReturn(activeStudent);
-
-        UserProfileResponse response = authService.register(request);
-
-        assertNotNull(response);
-        assertEquals(12L, response.getId());
-        assertEquals("sv01@actvn.edu.vn", response.getEmail());
-        assertEquals(UserRole.STUDENT, response.getRole());
-        assertEquals(UserStatus.ACTIVE, response.getStatus());
-        verify(userRepository).save(any(User.class));
-    }
-
-    @Test
-    @DisplayName("Should throw 409 EMAIL_EXISTS when registering duplicate email")
-    void register_DuplicateEmail_ThrowsEmailExists() {
-        RegisterRequest request = RegisterRequest.builder()
-                .email("sv01@actvn.edu.vn")
-                .password("StrongPassword@123")
-                .fullName("Nguyễn Văn A")
-                .build();
-
-        when(userRepository.existsByEmailIgnoreCase("sv01@actvn.edu.vn")).thenReturn(true);
-
         AppException ex = assertThrows(AppException.class, () -> authService.register(request));
-        assertEquals(ErrorCode.EMAIL_EXISTS, ex.getErrorCode());
+        assertEquals(ErrorCode.REGISTRATION_DISABLED, ex.getErrorCode());
         verify(userRepository, never()).save(any(User.class));
     }
 

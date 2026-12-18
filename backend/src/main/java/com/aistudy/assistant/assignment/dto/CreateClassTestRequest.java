@@ -1,5 +1,7 @@
 package com.aistudy.assistant.assignment.dto;
 
+import com.aistudy.assistant.assignment.entity.ClassTestType;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -9,10 +11,11 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Request payload for scheduling a timed classroom test backed by a quiz.
+ * Request payload for scheduling a timed classroom test (Quiz or Essay).
  */
 @Data
 @Builder
@@ -20,12 +23,18 @@ import java.time.Instant;
 @AllArgsConstructor
 public class CreateClassTestRequest {
 
-    @NotNull(message = "Mã bài quiz không được để trống.")
+    private ClassTestType testType;
+
     private Long quizId;
 
     @NotBlank(message = "Tiêu đề bài kiểm tra không được để trống.")
     @Size(max = 255, message = "Tiêu đề bài kiểm tra tối đa 255 ký tự.")
     private String title;
+
+    private String instructions;
+
+    @DecimalMin(value = "0.01", message = "Điểm tối đa phải lớn hơn 0.")
+    private BigDecimal maxScore;
 
     @NotNull(message = "Thời gian bắt đầu không được để trống.")
     private Instant startAt;

@@ -14,6 +14,7 @@ export interface DateInputProps {
     name?: string;
     min?: string;
     max?: string;
+    align?: "left" | "right";
 }
 
 function maskDateText(raw: string): string {
@@ -55,7 +56,8 @@ export const DateInput: React.FC<DateInputProps> = ({
     placeholder = "dd/mm/yyyy",
     className,
     id,
-    name
+    name,
+    align = "left"
 }) => {
     const [text, setText] = useState<string>(() => isoDateToDdMmYyyy(value));
     const [error, setError] = useState<string | null>(null);
@@ -219,7 +221,12 @@ export const DateInput: React.FC<DateInputProps> = ({
             {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
 
             {isOpen && !disabled && (
-                <div className="absolute left-0 z-50 mt-1.5 w-64 rounded-lg border border-border bg-surface p-3 shadow-elevated">
+                <div
+                    className={cn(
+                        "absolute z-50 mt-1.5 w-64 rounded-lg border border-border bg-surface p-3 shadow-elevated",
+                        align === "right" ? "right-0" : "left-0"
+                    )}
+                >
                     <div className="mb-2 flex items-center justify-between">
                         <button
                             type="button"
@@ -330,8 +337,18 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
     const [timeText, setTimeText] = useState<string>(initialTime);
     const [timeError, setTimeError] = useState<string | null>(null);
     const timeInputRef = useRef<HTMLInputElement>(null);
+    const lastEmittedRef = useRef<string>(value);
+
+    const notifyChange = (nextValue: string) => {
+        lastEmittedRef.current = nextValue;
+        onChange(nextValue);
+    };
 
     useEffect(() => {
+        if (value === lastEmittedRef.current) {
+            return;
+        }
+        lastEmittedRef.current = value;
         if (value && value.includes("T")) {
             setDateIso(value.slice(0, 10));
             setTimeText(value.slice(11, 16));
@@ -347,15 +364,15 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
 
     const emitCombined = (nextDateIso: string, nextTimeText: string) => {
         if (!nextDateIso) {
-            onChange("");
+            notifyChange("");
             return;
         }
         const effectiveTime = nextTimeText || "00:00";
         if (!isValidTime(effectiveTime)) {
-            onChange("");
+            notifyChange("");
             return;
         }
-        onChange(`${nextDateIso}T${effectiveTime}`);
+        notifyChange(`${nextDateIso}T${effectiveTime}`);
     };
 
     const handleDateChange = (nextIso: string) => {
@@ -379,7 +396,7 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
                 const msg = "Giờ không hợp lệ (HH:mm, 00:00 - 23:59).";
                 setTimeError(msg);
                 timeInputRef.current?.setCustomValidity(msg);
-                onChange("");
+                notifyChange("");
             }
         } else if (masked.length === 0) {
             setTimeError(null);
@@ -387,12 +404,12 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
             if (dateIso) {
                 emitCombined(dateIso, "00:00");
             } else {
-                onChange("");
+                notifyChange("");
             }
         } else {
             setTimeError(null);
             timeInputRef.current?.setCustomValidity("Giờ phải theo định dạng HH:mm.");
-            onChange("");
+            notifyChange("");
         }
     };
 

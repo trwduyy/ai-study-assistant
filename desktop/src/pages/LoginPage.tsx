@@ -1,28 +1,20 @@
 import React, { FormEvent, useCallback, useEffect, useState } from "react";
-import { GraduationCap, LockKeyhole, Mail, Trash2 } from "lucide-react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { LockKeyhole, Mail, Trash2 } from "lucide-react";
+import studyNestLogo from "../assets/studynest-logo.png";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { SavedSessionError, useAuth } from "../contexts/AuthContext";
 import { extractFriendlyErrorMessage } from "../services/apiClient";
 import savedAccountsService from "../services/savedAccountsService";
-import tokenStorage from "../services/tokenStorage";
 import type { SavedAccountProfile } from "../types/electron";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getRoleLabel } from "../utils/displayLabels";
 
 interface LocationState {
     from?: { pathname?: string };
-}
-
-const ROLE_LABELS: Record<string, string> = {
-    STUDENT: "Sinh viên",
-    TEACHER: "Giảng viên",
-    ADMIN: "Quản trị viên"
-};
-
-function homePathForRole(role: string | undefined): string {
-    return role === "ADMIN" ? "/admin/users" : "/dashboard";
+    notice?: string;
 }
 
 function getInitials(fullName: string, email: string): string {
@@ -36,7 +28,7 @@ function getInitials(fullName: string, email: string): string {
 }
 
 const LoginPage: React.FC = () => {
-    const { login, loginWithSavedAccount, removeSavedAccount, isAuthenticated, user } = useAuth();
+    const { login, loginWithSavedAccount, removeSavedAccount, isAuthenticated } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const [email, setEmail] = useState("");
@@ -58,7 +50,7 @@ const LoginPage: React.FC = () => {
     }, [reloadSavedAccounts]);
 
     if (isAuthenticated) {
-        return <Navigate to={homePathForRole(user?.role)} replace />;
+        return <Navigate to="/dashboard" replace />;
     }
 
     const busy = isSubmitting || switchingId !== null;
@@ -73,7 +65,7 @@ const LoginPage: React.FC = () => {
                 { remember: rememberAccount && vaultAvailable }
             );
             const state = location.state as LocationState | null;
-            navigate(state?.from?.pathname ?? homePathForRole(tokenStorage.getUser()?.role), {
+            navigate(state?.from?.pathname ?? "/dashboard", {
                 replace: true
             });
         } catch (requestError: unknown) {
@@ -90,8 +82,8 @@ const LoginPage: React.FC = () => {
         setError(null);
         setSwitchingId(account.user.id);
         try {
-            const freshUser = await loginWithSavedAccount(account.user.id);
-            navigate(homePathForRole(freshUser.role), { replace: true });
+            await loginWithSavedAccount(account.user.id);
+            navigate("/dashboard", { replace: true });
         } catch (switchError: unknown) {
             if (switchError instanceof SavedSessionError) {
                 setError(switchError.message);
@@ -126,10 +118,18 @@ const LoginPage: React.FC = () => {
         await reloadSavedAccounts();
     };
 
+    const locationState = location.state as LocationState | null;
+    const noticeMessage = locationState?.notice ?? null;
+
     return (
         <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
             <section className="w-full max-w-md rounded-xl border border-border bg-surface p-7 shadow-elevated">
-                <div className="mb-7 text-center"><div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-white"><GraduationCap className="h-7 w-7" /></div><h1 className="text-2xl font-bold text-foreground">Chào mừng trở lại</h1><p className="mt-1 text-sm text-muted-foreground">Đăng nhập để tiếp tục học tập và giảng dạy.</p></div>
+                <div className="mb-7 text-center"><div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-2xl bg-white ring-1 ring-slate-200/80 p-1.5 shadow-sm overflow-hidden"><img src={studyNestLogo} alt="StudyNest" className="h-full w-full object-contain" /></div><h1 className="text-2xl font-bold text-foreground">Chào mừng trở lại</h1><p className="mt-1 text-sm text-muted-foreground">Đăng nhập StudyNest để tiếp tục học tập và giảng dạy.</p></div>
+                {noticeMessage && (
+                    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                        {noticeMessage}
+                    </div>
+                )}
                 {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
                 {savedAccounts.length > 0 && (
                     <div className="mb-6">
@@ -143,7 +143,7 @@ const LoginPage: React.FC = () => {
                                             type="button"
                                             disabled={busy}
                                             onClick={() => void handleSelectAccount(account)}
-                                            className="flex flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-60"
+                                            className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-60"
                                         >
                                             <Avatar className="h-10 w-10 shrink-0">
                                                 <AvatarImage src={account.user.avatarUrl ?? undefined} alt="" />
@@ -156,7 +156,7 @@ const LoginPage: React.FC = () => {
                                                 <span className="block truncate text-xs text-muted-foreground">{isSwitching ? "Đang đăng nhập..." : account.user.email}</span>
                                             </span>
                                             <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                                                {ROLE_LABELS[account.user.role] ?? account.user.role}
+                                                {getRoleLabel(account.user.role)}
                                             </span>
                                         </button>
                                         <button
@@ -165,19 +165,19 @@ const LoginPage: React.FC = () => {
                                             onClick={() => void handleRemoveAccount(account)}
                                             title="Xóa khỏi danh sách"
                                             aria-label="Xóa khỏi danh sách"
-                                            className="rounded-md p-2 text-muted-foreground transition-colors hover:text-red-600 disabled:opacity-60"
+                                            className="shrink-0 rounded-md p-2 text-muted-foreground transition-colors hover:text-red-600 disabled:opacity-60"
                                         >
-                                            <Trash2 className="h-4 w-4" />
+                                            <Trash2 className="h-4 w-4 shrink-0" />
                                         </button>
                                     </li>
                                 );
                             })}
                         </ul>
-                        <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />hoặc đăng nhập bằng mật khẩu<span className="h-px flex-1 bg-border" /></div>
+                        <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" /><span className="shrink-0">hoặc đăng nhập bằng mật khẩu</span><span className="h-px flex-1 bg-border" /></div>
                     </div>
                 )}
                 <form onSubmit={handleSubmit} className="space-y-4">
-                    <label className="block"><span className="mb-1.5 block text-sm font-medium text-foreground">Email</span><div className="relative"><Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ban@example.com" required /></div></label>
+                    <label className="block"><span className="mb-1.5 block text-sm font-medium text-foreground">Email</span><div className="relative"><Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten.ban@actvn.edu.vn" required /></div></label>
                     <label className="block"><span className="mb-1.5 block text-sm font-medium text-foreground">Mật khẩu</span><div className="relative"><LockKeyhole className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Nhập mật khẩu" required /></div></label>
                     <label className="flex items-center gap-2 text-sm text-foreground">
                         <input
@@ -185,15 +185,18 @@ const LoginPage: React.FC = () => {
                             checked={rememberAccount && vaultAvailable}
                             disabled={!vaultAvailable}
                             onChange={(event) => setRememberAccount(event.target.checked)}
+                            className="h-4 w-4 shrink-0 rounded border-slate-300"
                         />
                         Lưu tài khoản để đăng nhập nhanh
                     </label>
                     {!vaultAvailable && (
-                        <p className="text-xs text-muted-foreground">Hệ điều hành không hỗ trợ mã hóa an toàn nên không thể lưu tài khoản.</p>
+                        <p className="text-xs text-muted-foreground">Thiết bị hiện không hỗ trợ lưu tự động thông tin đăng nhập.</p>
                     )}
                     <Button type="submit" className="w-full" isLoading={isSubmitting} disabled={busy}>Đăng nhập</Button>
                 </form>
-                <p className="mt-6 text-center text-sm text-muted-foreground">Chưa có tài khoản? <Link className="font-semibold text-primary hover:text-primary-hover" to="/register">Đăng ký ngay</Link></p>
+                <p className="mt-6 text-center text-xs text-muted-foreground">
+                    Tài khoản do Quản trị viên cấp. Liên hệ Quản trị viên nếu bạn chưa có tài khoản.
+                </p>
             </section>
         </main>
     );

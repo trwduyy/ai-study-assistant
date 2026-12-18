@@ -28,9 +28,11 @@ export interface NotificationSetting {
 
 export type AiJobType =
     | "SUMMARY"
+    | "EXPLAIN"
     | "EXPLANATION"
     | "QUIZ"
     | "FLASHCARD"
+    | "PLAN"
     | "STUDY_PLAN"
     | (string & {});
 
@@ -40,6 +42,44 @@ export type AiJobStatus =
     | "SUCCEEDED"
     | "FAILED"
     | "CANCELLED";
+
+export type AiJobStreamEventType = "STAGE" | "TEXT_DELTA" | "ITEM_READY" | "RESET";
+
+export interface QuizOptionPreview {
+    label: string;
+    content: string;
+}
+
+export interface QuizQuestionPreview {
+    position: number;
+    content: string;
+    type: string;
+    options: QuizOptionPreview[];
+}
+
+export interface FlashcardPreview {
+    front: string;
+    back: string;
+}
+
+export interface StudyPlanItemPreview {
+    title: string;
+    description?: string | null;
+    plannedStart: string;
+    plannedEnd: string;
+}
+
+export interface AiJobStreamEvent<TItem = unknown> {
+    jobId: string;
+    jobType: AiJobType;
+    eventType: AiJobStreamEventType;
+    stageMessage?: string | null;
+    textDelta?: string | null;
+    item?: TItem | null;
+    completedCount?: number | null;
+    totalExpected?: number | null;
+    attempt?: number | null;
+}
 
 export interface AiJobResponse {
     jobId: string;
@@ -55,7 +95,15 @@ export interface AiJobResponse {
     finishedAt: string | null;
 }
 
-export type ConversationType = "CLASSROOM" | "DIRECT";
+export type ConversationType = "CLASSROOM" | "ADMIN_CLASS" | "DIRECT";
+
+export interface ConversationMember {
+    userId: number;
+    fullName: string;
+    email: string;
+    userCode: string | null;
+    role: string;
+}
 
 export interface ConversationLastMessage {
     id: number;
@@ -76,7 +124,8 @@ export interface Conversation {
 }
 
 export interface CreateDirectConversationRequest {
-    userId: number;
+    userId?: number;
+    userCode?: string;
 }
 
 export type ChatMessageDeliveryStatus = "SENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";

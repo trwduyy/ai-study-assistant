@@ -1,5 +1,6 @@
 package com.aistudy.assistant.assignment.dto;
 
+import com.aistudy.assistant.assignment.entity.AssignmentType;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -26,6 +27,10 @@ public class CreateAssignmentRequest {
     private String title;
 
     private String instructions;
+
+    private AssignmentType assignmentType;
+
+    private Long quizId;
 
     @DecimalMin(value = "0.01", message = "Điểm tối đa phải lớn hơn 0.")
     private BigDecimal maxScore;

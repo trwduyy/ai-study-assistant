@@ -19,6 +19,7 @@ import {
     RefreshCw,
     Send,
     Sparkles,
+    Square,
     Trash2,
     User as UserIcon,
     X
@@ -26,7 +27,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import learningService from "../services/learningService";
-import aiService from "../services/aiService";
+import aiService, { isAbortError, shouldFallbackStreamError } from "../services/aiService";
 import {
     AiChatMessage,
     AiChatSession,
@@ -47,6 +48,7 @@ import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { formatDate, formatDateTime } from "../utils/dateFormat";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
 export const MaterialStudyPage: React.FC = () => {
@@ -80,17 +82,18 @@ export const MaterialStudyPage: React.FC = () => {
 
     // Hook useAiJob for Summaries
     const {
-        jobId: summaryJobId,
         isLoading: isSummaryJobLoading,
         progressText: summaryProgressText,
+        stageMessage: summaryStageMessage,
+        streamedText: summaryStreamedText,
         startJob: startSummaryJob,
         cancel: cancelSummaryJob
     } = useAiJob(null, {
-        onCompleted: async () => {
+        onCompleted: async (completedJob) => {
             toast.success("Bản tóm tắt đã hoàn thành!");
-            await fetchSummaries();
+            await fetchSummaries(completedJob.resultId ?? undefined);
         },
-        onError: (err) => toast.error(err)
+        onError: (err) => toast.error(getFriendlyErrorMessage(err, "Không thể tạo bản tóm tắt. Vui lòng thử lại."))
     });
 
     // -------------------------------------------------------------
@@ -102,6 +105,7 @@ export const MaterialStudyPage: React.FC = () => {
     const [chatInput, setChatInput] = useState<string>("");
     const [allowExternalKnowledge, setAllowExternalKnowledge] = useState<boolean>(false);
     const [isSendingMessage, setIsSendingMessage] = useState<boolean>(false);
+    const [streamingMessageId, setStreamingMessageId] = useState<number | null>(null);
     const [isNewChatModalOpen, setIsNewChatModalOpen] = useState<boolean>(false);
     const [newChatTitle, setNewChatTitle] = useState<string>("");
 
@@ -111,6 +115,7 @@ export const MaterialStudyPage: React.FC = () => {
     const [isSubmittingFeedback, setIsSubmittingFeedback] = useState<boolean>(false);
 
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    const streamAbortControllerRef = useRef<AbortController | null>(null);
 
     // -------------------------------------------------------------
     // Tab 4: Concept Explanation
@@ -129,9 +134,10 @@ export const MaterialStudyPage: React.FC = () => {
 
     // Hook useAiJob for Explanation
     const {
-        jobId: explainJobId,
         isLoading: isExplainJobLoading,
         progressText: explainProgressText,
+        stageMessage: explainStageMessage,
+        streamedText: explainStreamedText,
         startJob: startExplainJob,
         cancel: cancelExplainJob
     } = useAiJob(null, {
@@ -149,7 +155,7 @@ export const MaterialStudyPage: React.FC = () => {
                 setExplanationResult(payload);
             }
         },
-        onError: (err) => toast.error(err)
+        onError: (err) => toast.error(getFriendlyErrorMessage(err, "Không thể giải thích khái niệm. Vui lòng thử lại."))
     });
 
     // -------------------------------------------------------------
@@ -165,7 +171,7 @@ export const MaterialStudyPage: React.FC = () => {
             void fetchSummaries();
             void fetchChatSessions(data.courseId);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải thông tin tài liệu.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải thông tin tài liệu."));
         } finally {
             setIsLoading(false);
         }
@@ -187,12 +193,17 @@ export const MaterialStudyPage: React.FC = () => {
         }
     };
 
-    const fetchSummaries = async () => {
+    const fetchSummaries = async (selectSummaryId?: number) => {
         try {
             const list = await aiService.listMaterialSummaries(id);
             setSummaries(list);
-            if (list.length > 0 && !activeSummary) {
-                setActiveSummary(list[0]);
+            if (list.length > 0) {
+                if (selectSummaryId) {
+                    const matched = list.find((s) => s.id === selectSummaryId) ?? list[0];
+                    setActiveSummary(matched);
+                } else if (!activeSummary) {
+                    setActiveSummary(list[0]);
+                }
             }
         } catch {
             setSummaries([]);
@@ -231,6 +242,12 @@ export const MaterialStudyPage: React.FC = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [chatMessages, isSendingMessage]);
 
+    useEffect(() => {
+        return () => {
+            streamAbortControllerRef.current?.abort();
+        };
+    }, []);
+
     // -------------------------------------------------------------
     // Summary Handlers
     // -------------------------------------------------------------
@@ -242,7 +259,7 @@ export const MaterialStudyPage: React.FC = () => {
             });
             startSummaryJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Yêu cầu tóm tắt thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Yêu cầu tóm tắt thất bại."));
         }
     };
 
@@ -257,7 +274,7 @@ export const MaterialStudyPage: React.FC = () => {
             }
             toast.success("Đã xóa bản tóm tắt.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa thất bại."));
         }
     };
 
@@ -280,19 +297,27 @@ export const MaterialStudyPage: React.FC = () => {
             setNewChatTitle("");
             toast.success("Tạo phiên hỏi đáp thành công!");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo phiên chat thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo phiên hỏi đáp thất bại."));
         }
+    };
+
+    const handleCancelStream = () => {
+        streamAbortControllerRef.current?.abort();
     };
 
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!chatInput.trim() || !activeSessionId || isSendingMessage) return;
 
+        const sessionId = activeSessionId;
         const content = chatInput.trim();
         setChatInput("");
 
+        const userTempId = Date.now();
+        const assistantTempId = userTempId + 1;
+
         const optimisticUserMsg: AiChatMessage = {
-            id: Date.now(),
+            id: userTempId,
             role: "USER",
             content,
             grounded: true,
@@ -301,17 +326,25 @@ export const MaterialStudyPage: React.FC = () => {
             createdAt: new Date().toISOString()
         };
 
-        setChatMessages((prev) => [...prev, optimisticUserMsg]);
+        const streamingPlaceholder: AiChatMessage = {
+            id: assistantTempId,
+            role: "ASSISTANT",
+            content: "",
+            grounded: true,
+            sources: [],
+            aiAddedNote: null,
+            createdAt: new Date().toISOString()
+        };
+
+        setChatMessages((prev) => [...prev, optimisticUserMsg, streamingPlaceholder]);
+        setStreamingMessageId(assistantTempId);
         setIsSendingMessage(true);
 
-        try {
-            const answer = await aiService.sendMessage(activeSessionId, {
-                content,
-                materialIds: [id],
-                allowExternalKnowledge
-            });
+        const controller = new AbortController();
+        streamAbortControllerRef.current = controller;
 
-            const assistantMsg: AiChatMessage = {
+        const applyFinalAnswer = (answer: Awaited<ReturnType<typeof aiService.sendMessage>>) => {
+            const finalizedMsg: AiChatMessage = {
                 id: answer.messageId,
                 role: "ASSISTANT",
                 content: answer.answer,
@@ -322,11 +355,78 @@ export const MaterialStudyPage: React.FC = () => {
                 promptVersion: answer.promptVersion,
                 createdAt: answer.createdAt
             };
+            setChatMessages((prev) =>
+                prev.map((m) => (m.id === assistantTempId || m.id === answer.messageId ? finalizedMsg : m))
+            );
+            setStreamingMessageId((current) => (current === assistantTempId ? null : current));
+        };
 
-            setChatMessages((prev) => [...prev, assistantMsg]);
+        const removeOrKeepOnCancel = () => {
+            setChatMessages((prev) =>
+                prev.filter((m) => !(m.id === assistantTempId && !m.content.trim()))
+            );
+            setStreamingMessageId(null);
+        };
+
+        try {
+            const finalAnswer = await aiService.streamMessage(
+                sessionId,
+                {
+                    content,
+                    materialIds: [id],
+                    allowExternalKnowledge
+                },
+                {
+                    onSources: ({ grounded, sources }) => {
+                        setChatMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === assistantTempId ? { ...m, grounded, sources } : m
+                            )
+                        );
+                    },
+                    onDelta: (delta) => {
+                        setChatMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === assistantTempId ? { ...m, content: m.content + delta } : m
+                            )
+                        );
+                    },
+                    onDone: (answer) => {
+                        applyFinalAnswer(answer);
+                    }
+                },
+                controller.signal
+            );
+            applyFinalAnswer(finalAnswer);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không nhận được phản hồi từ AI.");
+            if (isAbortError(err) || controller.signal.aborted) {
+                removeOrKeepOnCancel();
+                return;
+            }
+            if (shouldFallbackStreamError(err)) {
+                try {
+                    const fallbackAnswer = await aiService.sendMessage(sessionId, {
+                        content,
+                        materialIds: [id],
+                        allowExternalKnowledge
+                    });
+                    applyFinalAnswer(fallbackAnswer);
+                    return;
+                } catch (fallbackErr: unknown) {
+                    setChatMessages((prev) => prev.filter((m) => m.id !== assistantTempId));
+                    setStreamingMessageId(null);
+                    toast.error(getFriendlyErrorMessage(fallbackErr, "Không nhận được phản hồi từ AI."));
+                    return;
+                }
+            }
+            setChatMessages((prev) => prev.filter((m) => m.id !== assistantTempId));
+            setStreamingMessageId(null);
+            toast.error(getFriendlyErrorMessage(err, "Không nhận được phản hồi từ AI."));
         } finally {
+            if (streamAbortControllerRef.current === controller) {
+                streamAbortControllerRef.current = null;
+            }
+            setStreamingMessageId(null);
             setIsSendingMessage(false);
         }
     };
@@ -346,7 +446,7 @@ export const MaterialStudyPage: React.FC = () => {
             setFeedbackMessageId(null);
             setFeedbackReason("");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Gửi báo cáo thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Gửi báo cáo thất bại."));
         } finally {
             setIsSubmittingFeedback(false);
         }
@@ -369,7 +469,7 @@ export const MaterialStudyPage: React.FC = () => {
             });
             startExplainJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Yêu cầu giải thích thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Yêu cầu giải thích thất bại."));
         }
     };
 
@@ -389,67 +489,71 @@ export const MaterialStudyPage: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Top Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => navigate(`/courses/${material.courseId}`)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-primary transition"
-                    >
-                        <ArrowLeft className="w-4 h-4" />
-                        <span>Môn học</span>
-                    </button>
-                    <span className="text-slate-300">/</span>
-                    <h1 className="text-lg font-bold text-slate-900 truncate max-w-md">
-                        {material.fileName}
-                    </h1>
-                    <Badge
-                        variant={
-                            material.status === "EXTRACTED"
-                                ? "success"
+            {/* Top Navigation & Material Header */}
+            <div className="space-y-3 pb-4 border-b border-border">
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate(`/ai-materials/${material.courseId}`)}
+                    className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
+                >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Quay lại khóa học</span>
+                </Button>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground truncate min-w-0 max-w-2xl">
+                            {material.fileName}
+                        </h1>
+                        <Badge
+                            variant={
+                                material.status === "EXTRACTED"
+                                    ? "success"
+                                    : material.status === "EXTRACTING"
+                                    ? "warning"
+                                    : "danger"
+                            }
+                            className="text-xs whitespace-nowrap shrink-0"
+                        >
+                            {material.status === "EXTRACTED"
+                                ? "Đã sẵn sàng học"
                                 : material.status === "EXTRACTING"
-                                ? "warning"
-                                : "danger"
-                        }
-                        className="text-xs"
-                    >
-                        {material.status === "EXTRACTED"
-                            ? "Sẵn sàng"
-                            : material.status === "EXTRACTING"
-                            ? "Đang trích xuất"
-                            : "Lỗi"}
-                    </Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => learningService.downloadMaterial(material.id, material.fileName)}
-                        className="gap-1.5 text-xs"
-                    >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Tải file gốc</span>
-                    </Button>
+                                ? "Đang đọc nội dung tài liệu..."
+                                : "Không đọc được tệp"}
+                        </Badge>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => learningService.downloadMaterial(material.id, material.fileName)}
+                            className="gap-1.5"
+                        >
+                            <Download className="w-3.5 h-3.5 shrink-0" />
+                            <span>Tải tệp gốc</span>
+                        </Button>
+                    </div>
                 </div>
             </div>
 
             {/* Main Tabs */}
             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as unknown as typeof activeTab)}>
-                <TabsList className="grid grid-cols-4 max-w-2xl bg-slate-100 p-1 rounded-xl">
-                    <TabsTrigger value="content" className="gap-2 text-xs font-medium">
-                        <FileText className="w-4 h-4" />
+                <TabsList className="inline-flex flex-wrap sm:flex-nowrap h-auto max-w-full bg-slate-100 p-1 rounded-xl">
+                    <TabsTrigger value="content" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <FileText className="w-4 h-4 shrink-0" />
                         <span>Nội dung tài liệu</span>
                     </TabsTrigger>
-                    <TabsTrigger value="summary" className="gap-2 text-xs font-medium">
-                        <Sparkles className="w-4 h-4 text-amber-500" />
+                    <TabsTrigger value="summary" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                         <span>AI Tóm tắt</span>
                     </TabsTrigger>
-                    <TabsTrigger value="chat" className="gap-2 text-xs font-medium">
-                        <MessageSquare className="w-4 h-4 text-primary" />
-                        <span>Hỏi đáp Grounded</span>
+                    <TabsTrigger value="chat" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <MessageSquare className="w-4 h-4 text-primary shrink-0" />
+                        <span>Hỏi đáp theo tài liệu</span>
                     </TabsTrigger>
-                    <TabsTrigger value="explain" className="gap-2 text-xs font-medium">
-                        <HelpCircle className="w-4 h-4 text-emerald-600" />
+                    <TabsTrigger value="explain" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <HelpCircle className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span>Giải thích nhanh</span>
                     </TabsTrigger>
                 </TabsList>
@@ -459,20 +563,20 @@ export const MaterialStudyPage: React.FC = () => {
                 {/* ========================================================= */}
                 <TabsContent value="content" className="pt-4 space-y-4">
                     {isChunksLoading ? (
-                        <LoadingState text="Đang tải các đoạn văn bản trích xuất..." />
+                        <LoadingState text="Đang tải nội dung tài liệu..." />
                     ) : chunks.length === 0 ? (
                         <EmptyState
                             icon={<FileText className="w-8 h-8 text-slate-400" />}
-                            title="Tài liệu chưa có nội dung trích xuất"
-                            description="Tài liệu có thể đang được hệ thống phân tách văn bản bất đồng bộ hoặc gặp sự cố định dạng."
+                            title="Chưa đọc được nội dung tài liệu"
+                            description="Tài liệu đang được xử lý hoặc có định dạng chưa được hỗ trợ."
                             action={
                                 <Button
                                     size="sm"
                                     onClick={() => learningService.reextractMaterial(id)}
                                     className="gap-1.5"
                                 >
-                                    <RefreshCw className="w-3.5 h-3.5" />
-                                    <span>Trích xuất lại</span>
+                                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Đọc lại tài liệu</span>
                                 </Button>
                             }
                         />
@@ -481,16 +585,14 @@ export const MaterialStudyPage: React.FC = () => {
                             {chunks.map((chunk) => (
                                 <Card key={chunk.chunkId} className="border-slate-200 shadow-sm">
                                     <CardContent className="p-5 space-y-3">
-                                        <div className="flex items-center justify-between text-xs text-slate-500 pb-2 border-b border-slate-100">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-semibold px-2 py-0.5 rounded bg-blue-50 text-primary">
+                                        <div className="flex items-center justify-between gap-2 text-xs text-slate-500 pb-2 border-b border-slate-100">
+                                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                <span className="font-semibold px-2 py-0.5 rounded bg-blue-50 text-primary whitespace-nowrap">
                                                     Đoạn #{chunk.chunkIndex + 1}
                                                 </span>
-                                                <span>
+                                                <span className="whitespace-nowrap">
                                                     Trang {chunk.pageFrom} - {chunk.pageTo}
                                                 </span>
-                                                <span className="text-slate-300">•</span>
-                                                <span>{chunk.tokenCount} tokens</span>
                                             </div>
                                             <Button
                                                 variant="ghost"
@@ -500,16 +602,16 @@ export const MaterialStudyPage: React.FC = () => {
                                                     setCopiedChunkId(chunk.chunkId);
                                                     setTimeout(() => setCopiedChunkId(null), 2000);
                                                 }}
-                                                className="h-7 px-2 text-xs text-slate-500 gap-1"
+                                                className="h-7 px-2 text-xs text-slate-500 gap-1 shrink-0"
                                             >
                                                 {copiedChunkId === chunk.chunkId ? (
                                                     <>
-                                                        <Check className="w-3 h-3 text-emerald-600" />
+                                                        <Check className="w-3 h-3 text-emerald-600 shrink-0" />
                                                         <span className="text-emerald-600">Đã chép</span>
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <Copy className="w-3 h-3" />
+                                                        <Copy className="w-3 h-3 shrink-0" />
                                                         <span>Sao chép</span>
                                                     </>
                                                 )}
@@ -541,8 +643,8 @@ export const MaterialStudyPage: React.FC = () => {
                 <TabsContent value="summary" className="pt-4 space-y-6">
                     {/* Action Bar */}
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <div className="flex items-center gap-3 flex-wrap">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 whitespace-nowrap">
                                 Mức độ tóm tắt:
                             </span>
                             <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
@@ -550,7 +652,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     <button
                                         key={len}
                                         onClick={() => setSummaryLength(len)}
-                                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
+                                        className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition ${
                                             summaryLength === len
                                                 ? "bg-white text-primary shadow-sm"
                                                 : "text-slate-600 hover:text-slate-900"
@@ -564,9 +666,9 @@ export const MaterialStudyPage: React.FC = () => {
                         <Button
                             onClick={handleGenerateSummary}
                             isLoading={isSummaryJobLoading}
-                            className="gap-2"
+                            className="gap-2 shrink-0"
                         >
-                            <Sparkles className="w-4 h-4 text-amber-300" />
+                            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
                             <span>Tạo tóm tắt bằng AI</span>
                         </Button>
                     </div>
@@ -574,17 +676,17 @@ export const MaterialStudyPage: React.FC = () => {
                     {/* In-Progress Alert */}
                     {isSummaryJobLoading && (
                         <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
-                                <Sparkles className="w-4 h-4 text-primary animate-spin" />
-                                <span className="text-xs font-medium text-slate-800">
-                                    {summaryProgressText}
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <Sparkles className="w-4 h-4 text-primary animate-spin shrink-0" />
+                                <span className="text-xs font-medium text-slate-800 min-w-0 flex-1">
+                                    {summaryStageMessage || summaryProgressText}
                                 </span>
                             </div>
                             <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={cancelSummaryJob}
-                                className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                                className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 shrink-0"
                             >
                                 Hủy
                             </Button>
@@ -595,26 +697,55 @@ export const MaterialStudyPage: React.FC = () => {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                         {/* Summary Markdown Viewer */}
                         <div className="lg:col-span-8 space-y-4">
-                            {activeSummary ? (
+                            {isSummaryJobLoading ? (
+                                <Card className="border-primary/30 shadow-sm animate-live-item">
+                                    <CardContent className="p-6 md:p-8 space-y-4">
+                                        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                <Badge variant="info" className="text-xs whitespace-nowrap gap-1.5">
+                                                    <Sparkles className="w-3 h-3 animate-spin shrink-0" />
+                                                    <span>Đang tóm tắt trực tiếp</span>
+                                                </Badge>
+                                                <span className="text-xs text-slate-500">
+                                                    {summaryStageMessage || summaryProgressText}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {summaryStreamedText ? (
+                                            <div className="prose prose-slate max-w-none text-sm leading-relaxed">
+                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                    {summaryStreamedText}
+                                                </ReactMarkdown>
+                                                <span className="inline-block w-1.5 h-4 bg-primary/70 animate-pulse align-middle ml-1 rounded-sm" />
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3 py-2 animate-pulse">
+                                                <div className="h-4 w-2/5 rounded bg-slate-200" />
+                                                <div className="h-3.5 w-full rounded bg-slate-200/80" />
+                                                <div className="h-3.5 w-11/12 rounded bg-slate-200/80" />
+                                                <div className="h-3.5 w-4/5 rounded bg-slate-200/70" />
+                                            </div>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            ) : activeSummary ? (
                                 <Card className="border-slate-200 shadow-sm">
                                     <CardContent className="p-6 md:p-8 space-y-4">
-                                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                                            <div className="flex items-center gap-2">
-                                                <Badge variant="default" className="text-xs">
+                                        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                <Badge variant="default" className="text-xs whitespace-nowrap">
                                                     {activeSummary.length === "SHORT"
                                                         ? "Tóm tắt ngắn"
                                                         : activeSummary.length === "MEDIUM"
                                                         ? "Tóm tắt vừa"
                                                         : "Tóm tắt chi tiết"}
                                                 </Badge>
-                                                <Badge variant="outline" className="text-[11px] text-slate-500">
-                                                    Model: {activeSummary.model}
-                                                </Badge>
-                                                <span className="text-xs text-slate-400">
+                                                <span className="text-xs text-slate-400 whitespace-nowrap">
                                                     {formatDateTime(activeSummary.createdAt)}
                                                 </span>
                                             </div>
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center gap-2 shrink-0">
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
@@ -627,12 +758,12 @@ export const MaterialStudyPage: React.FC = () => {
                                                 >
                                                     {copiedSummary ? (
                                                         <>
-                                                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                                             <span className="text-emerald-600">Đã chép</span>
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <Copy className="w-3.5 h-3.5" />
+                                                            <Copy className="w-3.5 h-3.5 shrink-0" />
                                                             <span>Sao chép</span>
                                                         </>
                                                     )}
@@ -663,7 +794,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     description="Chọn độ dài mong muốn và bấm 'Tạo tóm tắt bằng AI' để mô hình phân tích và tổng hợp ý chính của tài liệu."
                                     action={
                                         <Button onClick={handleGenerateSummary} className="gap-2">
-                                            <Sparkles className="w-4 h-4 text-amber-300" />
+                                            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
                                             <span>Tạo tóm tắt ngay</span>
                                         </Button>
                                     }
@@ -706,9 +837,6 @@ export const MaterialStudyPage: React.FC = () => {
                                                             {formatDate(sum.createdAt)}
                                                         </p>
                                                     </div>
-                                                    <span className="text-[10px] font-mono text-slate-400">
-                                                        #{sum.id}
-                                                    </span>
                                                 </div>
                                             ))}
                                         </div>
@@ -745,7 +873,7 @@ export const MaterialStudyPage: React.FC = () => {
 
                                     {chatSessions.length === 0 ? (
                                         <p className="text-xs text-slate-400 py-3 text-center">
-                                            Chưa có phiên chat nào. Bấm "+" để bắt đầu.
+                                            Chưa có phiên hỏi đáp nào. Bấm "+" để bắt đầu.
                                         </p>
                                     ) : (
                                         <div className="space-y-1.5 max-h-[420px] overflow-y-auto">
@@ -753,6 +881,7 @@ export const MaterialStudyPage: React.FC = () => {
                                                 <button
                                                     key={session.id}
                                                     onClick={() => {
+                                                        streamAbortControllerRef.current?.abort();
                                                         setActiveSessionId(session.id);
                                                         void loadChatMessages(session.id);
                                                     }}
@@ -773,7 +902,7 @@ export const MaterialStudyPage: React.FC = () => {
                             {/* Knowledge Grounding Toggle */}
                             <Card>
                                 <CardContent className="p-3.5 space-y-2 text-xs">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex items-center justify-between gap-2">
                                         <span className="font-semibold text-slate-800">
                                             Mở rộng kiến thức ngoài
                                         </span>
@@ -781,7 +910,7 @@ export const MaterialStudyPage: React.FC = () => {
                                             type="checkbox"
                                             checked={allowExternalKnowledge}
                                             onChange={(e) => setAllowExternalKnowledge(e.target.checked)}
-                                            className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
+                                            className="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4 shrink-0"
                                         />
                                     </div>
                                     <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -795,14 +924,14 @@ export const MaterialStudyPage: React.FC = () => {
                         <div className="lg:col-span-9">
                             <Card className="flex flex-col h-[600px] border-slate-200 shadow-sm overflow-hidden">
                                 {/* Chat Header */}
-                                <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-600">
-                                    <div className="flex items-center gap-2">
-                                        <Bot className="w-4 h-4 text-primary" />
-                                        <span className="font-semibold text-slate-800">
-                                            {chatSessions.find((s) => s.id === activeSessionId)?.title || "Phiên chat AI"}
+                                <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3 text-xs text-slate-600">
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        <Bot className="w-4 h-4 text-primary shrink-0" />
+                                        <span className="font-semibold text-slate-800 truncate min-w-0">
+                                            {chatSessions.find((s) => s.id === activeSessionId)?.title || "Phiên hỏi đáp AI"}
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-slate-400">
+                                    <span className="text-[11px] text-slate-400 truncate max-w-[220px] shrink-0">
                                         Bám sát tài liệu: {material.fileName}
                                     </span>
                                 </div>
@@ -841,27 +970,39 @@ export const MaterialStudyPage: React.FC = () => {
                                                     }`}
                                                 >
                                                     {/* Grounded Warning */}
-                                                    {msg.role === "ASSISTANT" && !msg.grounded && (
-                                                        <div className="mb-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-1.5">
-                                                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                                            <span>
-                                                                Tài liệu hiện tại chưa có thông tin rõ ràng về câu hỏi này.
-                                                            </span>
-                                                        </div>
-                                                    )}
+                                                    {msg.role === "ASSISTANT" &&
+                                                        !msg.grounded &&
+                                                        (msg.id !== streamingMessageId || msg.content.length > 0) && (
+                                                            <div className="mb-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-1.5">
+                                                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                                                <span className="min-w-0 flex-1">
+                                                                    Tài liệu hiện tại chưa có thông tin rõ ràng về câu hỏi này.
+                                                                </span>
+                                                            </div>
+                                                        )}
 
                                                     {/* Message Content */}
-                                                    <div className="prose prose-sm max-w-none">
-                                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                                            {msg.content}
-                                                        </ReactMarkdown>
-                                                    </div>
+                                                    {msg.role === "ASSISTANT" && msg.id === streamingMessageId && !msg.content ? (
+                                                        <div className="flex items-center gap-2 text-xs text-slate-500">
+                                                            <Sparkles className="w-3.5 h-3.5 text-primary animate-spin shrink-0" />
+                                                            <span>AI đang tra cứu tài liệu và trả lời...</span>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="prose prose-sm max-w-none">
+                                                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                                {msg.content}
+                                                            </ReactMarkdown>
+                                                            {msg.role === "ASSISTANT" && msg.id === streamingMessageId && (
+                                                                <span className="inline-block w-1.5 h-3.5 bg-primary/70 animate-pulse align-middle ml-1 rounded-sm" />
+                                                            )}
+                                                        </div>
+                                                    )}
 
                                                     {/* AI Added Note */}
                                                     {msg.aiAddedNote && (
                                                         <div className="mt-3 p-2.5 rounded-lg bg-blue-50/80 border border-blue-200/60 text-xs text-blue-900">
-                                                            <div className="font-semibold flex items-center gap-1 mb-1">
-                                                                <Sparkles className="w-3 h-3 text-primary" />
+                                                            <div className="font-semibold flex items-center gap-1.5 mb-1">
+                                                                <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
                                                                 <span>Phần AI giải thích mở rộng:</span>
                                                             </div>
                                                             <p className="leading-relaxed">{msg.aiAddedNote}</p>
@@ -878,22 +1019,23 @@ export const MaterialStudyPage: React.FC = () => {
                                                                 <Badge
                                                                     key={idx}
                                                                     variant="outline"
-                                                                    className="text-[10px] bg-white py-0.5 px-2"
+                                                                    className="text-[10px] bg-white py-0.5 px-2 whitespace-nowrap"
                                                                 >
-                                                                    {src.fileName} (Trang {src.page})
+                                                                    {src.fileName}
+                                                                    {src.page != null ? ` (Trang ${src.page})` : ""}
                                                                 </Badge>
                                                             ))}
                                                         </div>
                                                     )}
 
                                                     {/* Report inaccurate answer button */}
-                                                    {msg.role === "ASSISTANT" && (
+                                                    {msg.role === "ASSISTANT" && msg.id !== streamingMessageId && (
                                                         <div className="mt-2.5 pt-2 border-t border-slate-200/40 flex justify-end">
                                                             <button
                                                                 onClick={() => setFeedbackMessageId(msg.id)}
-                                                                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-600 transition"
+                                                                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-600 transition whitespace-nowrap"
                                                             >
-                                                                <Flag className="w-3 h-3" />
+                                                                <Flag className="w-3 h-3 shrink-0" />
                                                                 <span>Báo câu trả lời sai</span>
                                                             </button>
                                                         </div>
@@ -909,12 +1051,6 @@ export const MaterialStudyPage: React.FC = () => {
                                         ))
                                     )}
 
-                                    {isSendingMessage && (
-                                        <div className="flex items-center gap-2 text-xs text-slate-400 pl-11">
-                                            <Sparkles className="w-3.5 h-3.5 text-primary animate-spin" />
-                                            <span>AI đang tra cứu tài liệu và trả lời...</span>
-                                        </div>
-                                    )}
                                     <div ref={messagesEndRef} />
                                 </div>
 
@@ -926,16 +1062,28 @@ export const MaterialStudyPage: React.FC = () => {
                                         value={chatInput}
                                         onChange={(e) => setChatInput(e.target.value)}
                                         disabled={isSendingMessage || !activeSessionId}
-                                        className="flex-1"
+                                        className="min-w-0 flex-1"
                                     />
-                                    <Button
-                                        type="submit"
-                                        disabled={!chatInput.trim() || isSendingMessage || !activeSessionId}
-                                        className="gap-1.5 shrink-0"
-                                    >
-                                        <Send className="w-4 h-4" />
-                                        <span>Gửi</span>
-                                    </Button>
+                                    {isSendingMessage ? (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={handleCancelStream}
+                                            className="gap-1.5 shrink-0 border-rose-200 text-rose-600 hover:bg-rose-50"
+                                        >
+                                            <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                                            <span>Dừng</span>
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            type="submit"
+                                            disabled={!chatInput.trim() || !activeSessionId}
+                                            className="gap-1.5 shrink-0"
+                                        >
+                                            <Send className="w-4 h-4 shrink-0" />
+                                            <span>Gửi</span>
+                                        </Button>
+                                    )}
                                 </form>
                             </Card>
                         </div>
@@ -950,8 +1098,8 @@ export const MaterialStudyPage: React.FC = () => {
                         <CardContent className="p-6 space-y-4">
                             <div>
                                 <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                                    <HelpCircle className="w-5 h-5 text-emerald-600" />
-                                    <span>Giải thích nhanh khái niệm theo tài liệu</span>
+                                    <HelpCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                                    <span className="min-w-0 flex-1">Giải thích nhanh khái niệm theo tài liệu</span>
                                 </h3>
                                 <p className="text-xs text-slate-500 mt-0.5">
                                     Nhập thuật ngữ hoặc đoạn văn khó hiểu để AI giải thích ngắn gọn, dễ hiểu kèm trích dẫn
@@ -965,7 +1113,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     </label>
                                     <Input
                                         type="text"
-                                        placeholder="Ví dụ: Three-way Handshake, Sliding Window, Congestion Window..."
+                                        placeholder="Ví dụ: Bắt tay ba bước, Cửa sổ trượt, Kiểm soát tắc nghẽn..."
                                         value={explainConcept}
                                         onChange={(e) => setExplainConcept(e.target.value)}
                                         required
@@ -986,32 +1134,34 @@ export const MaterialStudyPage: React.FC = () => {
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-2 text-xs">
+                                <div className="flex items-start gap-2 text-xs">
                                     <input
                                         type="checkbox"
                                         id="explainAllowExternal"
                                         checked={explainAllowExternal}
                                         onChange={(e) => setExplainAllowExternal(e.target.checked)}
                                         disabled={isExplainJobLoading}
-                                        className="rounded border-slate-300 text-primary focus:ring-primary"
+                                        className="mt-0.5 rounded border-slate-300 text-primary focus:ring-primary shrink-0"
                                     />
-                                    <label htmlFor="explainAllowExternal" className="text-slate-700 cursor-pointer">
+                                    <label htmlFor="explainAllowExternal" className="text-slate-700 cursor-pointer min-w-0 flex-1">
                                         Cho phép AI bổ sung kiến thức mở rộng ngoài tài liệu nếu tài liệu chưa đầy đủ
                                     </label>
                                 </div>
 
                                 {isExplainJobLoading && (
-                                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between text-xs text-slate-800">
-                                        <div className="flex items-center gap-2">
-                                            <Sparkles className="w-4 h-4 text-primary animate-spin" />
-                                            <span>{explainProgressText}</span>
+                                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between gap-3 text-xs text-slate-800">
+                                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                                            <Sparkles className="w-4 h-4 text-primary animate-spin shrink-0" />
+                                            <span className="min-w-0 flex-1">
+                                                {explainStageMessage || explainProgressText}
+                                            </span>
                                         </div>
                                         <Button
                                             type="button"
                                             variant="outline"
                                             size="sm"
                                             onClick={cancelExplainJob}
-                                            className="h-7 text-xs text-rose-600 border-rose-200"
+                                            className="h-7 text-xs text-rose-600 border-rose-200 shrink-0"
                                         >
                                             Hủy
                                         </Button>
@@ -1023,34 +1173,66 @@ export const MaterialStudyPage: React.FC = () => {
                                     isLoading={isExplainJobLoading}
                                     className="w-full gap-2"
                                 >
-                                    <Sparkles className="w-4 h-4 text-emerald-300" />
+                                    <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
                                     <span>Giải thích khái niệm</span>
                                 </Button>
                             </form>
                         </CardContent>
                     </Card>
 
+                    {/* Live Streaming Explanation Preview */}
+                    {isExplainJobLoading && (
+                        <Card className="border-primary/30 shadow-sm max-w-2xl mx-auto animate-live-item">
+                            <CardContent className="p-6 md:p-8 space-y-4">
+                                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                                    <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+                                        <h4 className="font-bold text-slate-900 text-base min-w-0">
+                                            {explainConcept || "Giải thích khái niệm"}
+                                        </h4>
+                                        <Badge variant="info" className="text-xs whitespace-nowrap gap-1.5 shrink-0">
+                                            <Sparkles className="w-3 h-3 animate-spin shrink-0" />
+                                            <span>Đang viết giải thích</span>
+                                        </Badge>
+                                    </div>
+                                </div>
+
+                                {explainStreamedText ? (
+                                    <div className="prose prose-sm max-w-none text-slate-800 leading-relaxed">
+                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                            {explainStreamedText}
+                                        </ReactMarkdown>
+                                        <span className="inline-block w-1.5 h-4 bg-primary/70 animate-pulse align-middle ml-1 rounded-sm" />
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2.5 animate-pulse">
+                                        <p className="text-xs text-slate-500">
+                                            {explainStageMessage || explainProgressText}
+                                        </p>
+                                        <div className="h-3.5 w-full rounded bg-slate-200/80" />
+                                        <div className="h-3.5 w-5/6 rounded bg-slate-200/70" />
+                                        <div className="h-3.5 w-2/3 rounded bg-slate-200/60" />
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
+
                     {/* Explanation Result Card */}
-                    {explanationResult && (
+                    {!isExplainJobLoading && explanationResult && (
                         <Card className="border-slate-200 shadow-sm max-w-2xl mx-auto animate-in fade-in">
                             <CardContent className="p-6 md:p-8 space-y-4">
-                                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                                    <div className="flex items-center gap-2">
-                                        <h4 className="font-bold text-slate-900 text-base">
+                                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                                    <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+                                        <h4 className="font-bold text-slate-900 text-base min-w-0">
                                             {explanationResult.concept}
                                         </h4>
                                         <Badge
                                             variant={explanationResult.grounded ? "success" : "warning"}
-                                            className="text-xs"
+                                            className="text-xs whitespace-nowrap shrink-0"
                                         >
                                             {explanationResult.grounded ? "Bám sát tài liệu" : "Kiến thức mở rộng"}
                                         </Badge>
                                     </div>
-                                    {explanationResult.model && (
-                                        <span className="text-[11px] text-slate-400">
-                                            {explanationResult.model}
-                                        </span>
-                                    )}
                                 </div>
 
                                 <div className="prose prose-sm max-w-none text-slate-800 leading-relaxed">
@@ -1072,7 +1254,7 @@ export const MaterialStudyPage: React.FC = () => {
                                     <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-xs">
                                         <span className="font-semibold text-slate-500">Trích từ:</span>
                                         {explanationResult.sources.map((src, i) => (
-                                            <Badge key={i} variant="outline" className="text-[10px]">
+                                            <Badge key={i} variant="outline" className="text-[10px] whitespace-nowrap">
                                                 {src.fileName} (Trang {src.page})
                                             </Badge>
                                         ))}
@@ -1132,16 +1314,16 @@ export const MaterialStudyPage: React.FC = () => {
             {feedbackMessageId !== null && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
                     <div className="w-full max-w-md bg-white rounded-2xl shadow-elevated border border-slate-200 overflow-hidden">
-                        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                <Flag className="w-4 h-4 text-rose-500" />
-                                <span>Báo câu trả lời AI sai hoặc không bám tài liệu</span>
+                        <div className="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
+                                <Flag className="w-4 h-4 text-rose-500 shrink-0" />
+                                <span className="min-w-0 flex-1">Báo câu trả lời AI sai hoặc không bám tài liệu</span>
                             </h2>
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setFeedbackMessageId(null)}
-                                className="h-7 w-7 p-0"
+                                className="h-7 w-7 p-0 shrink-0"
                             >
                                 <X className="w-4 h-4" />
                             </Button>

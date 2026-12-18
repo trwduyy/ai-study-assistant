@@ -28,7 +28,8 @@ import {
     Submission,
     SubmissionSummary,
     SubmissionStatus,
-    GradeSubmissionRequest
+    GradeSubmissionRequest,
+    StartAssignmentQuizResponse
 } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import { Button } from "../components/ui/button";
@@ -45,6 +46,8 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { formatDateTime, formatShortDateTime } from "../utils/dateFormat";
+import { formatFileSize } from "../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { EmptyState } from "../components/common/EmptyState";
 
 export const AssignmentDetailPage: React.FC = () => {
@@ -68,6 +71,12 @@ export const AssignmentDetailPage: React.FC = () => {
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     // Keep idempotency key unchanged on network retry
     const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
+
+    // Quiz Assignment Student State
+    const [quizAttempt, setQuizAttempt] = useState<StartAssignmentQuizResponse | null>(null);
+    const [isStartingQuiz, setIsStartingQuiz] = useState<boolean>(false);
+    const [quizAnswers, setQuizAnswers] = useState<Record<number, number[]>>({});
+    const quizStartTimeRef = useRef<number | null>(null);
 
     // Teacher View State (Submissions list)
     const [submissions, setSubmissions] = useState<SubmissionSummary[]>([]);
@@ -112,7 +121,7 @@ export const AssignmentDetailPage: React.FC = () => {
 
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải thông tin bài tập.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải thông tin bài tập."));
         } finally {
             setIsLoading(false);
         }
@@ -139,7 +148,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     : res.items;
             setSubmissions(filteredItems);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải danh sách bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải danh sách bài nộp."));
         } finally {
             setIsSubmissionsLoading(false);
         }
@@ -162,7 +171,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setDownloadingAttachmentId(attachmentId);
             await assignmentService.downloadAttachment(assignment.id, attachmentId, fileName);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải tệp đính kèm đề bài.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải tệp đính kèm đề bài."));
         } finally {
             setDownloadingAttachmentId(null);
         }
@@ -177,7 +186,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setDownloadingSubmissionFileId(fileId);
             await assignmentService.downloadSubmissionFile(submissionId, fileId, fileName);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải tệp bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải tệp bài nộp."));
         } finally {
             setDownloadingSubmissionFileId(null);
         }
@@ -191,7 +200,7 @@ export const AssignmentDetailPage: React.FC = () => {
             const detail = await assignmentService.getSubmissionDetail(submissionId);
             setSelectedSubmissionDetail(detail);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải chi tiết bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải chi tiết bài nộp."));
             setIsSubmissionDetailOpen(false);
         } finally {
             setIsLoadingSubmissionDetail(false);
@@ -211,7 +220,7 @@ export const AssignmentDetailPage: React.FC = () => {
                 setGradeFeedback(detail.feedback);
             }
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải nội dung bài nộp.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải nội dung bài nộp."));
         } finally {
             setIsLoadingGradingDetail(false);
         }
@@ -240,7 +249,62 @@ export const AssignmentDetailPage: React.FC = () => {
             toast.success("Nộp bài tập thành công!");
         } catch (err: unknown) {
             // Do NOT reset idempotencyKeyRef.current so retry keeps the same key
-            toast.error(err instanceof Error ? err.message : "Nộp bài thất bại. Bạn có thể nhấn thử lại.");
+            toast.error(getFriendlyErrorMessage(err, "Nộp bài thất bại. Bạn có thể nhấn thử lại."));
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleStartQuiz = async () => {
+        if (!numericAssignmentId) return;
+        try {
+            setIsStartingQuiz(true);
+            const data = await assignmentService.startQuizAttempt(numericAssignmentId);
+            setQuizAttempt(data);
+            setQuizAnswers({});
+            quizStartTimeRef.current = Date.now();
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Không thể bắt đầu làm bài tập Quiz."));
+        } finally {
+            setIsStartingQuiz(false);
+        }
+    };
+
+    const handleSelectQuizOption = (questionId: number, optionId: number) => {
+        if (isSubmitting) return;
+        setQuizAnswers((prev) => ({
+            ...prev,
+            [questionId]: [optionId]
+        }));
+    };
+
+    const handleSubmitQuiz = async () => {
+        if (!quizAttempt || isSubmitting) return;
+        try {
+            setIsSubmitting(true);
+            const durationSeconds = quizStartTimeRef.current
+                ? Math.max(0, Math.floor((Date.now() - quizStartTimeRef.current) / 1000))
+                : undefined;
+            const formattedAnswers = Object.entries(quizAnswers).map(([qId, optIds]) => ({
+                questionId: Number(qId),
+                selectedOptionIds: optIds
+            }));
+            const result = await assignmentService.submitQuizAttempt(
+                numericAssignmentId,
+                quizAttempt.attemptId,
+                {
+                    answers: formattedAnswers,
+                    durationSeconds,
+                    version: quizAttempt.version
+                },
+                idempotencyKeyRef.current
+            );
+            idempotencyKeyRef.current = crypto.randomUUID();
+            setQuizAttempt(null);
+            toast.success(`Hoàn thành Quiz! Điểm: ${result.score}/${result.maxScore} (${result.correctCount}/${result.totalQuestions} câu đúng)`);
+            await fetchAssignmentData();
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Nộp bài Quiz thất bại. Bạn có thể thử lại."));
         } finally {
             setIsSubmitting(false);
         }
@@ -268,7 +332,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setSelectedSubForGrade(null);
             void fetchSubmissionsList();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Chấm điểm thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Chấm điểm thất bại."));
         } finally {
             setIsGrading(false);
         }
@@ -290,7 +354,7 @@ export const AssignmentDetailPage: React.FC = () => {
             setReopenReason("");
             void fetchSubmissionsList();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Mở lại nộp bài thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Mở lại nộp bài thất bại."));
         } finally {
             setIsReopening(false);
         }
@@ -330,33 +394,38 @@ export const AssignmentDetailPage: React.FC = () => {
     );
 
     return (
-        <div className="space-y-6 p-6 max-w-5xl mx-auto">
+        <div className="space-y-6 max-w-5xl mx-auto">
             {/* Header Navigation */}
-            <div className="space-y-3 pb-4 border-b border-slate-200">
+            <div className="space-y-3 pb-4 border-b border-border">
                 <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => navigate(`/classes/${assignment.classId}`)}
                     className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     Quay lại lớp học
                 </Button>
 
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-semibold text-primary uppercase tracking-wider">
                                 Bài tập lớp học phần
                             </span>
+                            {assignment.assignmentType === "QUIZ" && (
+                                <Badge variant="secondary" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200 whitespace-nowrap shrink-0">
+                                    Trắc nghiệm (Quiz)
+                                </Badge>
+                            )}
                             <Badge
                                 variant={isOverdue ? "danger" : "secondary"}
-                                className="text-xs"
+                                className="text-xs whitespace-nowrap shrink-0"
                             >
                                 {isOverdue ? "Đã hết hạn" : "Đang mở nộp"}
                             </Badge>
                         </div>
-                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">
                             {assignment.title}
                         </h1>
                     </div>
@@ -375,12 +444,12 @@ export const AssignmentDetailPage: React.FC = () => {
                 <CardContent className="p-6 space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600 pb-3 border-b border-slate-100">
                         <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-slate-400" />
-                            <span>Hạn nộp: <strong>{formatDateTime(dueDate)}</strong></span>
+                            <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="min-w-0 flex-1">Hạn nộp: <strong>{formatDateTime(dueDate)}</strong></span>
                         </div>
                         <div className="flex items-center gap-2">
-                            <Calendar className="w-4 h-4 text-slate-400" />
-                            <span>Quy tắc nộp muộn: <strong>{assignment.allowLate ? "Cho phép nộp muộn" : "Khóa khi hết hạn"}</strong></span>
+                            <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="min-w-0 flex-1">Quy tắc nộp muộn: <strong>{assignment.allowLate ? "Cho phép nộp muộn" : "Khóa khi hết hạn"}</strong></span>
                         </div>
                     </div>
 
@@ -395,16 +464,16 @@ export const AssignmentDetailPage: React.FC = () => {
                             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 group-hover:text-slate-700 transition-colors">
                                 Yêu cầu & Hướng dẫn làm bài
                             </h3>
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors whitespace-nowrap shrink-0">
                                 {isInstructionsCollapsed ? (
                                     <>
                                         Mở rộng
-                                        <ChevronDown className="w-4 h-4" />
+                                        <ChevronDown className="w-4 h-4 shrink-0" />
                                     </>
                                 ) : (
                                     <>
                                         Thu gọn
-                                        <ChevronUp className="w-4 h-4" />
+                                        <ChevronUp className="w-4 h-4 shrink-0" />
                                     </>
                                 )}
                             </span>
@@ -429,16 +498,16 @@ export const AssignmentDetailPage: React.FC = () => {
                                         type="button"
                                         onClick={() => void handleDownloadAttachment(att.id, att.fileName)}
                                         disabled={downloadingAttachmentId === att.id}
-                                        className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-800 transition-colors disabled:opacity-50"
+                                        className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors disabled:opacity-50"
                                     >
-                                        <Paperclip className="w-3.5 h-3.5 text-slate-500" />
-                                        <span>{att.fileName}</span>
+                                        <Paperclip className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                        <span className="truncate max-w-[220px]">{att.fileName}</span>
                                         {typeof att.sizeBytes === "number" && (
-                                            <span className="text-[11px] text-slate-400">
-                                                ({(att.sizeBytes / 1024).toFixed(1)} KB)
+                                            <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
+                                                ({formatFileSize(att.sizeBytes)})
                                             </span>
                                         )}
-                                        <Download className="w-3.5 h-3.5 text-primary ml-1" />
+                                        <Download className="w-3.5 h-3.5 text-primary ml-1 shrink-0" />
                                     </button>
                                 ))}
                             </div>
@@ -454,13 +523,13 @@ export const AssignmentDetailPage: React.FC = () => {
                     {isReopenedSubmission && mySubmission && (
                         <Card className="border-amber-200 bg-amber-50/50 shadow-sm">
                             <CardContent className="p-6 space-y-3">
-                                <div className="flex items-center justify-between gap-2">
-                                    <h3 className="text-base font-bold text-amber-950 flex items-center gap-2">
-                                        <RotateCcw className="w-5 h-5 text-amber-600" />
-                                        Giảng viên đã mở lại bài nộp — Yêu cầu nộp lại
+                                <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
+                                    <h3 className="text-base font-bold text-amber-950 flex items-center gap-2 min-w-0 flex-1">
+                                        <RotateCcw className="w-5 h-5 text-amber-600 shrink-0" />
+                                        <span>Giảng viên đã mở lại bài nộp — Yêu cầu nộp lại</span>
                                     </h3>
-                                    <Badge variant="warning" className="text-xs font-semibold">
-                                        Mở lại nộp
+                                    <Badge variant="warning" className="text-xs font-semibold whitespace-nowrap shrink-0">
+                                        Được mở lại nộp
                                     </Badge>
                                 </div>
                                 {mySubmission.feedback && (
@@ -479,13 +548,15 @@ export const AssignmentDetailPage: React.FC = () => {
                     {isGradedOrReturnedSubmission && mySubmission && (
                         <Card className="border-emerald-200 bg-emerald-50/40 shadow-sm">
                             <CardContent className="p-6 space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <h3 className="text-base font-bold text-emerald-950 flex items-center gap-2">
-                                        <Award className="w-5 h-5 text-emerald-600" />
-                                        Kết quả chấm bài của Giảng viên
+                                <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
+                                    <h3 className="text-base font-bold text-emerald-950 flex items-center gap-2 min-w-0 flex-1">
+                                        <Award className="w-5 h-5 text-emerald-600 shrink-0" />
+                                        <span>Kết quả chấm bài của Giảng viên</span>
                                     </h3>
-                                    <Badge variant="success" className="text-sm font-bold px-3 py-1">
-                                        Điểm: {mySubmission.score} / {assignment.maxScore}
+                                    <Badge variant="success" className="text-sm font-bold px-3 py-1 whitespace-nowrap shrink-0">
+                                        {typeof mySubmission.score === "number"
+                                            ? `Điểm: ${mySubmission.score} / ${assignment.maxScore}`
+                                            : "Chưa chấm"}
                                     </Badge>
                                 </div>
                                 <div className="p-3.5 rounded-lg bg-white border border-emerald-200 space-y-1">
@@ -501,11 +572,11 @@ export const AssignmentDetailPage: React.FC = () => {
                     {/* Submitted details card */}
                     {mySubmission && !isReopenedSubmission ? (
                         <Card className="border-slate-200 shadow-sm">
-                            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-                                <div>
+                            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-3">
+                                <div className="min-w-0 flex-1">
                                     <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                        <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                                        Bài làm của bạn đã được ghi nhận
+                                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                                        <span>Bài làm của bạn đã được ghi nhận</span>
                                     </CardTitle>
                                     <p className="text-xs text-slate-500 mt-0.5">
                                         Nộp lúc: <strong>{formatDateTime(mySubmission.submittedAt)}</strong>
@@ -516,7 +587,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                 </div>
                                 <Badge
                                     variant={mySubmission.late ? "warning" : "success"}
-                                    className="text-xs font-semibold"
+                                    className="text-xs font-semibold whitespace-nowrap shrink-0"
                                 >
                                     {mySubmission.late ? "Nộp muộn" : "Đúng hạn"}
                                 </Badge>
@@ -542,23 +613,23 @@ export const AssignmentDetailPage: React.FC = () => {
                                             {mySubmission.files.map((f) => (
                                                 <div
                                                     key={f.id}
-                                                    className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-white"
+                                                    className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-white"
                                                 >
-                                                    <div className="flex items-center gap-2 text-sm text-slate-800 truncate">
+                                                    <div className="flex items-center gap-2 text-sm text-slate-800 min-w-0 flex-1">
                                                         <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
-                                                        <span className="truncate">{f.fileName}</span>
-                                                        <span className="text-xs text-slate-400">
-                                                            ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                        <span className="truncate min-w-0">{f.fileName}</span>
+                                                        <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                            ({formatFileSize(f.sizeBytes)})
                                                         </span>
                                                     </div>
                                                     <button
                                                         type="button"
                                                         onClick={() => void handleDownloadSubmissionFile(mySubmission.id, f.id, f.fileName)}
                                                         disabled={downloadingSubmissionFileId === f.id}
-                                                        className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 disabled:opacity-50"
+                                                        className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
                                                     >
-                                                        <Download className="w-3.5 h-3.5" />
-                                                        {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải về"}
+                                                        <Download className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>{downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}</span>
                                                     </button>
                                                 </div>
                                             ))}
@@ -572,8 +643,8 @@ export const AssignmentDetailPage: React.FC = () => {
                         <Card className="border-slate-200 shadow-sm">
                             <CardHeader className="pb-3 border-b border-slate-100">
                                 <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                    <Send className="w-5 h-5 text-teal-700" />
-                                    Nộp bài tập
+                                    <Send className="w-5 h-5 text-teal-700 shrink-0" />
+                                    <span>Nộp bài tập</span>
                                 </CardTitle>
                                 {isOverdue && (
                                     <p className="text-xs text-rose-600 font-semibold mt-1">
@@ -588,6 +659,101 @@ export const AssignmentDetailPage: React.FC = () => {
                                     <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 text-center">
                                         Bài tập đã chính thức đóng nộp. Vui lòng liên hệ giảng viên nếu bạn cần mở lại quyền nộp bài.
                                     </div>
+                                ) : assignment.assignmentType === "QUIZ" ? (
+                                    !quizAttempt ? (
+                                        <div className="p-5 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3 text-center">
+                                            <div className="space-y-1">
+                                                <p className="text-sm font-bold text-slate-900">
+                                                    Bài tập trắc nghiệm: {assignment.quizTitle || assignment.title}
+                                                </p>
+                                                <p className="text-xs text-slate-600">
+                                                    Hệ thống sẽ tự động chấm điểm ngay sau khi bạn nộp bài.
+                                                </p>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                onClick={() => void handleStartQuiz()}
+                                                disabled={isStartingQuiz}
+                                                className="bg-teal-700 hover:bg-teal-800 gap-2"
+                                            >
+                                                <Send className="w-4 h-4 shrink-0" />
+                                                {isStartingQuiz ? "Đang tải câu hỏi..." : "Bắt đầu làm Quiz"}
+                                            </Button>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-5">
+                                            <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                                                <span>
+                                                    Bộ câu hỏi: <strong>{quizAttempt.quizTitle}</strong>
+                                                </span>
+                                                <span>
+                                                    Đã chọn:{" "}
+                                                    <strong>
+                                                        {Object.keys(quizAnswers).length}/{quizAttempt.questions.length}
+                                                    </strong>{" "}
+                                                    câu
+                                                </span>
+                                            </div>
+
+                                            <div className="space-y-4">
+                                                {quizAttempt.questions.map((q, idx) => {
+                                                    const selected = quizAnswers[q.questionId] || [];
+                                                    return (
+                                                        <div
+                                                            key={q.questionId}
+                                                            className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
+                                                        >
+                                                            <p className="text-sm font-semibold text-slate-900">
+                                                                Câu {idx + 1}: {q.content}
+                                                            </p>
+                                                            <div className="space-y-2">
+                                                                {q.options.map((opt) => {
+                                                                    const isChecked = selected.includes(opt.id);
+                                                                    return (
+                                                                        <label
+                                                                            key={opt.id}
+                                                                            className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-sm cursor-pointer transition-colors ${
+                                                                                isChecked
+                                                                                    ? "border-teal-600 bg-teal-50/60 text-slate-900"
+                                                                                    : "border-slate-200 hover:bg-slate-50 text-slate-700"
+                                                                            }`}
+                                                                        >
+                                                                            <input
+                                                                                type="radio"
+                                                                                name={`quiz-q-${q.questionId}`}
+                                                                                checked={isChecked}
+                                                                                onChange={() =>
+                                                                                    handleSelectQuizOption(q.questionId, opt.id)
+                                                                                }
+                                                                                disabled={isSubmitting}
+                                                                                className="mt-0.5 text-teal-700 focus:ring-teal-700 shrink-0"
+                                                                            />
+                                                                            <span className="min-w-0 flex-1">
+                                                                                <strong className="mr-1.5">{opt.label}.</strong>
+                                                                                {opt.content}
+                                                                            </span>
+                                                                        </label>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+
+                                            <div className="pt-2 flex justify-end">
+                                                <Button
+                                                    type="button"
+                                                    onClick={() => void handleSubmitQuiz()}
+                                                    disabled={isSubmitting}
+                                                    className="bg-teal-700 hover:bg-teal-800 gap-2"
+                                                >
+                                                    <Send className="w-4 h-4 shrink-0" />
+                                                    {isSubmitting ? "Đang nộp bài..." : "Nộp bài Quiz"}
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )
                                 ) : (
                                     <form onSubmit={handleSubmitAssignment} className="space-y-4">
                                         <div className="space-y-1.5">
@@ -622,7 +788,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                 const emptyFiles = incoming.filter((f) => f.size === 0);
                                                                 if (emptyFiles.length > 0) {
                                                                     toast.error(
-                                                                        `Tệp "${emptyFiles[0].name}" bị rỗng (0 byte), vui lòng chọn tệp có nội dung.`
+                                                                        `Tệp "${emptyFiles[0].name}" không có nội dung, vui lòng chọn tệp có nội dung.`
                                                                     );
                                                                 }
                                                                 const validIncoming = incoming.filter((f) => f.size > 0);
@@ -653,12 +819,12 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     {selectedFiles.map((file, idx) => (
                                                         <div
                                                             key={idx}
-                                                            className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                                                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
                                                         >
-                                                            <div className="flex items-center gap-2 truncate">
-                                                                <Paperclip className="w-3.5 h-3.5 text-slate-400" />
-                                                                <span className="font-medium text-slate-800 truncate">{file.name}</span>
-                                                                <span className="text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
+                                                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                                <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                                <span className="font-medium text-slate-800 truncate min-w-0">{file.name}</span>
+                                                                <span className="text-slate-400 shrink-0 whitespace-nowrap tabular-nums">({formatFileSize(file.size)})</span>
                                                             </div>
                                                             <div className="flex items-center gap-1 shrink-0">
                                                                 <button
@@ -668,7 +834,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                         window.open(url, "_blank", "noopener,noreferrer");
                                                                         setTimeout(() => window.URL.revokeObjectURL(url), 60000);
                                                                     }}
-                                                                    className="text-primary hover:underline px-2 py-1 text-xs font-medium"
+                                                                    className="text-primary hover:underline px-2 py-1 text-xs font-medium whitespace-nowrap"
                                                                     disabled={isSubmitting}
                                                                 >
                                                                     Xem
@@ -696,13 +862,13 @@ export const AssignmentDetailPage: React.FC = () => {
                                                         {mySubmission.files.map((f) => (
                                                             <div
                                                                 key={f.id}
-                                                                className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                                                                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
                                                             >
-                                                                <div className="flex items-center gap-2 truncate">
+                                                                <div className="flex items-center gap-2 min-w-0 flex-1">
                                                                     <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                                    <span className="font-medium text-slate-800 truncate">{f.fileName}</span>
-                                                                    <span className="text-slate-400 shrink-0">
-                                                                        ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                                    <span className="font-medium text-slate-800 truncate min-w-0">{f.fileName}</span>
+                                                                    <span className="text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                                        ({formatFileSize(f.sizeBytes)})
                                                                     </span>
                                                                 </div>
                                                                 <button
@@ -715,10 +881,10 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                         )
                                                                     }
                                                                     disabled={downloadingSubmissionFileId === f.id}
-                                                                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 disabled:opacity-50"
+                                                                    className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
                                                                 >
-                                                                    <Download className="w-3.5 h-3.5" />
-                                                                    {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải về"}
+                                                                    <Download className="w-3.5 h-3.5 shrink-0" />
+                                                                    <span>{downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}</span>
                                                                 </button>
                                                             </div>
                                                         ))}
@@ -734,7 +900,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                 disabled={isSubmitting || (!textAnswer.trim() && selectedFiles.length === 0)}
                                                 className="bg-teal-700 hover:bg-teal-800 gap-2"
                                             >
-                                                <Send className="w-4 h-4" />
+                                                <Send className="w-4 h-4 shrink-0" />
                                                 {isSubmitting ? "Đang gửi bài..." : "Xác nhận nộp bài"}
                                             </Button>
                                         </div>
@@ -751,19 +917,19 @@ export const AssignmentDetailPage: React.FC = () => {
                 <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Users className="w-5 h-5 text-primary" />
-                            Danh sách bài nộp của lớp ({submissions.length})
+                            <Users className="w-5 h-5 text-primary shrink-0" />
+                            <span>Danh sách bài nộp của lớp ({submissions.length})</span>
                         </h2>
 
                         {/* Filter Bar */}
                         <div className="flex items-center gap-2 text-xs">
-                            <span className="text-slate-500 font-medium">Lọc:</span>
+                            <span className="text-slate-500 font-medium whitespace-nowrap">Lọc:</span>
                             <div className="flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
                                 {(["ALL", "SUBMITTED", "GRADED"] as const).map((st) => (
                                     <button
                                         key={st}
                                         onClick={() => setStatusFilter(st)}
-                                        className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                                        className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                                             statusFilter === st
                                                 ? "bg-white text-slate-900 shadow-sm"
                                                 : "text-slate-500 hover:text-slate-900"
@@ -823,11 +989,11 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                 ? "success"
                                                                 : "secondary"
                                                         }
-                                                        className="text-[11px]"
+                                                        className="text-[11px] whitespace-nowrap"
                                                     >
                                                         {sub.status === "REOPENED" ||
                                                         (sub.status === "RETURNED" && typeof sub.score !== "number")
-                                                            ? "Được mở lại"
+                                                            ? "Được mở lại nộp"
                                                             : sub.status === "GRADED" || sub.status === "RETURNED"
                                                             ? "Đã chấm"
                                                             : "Đã nộp"}
@@ -850,7 +1016,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             onClick={() => void handleOpenSubmissionDetail(sub.id)}
                                                             className="text-xs h-8 gap-1"
                                                         >
-                                                            <Eye className="w-3.5 h-3.5" />
+                                                            <Eye className="w-3.5 h-3.5 shrink-0" />
                                                             Xem bài
                                                         </Button>
 
@@ -860,9 +1026,9 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             onClick={() => {
                                                                 setSelectedSubForReopen(sub);
                                                             }}
-                                                            className="text-xs h-8 text-amber-600 border-amber-200 hover:bg-amber-50"
+                                                            className="text-xs h-8 gap-1 text-amber-600 border-amber-200 hover:bg-amber-50"
                                                         >
-                                                            <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                                                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                                                             Mở lại
                                                         </Button>
 
@@ -872,7 +1038,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                             onClick={() => void handleOpenGradeModal(sub)}
                                                             className="text-xs h-8 gap-1"
                                                         >
-                                                            <Edit3 className="w-3.5 h-3.5" />
+                                                            <Edit3 className="w-3.5 h-3.5 shrink-0" />
                                                             {typeof sub.score === "number" ? "Sửa điểm" : "Chấm điểm"}
                                                         </Button>
                                                     </div>
@@ -898,8 +1064,8 @@ export const AssignmentDetailPage: React.FC = () => {
                 <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <FileText className="w-5 h-5 text-primary" />
-                            Bài nộp của {selectedSubmissionDetail?.studentName || "sinh viên"}
+                            <FileText className="w-5 h-5 text-primary shrink-0" />
+                            <span className="min-w-0 flex-1">Bài nộp của {selectedSubmissionDetail?.studentName || "sinh viên"}</span>
                         </DialogTitle>
                     </DialogHeader>
 
@@ -939,13 +1105,13 @@ export const AssignmentDetailPage: React.FC = () => {
                                         {selectedSubmissionDetail.files.map((f) => (
                                             <div
                                                 key={f.id}
-                                                className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-white"
+                                                className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-white"
                                             >
-                                                <div className="flex items-center gap-2 text-sm text-slate-800 truncate">
+                                                <div className="flex items-center gap-2 text-sm text-slate-800 min-w-0 flex-1">
                                                     <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
-                                                    <span className="truncate">{f.fileName}</span>
-                                                    <span className="text-xs text-slate-400 shrink-0">
-                                                        ({(f.sizeBytes / 1024).toFixed(1)} KB)
+                                                    <span className="truncate min-w-0">{f.fileName}</span>
+                                                    <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                        ({formatFileSize(f.sizeBytes)})
                                                     </span>
                                                 </div>
                                                 <Button
@@ -962,7 +1128,7 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     disabled={downloadingSubmissionFileId === f.id}
                                                     className="text-xs h-8 gap-1.5 shrink-0"
                                                 >
-                                                    <Download className="w-3.5 h-3.5" />
+                                                    <Download className="w-3.5 h-3.5 shrink-0" />
                                                     {downloadingSubmissionFileId === f.id ? "Đang tải..." : "Tải tệp"}
                                                 </Button>
                                             </div>
@@ -992,8 +1158,8 @@ export const AssignmentDetailPage: React.FC = () => {
                 <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Award className="w-5 h-5 text-primary" />
-                            Chấm điểm bài nộp - {selectedSubForGrade?.studentName}
+                            <Award className="w-5 h-5 text-primary shrink-0" />
+                            <span className="min-w-0 flex-1">Chấm điểm bài nộp - {selectedSubForGrade?.studentName || "sinh viên"}</span>
                         </DialogTitle>
                     </DialogHeader>
 
@@ -1027,11 +1193,11 @@ export const AssignmentDetailPage: React.FC = () => {
                                                     )
                                                 }
                                                 disabled={downloadingSubmissionFileId === f.id}
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-800 transition-colors disabled:opacity-50"
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors disabled:opacity-50"
                                             >
-                                                <Paperclip className="w-3.5 h-3.5 text-slate-400" />
-                                                <span>{f.fileName}</span>
-                                                <Download className="w-3.5 h-3.5 text-primary" />
+                                                <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                <span className="truncate max-w-[200px]">{f.fileName}</span>
+                                                <Download className="w-3.5 h-3.5 text-primary shrink-0" />
                                             </button>
                                         ))}
                                     </div>
@@ -1098,8 +1264,8 @@ export const AssignmentDetailPage: React.FC = () => {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2 text-amber-700">
-                            <RotateCcw className="w-5 h-5 text-amber-600" />
-                            Mở lại quyền nộp bài cho sinh viên
+                            <RotateCcw className="w-5 h-5 text-amber-600 shrink-0" />
+                            <span>Mở lại quyền nộp bài cho sinh viên</span>
                         </DialogTitle>
                     </DialogHeader>
 
@@ -1115,7 +1281,7 @@ export const AssignmentDetailPage: React.FC = () => {
                             <Input
                                 value={reopenReason}
                                 onChange={(e) => setReopenReason(e.target.value)}
-                                placeholder="Ví dụ: Cho phép nộp bổ sung file báo cáo thiếu..."
+                                placeholder="Ví dụ: Cho phép nộp bổ sung tệp báo cáo thiếu..."
                                 disabled={isReopening}
                             />
                         </div>

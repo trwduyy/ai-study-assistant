@@ -40,6 +40,11 @@ public interface MaterialRepository extends JpaRepository<Material, Long> {
             String storedPath
     );
 
+    List<Material> findByOwnerIdAndStoredPathInAndDeletedAtIsNull(
+            Long ownerId,
+            Collection<String> storedPaths
+    );
+
     List<Material> findByTopicIdInAndStatusAndDeletedAtIsNullOrderByUpdatedAtDesc(
             Collection<Long> topicIds,
             MaterialStatus status

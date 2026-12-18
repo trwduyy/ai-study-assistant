@@ -15,12 +15,18 @@ import com.aistudy.assistant.ai.entity.AiJobStatus;
 import com.aistudy.assistant.ai.entity.AiJobType;
 import com.aistudy.assistant.ai.entity.AiSummary;
 import com.aistudy.assistant.ai.entity.SummaryLength;
+import com.aistudy.assistant.ai.integration.GeminiClientService.TokenUsage;
 import com.aistudy.assistant.ai.mapper.AiMapper;
 import com.aistudy.assistant.ai.repository.AiJobRepository;
 import com.aistudy.assistant.ai.repository.AiSummaryRepository;
+import com.aistudy.assistant.ai.service.AiRagCacheService.CachedExplanation;
+import com.aistudy.assistant.ai.service.AiRagCacheService.CachedExplanationSource;
+import com.aistudy.assistant.ai.service.ChunkGroundingService.ChunkCandidate;
+import com.aistudy.assistant.ai.worker.AiJobCompletedEvent;
 import com.aistudy.assistant.ai.worker.AiJobCreatedEvent;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.common.filter.TraceIdFilter;
 import com.aistudy.assistant.identity.entity.User;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
@@ -38,21 +44,30 @@ import com.aistudy.assistant.learning.repository.MaterialRepository;
 import com.aistudy.assistant.learning.repository.TopicRepository;
 import com.aistudy.assistant.schedule.entity.Goal;
 import com.aistudy.assistant.schedule.repository.GoalRepository;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiJobServiceImpl implements AiJobService {
+
+    private static final int EXPLANATION_CACHE_LOOKUP_LIMIT = 50;
 
     private final AiJobRepository aiJobRepository;
     private final AiSummaryRepository aiSummaryRepository;
@@ -66,6 +81,67 @@ public class AiJobServiceImpl implements AiJobService {
     private final AiMapper aiMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final AiQuotaService aiQuotaService;
+    private final AiRagCacheService ragCacheService;
+
+    @Autowired
+    public AiJobServiceImpl(
+            AiJobRepository aiJobRepository,
+            AiSummaryRepository aiSummaryRepository,
+            UserRepository userRepository,
+            CourseRepository courseRepository,
+            TopicRepository topicRepository,
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            FlashcardDeckRepository flashcardDeckRepository,
+            GoalRepository goalRepository,
+            AiMapper aiMapper,
+            ApplicationEventPublisher eventPublisher,
+            AiQuotaService aiQuotaService,
+            AiRagCacheService ragCacheService) {
+        this.aiJobRepository = aiJobRepository;
+        this.aiSummaryRepository = aiSummaryRepository;
+        this.userRepository = userRepository;
+        this.courseRepository = courseRepository;
+        this.topicRepository = topicRepository;
+        this.materialRepository = materialRepository;
+        this.materialChunkRepository = materialChunkRepository;
+        this.flashcardDeckRepository = flashcardDeckRepository;
+        this.goalRepository = goalRepository;
+        this.aiMapper = aiMapper;
+        this.eventPublisher = eventPublisher;
+        this.aiQuotaService = aiQuotaService;
+        this.ragCacheService = ragCacheService != null ? ragCacheService : AiRagCacheService.disabled();
+    }
+
+    AiJobServiceImpl(
+            AiJobRepository aiJobRepository,
+            AiSummaryRepository aiSummaryRepository,
+            UserRepository userRepository,
+            CourseRepository courseRepository,
+            TopicRepository topicRepository,
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            FlashcardDeckRepository flashcardDeckRepository,
+            GoalRepository goalRepository,
+            AiMapper aiMapper,
+            ApplicationEventPublisher eventPublisher,
+            AiQuotaService aiQuotaService) {
+        this(
+                aiJobRepository,
+                aiSummaryRepository,
+                userRepository,
+                courseRepository,
+                topicRepository,
+                materialRepository,
+                materialChunkRepository,
+                flashcardDeckRepository,
+                goalRepository,
+                aiMapper,
+                eventPublisher,
+                aiQuotaService,
+                AiRagCacheService.disabled()
+        );
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -84,7 +160,8 @@ public class AiJobServiceImpl implements AiJobService {
         if (job.getStatus() != AiJobStatus.CANCELLED) {
             job.setStatus(AiJobStatus.CANCELLED);
             job.setFinishedAt(Instant.now());
-            aiJobRepository.save(job);
+            job = aiJobRepository.save(job);
+            eventPublisher.publishEvent(new AiJobCompletedEvent(job.getUser().getId(), aiMapper.toJobResponse(job)));
         }
         return new AiJobCancelResponse(job.getId(), job.getStatus());
     }
@@ -92,6 +169,7 @@ public class AiJobServiceImpl implements AiJobService {
     @Override
     @Transactional
     public AiJobAcceptedResponse requestSummary(CreateSummaryRequest request) {
+        long startNs = System.nanoTime();
         Long userId = SecurityUtils.currentUserId();
         Material material = requireExtractedOwnedMaterial(request.materialId(), userId);
 
@@ -100,7 +178,117 @@ public class AiJobServiceImpl implements AiJobService {
         input.put("materialId", material.getId());
         input.put("length", length.name());
 
+        if (!Boolean.TRUE.equals(request.forceRefresh())) {
+            AiSummary ownCached = aiSummaryRepository
+                    .findFirstByMaterialIdAndUserIdAndLengthOrderByCreatedAtDescIdDesc(material.getId(), userId, length)
+                    .orElse(null);
+            if (isReusableSummary(ownCached, material)) {
+                aiQuotaService.checkAndEnforceDailyQuota(userId);
+                User user = userRepository.getReferenceById(userId);
+                AiJob cachedJob = saveSucceededJob(
+                        user,
+                        AiJobType.SUMMARY,
+                        input,
+                        "SUMMARY",
+                        ownCached.getId()
+                );
+                eventPublisher.publishEvent(new AiJobCompletedEvent(userId, aiMapper.toJobResponse(cachedJob)));
+                AiTelemetryLogger.log(
+                        log,
+                        TraceIdFilter.currentTraceId(),
+                        "SUMMARY",
+                        ownCached.getModel(),
+                        true,
+                        AiTelemetryLogger.elapsedMs(startNs),
+                        0L,
+                        0L,
+                        0L,
+                        AiTelemetryLogger.elapsedMs(startNs),
+                        TokenUsage.EMPTY
+                );
+                return new AiJobAcceptedResponse(cachedJob.getId(), cachedJob.getStatus());
+            }
+
+            if (StringUtils.hasText(material.getContentHash())) {
+                List<AiSummary> hashMatches = aiSummaryRepository.findLatestByContentHashAndLength(
+                        material.getContentHash().trim(),
+                        length,
+                        PageRequest.of(0, 5)
+                );
+                AiSummary donor = hashMatches != null
+                        ? hashMatches.stream().filter(s -> isReusableHashSummary(s, material)).findFirst().orElse(null)
+                        : null;
+                if (donor != null) {
+                    aiQuotaService.checkAndEnforceDailyQuota(userId);
+                    User user = userRepository.getReferenceById(userId);
+                    Instant now = Instant.now();
+                    AiJob cachedJob = AiJob.builder()
+                            .id(UUID.randomUUID().toString())
+                            .user(user)
+                            .type(AiJobType.SUMMARY)
+                            .status(AiJobStatus.SUCCEEDED)
+                            .inputJson(input)
+                            .resultType("SUMMARY")
+                            .attempts(0)
+                            .finishedAt(now)
+                            .build();
+                    cachedJob = aiJobRepository.save(cachedJob);
+
+                    AiSummary copiedSummary = AiSummary.builder()
+                            .material(material)
+                            .user(user)
+                            .length(length)
+                            .content(donor.getContent())
+                            .model(donor.getModel())
+                            .promptVersion(donor.getPromptVersion())
+                            .sourceJob(cachedJob)
+                            .build();
+                    copiedSummary = aiSummaryRepository.save(copiedSummary);
+
+                    cachedJob.setResultId(copiedSummary.getId());
+                    cachedJob = aiJobRepository.save(cachedJob);
+
+                    eventPublisher.publishEvent(new AiJobCompletedEvent(userId, aiMapper.toJobResponse(cachedJob)));
+                    AiTelemetryLogger.log(
+                            log,
+                            TraceIdFilter.currentTraceId(),
+                            "SUMMARY",
+                            donor.getModel(),
+                            true,
+                            AiTelemetryLogger.elapsedMs(startNs),
+                            0L,
+                            0L,
+                            0L,
+                            AiTelemetryLogger.elapsedMs(startNs),
+                            TokenUsage.EMPTY
+                    );
+                    return new AiJobAcceptedResponse(cachedJob.getId(), cachedJob.getStatus());
+                }
+            }
+        }
+
         return queueJob(userId, AiJobType.SUMMARY, input);
+    }
+
+    private boolean isReusableSummary(AiSummary cached, Material material) {
+        if (cached == null || !StringUtils.hasText(cached.getContent())) {
+            return false;
+        }
+        if (material.getUpdatedAt() != null && cached.getCreatedAt() != null
+                && cached.getCreatedAt().isBefore(material.getUpdatedAt())) {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean isReusableHashSummary(AiSummary donor, Material targetMaterial) {
+        if (donor == null || !StringUtils.hasText(donor.getContent())) {
+            return false;
+        }
+        if (donor.getMaterial() != null && Objects.equals(donor.getMaterial().getId(), targetMaterial.getId())) {
+            return isReusableSummary(donor, targetMaterial);
+        }
+        return true;
     }
 
     @Override
@@ -132,16 +320,264 @@ public class AiJobServiceImpl implements AiJobService {
     @Override
     @Transactional
     public AiJobAcceptedResponse requestExplanation(CreateExplanationRequest request) {
+        long startNs = System.nanoTime();
         Long userId = SecurityUtils.currentUserId();
         Material material = requireExtractedOwnedMaterial(request.materialId(), userId);
 
+        String concept = request.concept().trim();
+        String contextSnippet = StringUtils.hasText(request.contextSnippet()) ? request.contextSnippet().trim() : null;
+        boolean allowExternal = Boolean.TRUE.equals(request.allowExternalKnowledge());
+
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("materialId", material.getId());
-        input.put("concept", request.concept().trim());
-        input.put("contextSnippet", request.contextSnippet() != null ? request.contextSnippet().trim() : null);
-        input.put("allowExternalKnowledge", Boolean.TRUE.equals(request.allowExternalKnowledge()));
+        input.put("concept", concept);
+        input.put("contextSnippet", contextSnippet);
+        input.put("allowExternalKnowledge", allowExternal);
+
+        if (!Boolean.TRUE.equals(request.forceRefresh())) {
+            CachedExplanation cached = findReusableExplanation(material, concept, contextSnippet, allowExternal);
+            if (cached != null) {
+                aiQuotaService.checkAndEnforceDailyQuota(userId);
+                User user = userRepository.getReferenceById(userId);
+                Map<String, Object> output = buildExplanationOutputForMaterial(cached, material, concept);
+                Map<String, Object> cachedInput = new LinkedHashMap<>(input);
+                cachedInput.put("output", output);
+
+                AiJob cachedJob = saveSucceededJob(
+                        user,
+                        AiJobType.EXPLAIN,
+                        cachedInput,
+                        "EXPLANATION",
+                        material.getId()
+                );
+                eventPublisher.publishEvent(new AiJobCompletedEvent(userId, aiMapper.toJobResponse(cachedJob)));
+                AiTelemetryLogger.log(
+                        log,
+                        TraceIdFilter.currentTraceId(),
+                        "EXPLAIN",
+                        cached.model(),
+                        true,
+                        AiTelemetryLogger.elapsedMs(startNs),
+                        0L,
+                        0L,
+                        0L,
+                        AiTelemetryLogger.elapsedMs(startNs),
+                        TokenUsage.EMPTY
+                );
+                return new AiJobAcceptedResponse(cachedJob.getId(), cachedJob.getStatus());
+            }
+        }
 
         return queueJob(userId, AiJobType.EXPLAIN, input);
+    }
+
+    private CachedExplanation findReusableExplanation(
+            Material material,
+            String concept,
+            String contextSnippet,
+            boolean allowExternal) {
+        String contentHash = material.getContentHash();
+        if (StringUtils.hasText(contentHash)) {
+            CachedExplanation inMemory = ragCacheService.getExplanation(
+                    contentHash, concept, contextSnippet, allowExternal
+            );
+            if (inMemory != null && StringUtils.hasText(inMemory.explanation())) {
+                return inMemory;
+            }
+        }
+
+        List<AiJob> candidates = StringUtils.hasText(contentHash)
+                ? aiJobRepository.findSucceededExplanationsByContentHash(
+                        contentHash.trim(),
+                        PageRequest.of(0, EXPLANATION_CACHE_LOOKUP_LIMIT))
+                : aiJobRepository.findSucceededExplanationsByMaterialId(
+                        material.getId(),
+                        PageRequest.of(0, EXPLANATION_CACHE_LOOKUP_LIMIT));
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+
+        String normalizedConcept = AiRagCacheService.normalizeConcept(concept);
+        String normalizedSnippet = AiRagCacheService.normalizeContextSnippet(contextSnippet);
+
+        for (AiJob candidate : candidates) {
+            if (candidate == null || candidate.getInputJson() == null) {
+                continue;
+            }
+            if (Objects.equals(candidate.getResultId(), material.getId())
+                    && material.getUpdatedAt() != null
+                    && candidate.getFinishedAt() != null
+                    && candidate.getFinishedAt().isBefore(material.getUpdatedAt())) {
+                continue;
+            }
+            Map<String, Object> jobInput = candidate.getInputJson();
+            String jobConcept = jobInput.get("concept") instanceof String c ? c : null;
+            String jobSnippet = jobInput.get("contextSnippet") instanceof String cs ? cs : null;
+            boolean jobAllowExternal = Boolean.TRUE.equals(jobInput.get("allowExternalKnowledge"));
+
+            if (!normalizedConcept.equals(AiRagCacheService.normalizeConcept(jobConcept))
+                    || !normalizedSnippet.equals(AiRagCacheService.normalizeContextSnippet(jobSnippet))
+                    || allowExternal != jobAllowExternal) {
+                continue;
+            }
+
+            if (!(jobInput.get("output") instanceof Map<?, ?> rawOutput)) {
+                continue;
+            }
+            CachedExplanation parsed = toCachedExplanation(candidate.getResultId(), rawOutput);
+            if (parsed != null) {
+                if (StringUtils.hasText(contentHash)) {
+                    ragCacheService.putExplanation(contentHash, concept, contextSnippet, allowExternal, parsed);
+                }
+                return parsed;
+            }
+        }
+        return null;
+    }
+
+    private CachedExplanation toCachedExplanation(Long sourceMaterialId, Map<?, ?> rawOutput) {
+        String explanation = rawOutput.get("explanation") instanceof String e ? e : null;
+        if (!StringUtils.hasText(explanation)) {
+            return null;
+        }
+        boolean grounded = Boolean.TRUE.equals(rawOutput.get("grounded"));
+        String aiAddedNote = rawOutput.get("aiAddedNote") instanceof String note ? note : null;
+        String model = rawOutput.get("model") instanceof String m ? m : "";
+        String promptVersion = rawOutput.get("promptVersion") instanceof String pv ? pv : "";
+
+        List<CachedExplanationSource> sources = new ArrayList<>();
+        if (rawOutput.get("sources") instanceof List<?> rawSources) {
+            for (Object item : rawSources) {
+                if (item instanceof Map<?, ?> srcMap) {
+                    Long srcMatId = srcMap.get("materialId") instanceof Number n ? n.longValue() : sourceMaterialId;
+                    String fileName = srcMap.get("fileName") instanceof String fn ? fn : "";
+                    Integer page = srcMap.get("page") instanceof Number n ? n.intValue() : null;
+                    Long chunkId = srcMap.get("chunkId") instanceof Number n ? n.longValue() : null;
+                    sources.add(new CachedExplanationSource(srcMatId, fileName, page, chunkId));
+                }
+            }
+        }
+
+        return new CachedExplanation(
+                sourceMaterialId,
+                explanation,
+                grounded,
+                List.copyOf(sources),
+                aiAddedNote,
+                model,
+                promptVersion
+        );
+    }
+
+    private Map<String, Object> buildExplanationOutputForMaterial(
+            CachedExplanation cached,
+            Material targetMaterial,
+            String requestedConcept) {
+        List<Map<String, Object>> mappedSources = remapSourcesForMaterial(
+                cached.sources(),
+                cached.sourceMaterialId(),
+                targetMaterial
+        );
+        Map<String, Object> output = new LinkedHashMap<>();
+        output.put("concept", requestedConcept);
+        output.put("explanation", cached.explanation());
+        output.put("grounded", cached.grounded());
+        output.put("sources", mappedSources);
+        output.put("aiAddedNote", StringUtils.hasText(cached.aiAddedNote()) ? cached.aiAddedNote() : null);
+        output.put("model", cached.model());
+        output.put("promptVersion", cached.promptVersion());
+        return output;
+    }
+
+    private List<Map<String, Object>> remapSourcesForMaterial(
+            List<CachedExplanationSource> donorSources,
+            Long donorMaterialId,
+            Material targetMaterial) {
+        if (donorSources == null || donorSources.isEmpty()) {
+            return List.of();
+        }
+        if (Objects.equals(donorMaterialId, targetMaterial.getId())) {
+            List<Map<String, Object>> sameMaterialSources = new ArrayList<>(donorSources.size());
+            for (CachedExplanationSource src : donorSources) {
+                sameMaterialSources.add(toSourceMap(src.materialId(), src.fileName(), src.page(), src.chunkId()));
+            }
+            return sameMaterialSources;
+        }
+
+        Map<Long, Integer> donorChunkIndexById = new HashMap<>();
+        if (donorMaterialId != null) {
+            List<ChunkCandidate> donorChunks = loadMaterialChunksCached(donorMaterialId);
+            for (ChunkCandidate chunk : donorChunks) {
+                donorChunkIndexById.put(chunk.chunkId(), chunk.chunkIndex());
+            }
+        }
+        List<ChunkCandidate> targetChunks = loadMaterialChunksCached(targetMaterial.getId());
+        Map<Integer, ChunkCandidate> targetByIndex = targetChunks.stream()
+                .collect(Collectors.toMap(ChunkCandidate::chunkIndex, Function.identity(), (a, b) -> a));
+
+        List<Map<String, Object>> remapped = new ArrayList<>(donorSources.size());
+        for (CachedExplanationSource src : donorSources) {
+            ChunkCandidate matched = null;
+            if (src.chunkId() != null) {
+                Integer idx = donorChunkIndexById.get(src.chunkId());
+                if (idx != null) {
+                    matched = targetByIndex.get(idx);
+                }
+            }
+            if (matched == null && src.page() != null) {
+                matched = targetChunks.stream()
+                        .filter(c -> Objects.equals(c.pageFrom(), src.page()))
+                        .findFirst()
+                        .orElse(null);
+            }
+            remapped.add(toSourceMap(
+                    targetMaterial.getId(),
+                    targetMaterial.getFileName(),
+                    matched != null ? matched.pageFrom() : src.page(),
+                    matched != null ? matched.chunkId() : null
+            ));
+        }
+        return remapped;
+    }
+
+    private List<ChunkCandidate> loadMaterialChunksCached(Long materialId) {
+        List<ChunkCandidate> cached = ragCacheService.getMaterialChunks(materialId);
+        if (cached != null) {
+            return cached;
+        }
+        List<ChunkCandidate> loaded = materialChunkRepository.findChunkCandidatesByMaterialIdIn(List.of(materialId));
+        List<ChunkCandidate> result = loaded != null ? loaded : List.of();
+        ragCacheService.putMaterialChunks(materialId, result);
+        return result;
+    }
+
+    private Map<String, Object> toSourceMap(Long materialId, String fileName, Integer page, Long chunkId) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("materialId", materialId);
+        map.put("fileName", fileName);
+        map.put("page", page);
+        map.put("chunkId", chunkId);
+        return map;
+    }
+
+    private AiJob saveSucceededJob(
+            User user,
+            AiJobType type,
+            Map<String, Object> input,
+            String resultType,
+            Long resultId) {
+        AiJob cachedJob = AiJob.builder()
+                .id(UUID.randomUUID().toString())
+                .user(user)
+                .type(type)
+                .status(AiJobStatus.SUCCEEDED)
+                .inputJson(input)
+                .resultType(resultType)
+                .resultId(resultId)
+                .attempts(0)
+                .finishedAt(Instant.now())
+                .build();
+        return aiJobRepository.save(cachedJob);
     }
 
     @Override
@@ -248,10 +684,25 @@ public class AiJobServiceImpl implements AiJobService {
     @Transactional
     public AiJobAcceptedResponse requestStudyPlan(GenerateStudyPlanRequest request) {
         Long userId = SecurityUtils.currentUserId();
-        Goal goal = goalRepository.findById(request.goalId())
-                .orElseThrow(() -> new AppException(ErrorCode.GOAL_NOT_FOUND));
-        if (!goal.getUser().getId().equals(userId)) {
-            throw new AppException(ErrorCode.NOT_RESOURCE_OWNER);
+        boolean allGoals = Boolean.TRUE.equals(request.includeAllGoals()) || request.goalId() == null;
+        Long validatedGoalId = null;
+
+        if (allGoals) {
+            boolean hasActiveGoal = !goalRepository.findByUserIdAndStatus(
+                    userId,
+                    com.aistudy.assistant.schedule.entity.GoalStatus.ACTIVE,
+                    org.springframework.data.domain.PageRequest.of(0, 1)
+            ).isEmpty();
+            if (!hasActiveGoal) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR, "Bạn chưa có mục tiêu đang thực hiện nào.");
+            }
+        } else {
+            Goal goal = goalRepository.findById(request.goalId())
+                    .orElseThrow(() -> new AppException(ErrorCode.GOAL_NOT_FOUND));
+            if (!goal.getUser().getId().equals(userId)) {
+                throw new AppException(ErrorCode.NOT_RESOURCE_OWNER);
+            }
+            validatedGoalId = goal.getId();
         }
 
         java.time.LocalDate fromDate = request.fromDate() != null
@@ -269,7 +720,11 @@ public class AiJobServiceImpl implements AiJobService {
         }
 
         Map<String, Object> input = new LinkedHashMap<>();
-        input.put("goalId", goal.getId());
+        if (allGoals) {
+            input.put("includeAllGoals", true);
+        } else {
+            input.put("goalId", validatedGoalId);
+        }
         input.put("fromDate", fromDate.toString());
         input.put("toDate", toDate.toString());
 

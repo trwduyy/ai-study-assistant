@@ -33,6 +33,7 @@ public enum ErrorCode {
     NOT_CONVERSATION_MEMBER(HttpStatus.FORBIDDEN, "Bạn không phải thành viên của cuộc trò chuyện này."),
     ACCOUNT_LOCKED(HttpStatus.FORBIDDEN, "Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần."),
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "Tài khoản đã bị vô hiệu hóa."),
+    REGISTRATION_DISABLED(HttpStatus.FORBIDDEN, "Hệ thống không cho phép tự đăng ký. Vui lòng liên hệ Quản trị viên."),
 
     // 404 Not Found
     NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài nguyên yêu cầu."),
@@ -79,6 +80,7 @@ public enum ErrorCode {
     // 409 Conflict
     CONFLICT(HttpStatus.CONFLICT, "Dữ liệu bị xung đột hoặc đã tồn tại."),
     EMAIL_EXISTS(HttpStatus.CONFLICT, "Email đã được đăng ký trong hệ thống."),
+    USER_CODE_EXISTS(HttpStatus.CONFLICT, "Mã sinh viên/giảng viên đã tồn tại trong hệ thống."),
     ASSIGNMENT_ALREADY_SUBMITTED(HttpStatus.CONFLICT, "Bạn đã nộp bài tập này rồi."),
     QUIZ_ALREADY_SUBMITTED(HttpStatus.CONFLICT, "Lượt làm bài này đã được nộp trước đó."),
     VERSION_CONFLICT(HttpStatus.CONFLICT, "Dữ liệu đã bị thay đổi bởi thao tác khác. Vui lòng tải lại và thử lại."),
@@ -96,6 +98,8 @@ public enum ErrorCode {
     ATTEMPT_EXPIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Đã quá thời gian làm bài."),
     MAX_ATTEMPTS_REACHED(HttpStatus.UNPROCESSABLE_ENTITY, "Bạn đã hết số lần làm bài cho phép."),
     TEST_WINDOW_CLOSED(HttpStatus.UNPROCESSABLE_ENTITY, "Hiện không nằm trong thời gian mở bài kiểm tra."),
+    GOOGLE_MEET_NOT_CONNECTED(HttpStatus.UNPROCESSABLE_ENTITY, "Bạn chưa kết nối tài khoản Google để tự động tạo phòng họp Google Meet."),
+    GOOGLE_MEET_PERMISSION_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Tài khoản Google chưa được cấp quyền tự động tạo phòng họp Google Meet."),
 
     // 429 Too Many Requests
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Bạn thao tác quá nhanh. Vui lòng thử lại sau."),

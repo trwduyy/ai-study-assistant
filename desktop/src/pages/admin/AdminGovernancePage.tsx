@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+    BookOpen,
     CheckCircle2,
     Clock,
+    ExternalLink,
     FileClock,
     Flag,
     Globe,
@@ -38,31 +40,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { LoadingState } from "../../components/common/LoadingState";
-
-function getReportTypeLabel(type: string): string {
-    switch (type) {
-        case "AI_INACCURATE":
-            return "AI trả lời sai";
-        case "CLASS_ABUSE":
-            return "Vi phạm lớp học";
-        case "CHAT_ABUSE":
-            return "Tin nhắn vi phạm";
-        case "OTHER":
-            return "Khác";
-        default:
-            return type;
-    }
-}
-
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-    USER_INFO_UPDATED: "Cập nhật thông tin người dùng",
-    USER_PASSWORD_RESET: "Đặt lại mật khẩu người dùng",
-    USER_ROLE_UPDATED: "Đổi vai trò người dùng",
-    USER_STATUS_UPDATED: "Đổi trạng thái người dùng",
-    CLASSROOM_STATUS_UPDATED: "Đổi trạng thái lớp học",
-    REPORT_RESOLVED: "Xử lý báo cáo",
-    SYSTEM_SETTINGS_UPDATED: "Cập nhật cấu hình hệ thống"
-};
+import { PageHeader } from "../../components/common/PageHeader";
+import {
+    AUDIT_ACTION_LABELS,
+    formatAuditMetadata,
+    getAuditActionLabel,
+    getObjectTypeLabel,
+    getReportTypeLabel,
+    getSystemSettingMeta,
+    SYSTEM_SETTING_META
+} from "../../utils/displayLabels";
+import { getFriendlyErrorMessage } from "../../utils/errorMessages";
 
 export const AdminGovernancePage: React.FC = () => {
     const location = useLocation();
@@ -133,7 +121,7 @@ export const AdminGovernancePage: React.FC = () => {
             setReportsTotalPages(res.meta?.totalPages ?? 1);
             setReportsError(null);
         } catch (err: unknown) {
-            setReportsError(err instanceof Error ? err.message : "Không thể tải danh sách báo cáo.");
+            setReportsError(getFriendlyErrorMessage(err, "Không thể tải danh sách báo cáo."));
         } finally {
             setIsLoadingReports(false);
         }
@@ -152,7 +140,7 @@ export const AdminGovernancePage: React.FC = () => {
             setSettingValues(map);
             setSettingsError(null);
         } catch (err: unknown) {
-            setSettingsError(err instanceof Error ? err.message : "Không thể tải cấu hình hệ thống.");
+            setSettingsError(getFriendlyErrorMessage(err, "Không thể tải cấu hình hệ thống."));
         } finally {
             setIsLoadingSettings(false);
         }
@@ -171,7 +159,7 @@ export const AdminGovernancePage: React.FC = () => {
             setAuditTotalPages(res.meta?.totalPages ?? 1);
             setAuditError(null);
         } catch (err: unknown) {
-            setAuditError(err instanceof Error ? err.message : "Không thể tải nhật ký hệ thống.");
+            setAuditError(getFriendlyErrorMessage(err, "Không thể tải nhật ký hoạt động hệ thống."));
         } finally {
             setIsLoadingAudit(false);
         }
@@ -199,10 +187,10 @@ export const AdminGovernancePage: React.FC = () => {
                 resolutionNote: resolutionNote.trim() || undefined
             });
             setReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-            toast.success(`Đã đánh dấu báo cáo #${selectedReport.id} là đã xử lý.`);
+            toast.success("Đã đánh dấu báo cáo là đã xử lý.");
             setSelectedReport(null);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xử lý báo cáo thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xử lý báo cáo thất bại."));
         } finally {
             setIsResolvingReport(false);
         }
@@ -233,7 +221,7 @@ export const AdminGovernancePage: React.FC = () => {
             setSettings(updated);
             toast.success("Đã cập nhật cấu hình hệ thống thành công!");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lưu cấu hình hệ thống thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Lưu cấu hình hệ thống thất bại."));
         } finally {
             setIsSavingSettings(false);
         }
@@ -242,20 +230,31 @@ export const AdminGovernancePage: React.FC = () => {
     const googlePersonalAllowed =
         (settingValues.GOOGLE_ALLOW_PERSONAL_ACCOUNTS ?? "false").toLowerCase() === "true";
 
+    const headerMeta =
+        activeTab === "settings"
+            ? {
+                  title: "Cấu hình hệ thống",
+                  description:
+                      "Thiết lập hạn mức AI, dung lượng tệp tải lên và cấu hình vận hành hệ thống."
+              }
+            : activeTab === "audit"
+            ? {
+                  title: "Nhật ký hệ thống",
+                  description:
+                      "Theo dõi lịch sử thao tác quản trị và các thay đổi dữ liệu trong hệ thống."
+              }
+            : {
+                  title: "Báo cáo & Nhật ký",
+                  description:
+                      "Xử lý phản hồi vi phạm, thiết lập cấu hình và theo dõi nhật ký kiểm toán quản trị."
+              };
+
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-                        <ShieldCheck className="h-6 w-6 text-primary" />
-                        <span>Báo cáo, Cấu hình & Nhật ký Hệ thống</span>
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        Xử lý phản hồi vi phạm, thiết lập hạn mức AI/tệp tải lên và theo dõi nhật ký kiểm toán quản trị.
-                    </p>
-                </div>
-            </div>
+            <PageHeader
+                title={headerMeta.title}
+                description={headerMeta.description}
+            />
 
             <Tabs
                 value={activeTab}
@@ -263,20 +262,21 @@ export const AdminGovernancePage: React.FC = () => {
                     setActiveTab(val);
                     if (val === "reports") navigate("/admin/reports");
                     if (val === "settings") navigate("/admin/settings");
+                    if (val === "audit") navigate("/admin/audit-logs");
                 }}
             >
-                <TabsList>
-                    <TabsTrigger value="reports" className="gap-2">
-                        <Flag className="h-4 w-4" />
-                        <span>Báo cáo vi phạm & AI</span>
+                <TabsList className="flex-wrap h-auto">
+                    <TabsTrigger value="reports" className="flex items-center gap-2 whitespace-nowrap">
+                        <Flag className="h-4 w-4 shrink-0" />
+                        <span>Báo cáo vi phạm &amp; AI</span>
                     </TabsTrigger>
-                    <TabsTrigger value="settings" className="gap-2">
-                        <Settings className="h-4 w-4" />
+                    <TabsTrigger value="settings" className="flex items-center gap-2 whitespace-nowrap">
+                        <Settings className="h-4 w-4 shrink-0" />
                         <span>Cấu hình hệ thống</span>
                     </TabsTrigger>
-                    <TabsTrigger value="audit" className="gap-2">
-                        <FileClock className="h-4 w-4" />
-                        <span>Nhật ký hệ thống (Audit Log)</span>
+                    <TabsTrigger value="audit" className="flex items-center gap-2 whitespace-nowrap">
+                        <FileClock className="h-4 w-4 shrink-0" />
+                        <span>Nhật ký hoạt động hệ thống</span>
                     </TabsTrigger>
                 </TabsList>
 
@@ -284,7 +284,7 @@ export const AdminGovernancePage: React.FC = () => {
                 <TabsContent value="reports" className="space-y-4">
                     <div className="flex flex-wrap items-center gap-3 text-xs">
                         <div className="flex items-center gap-1.5">
-                            <span className="text-muted-foreground font-medium">Trạng thái:</span>
+                            <span className="text-muted-foreground font-medium whitespace-nowrap">Trạng thái:</span>
                             <select
                                 value={reportStatusFilter}
                                 onChange={(e) => {
@@ -300,7 +300,7 @@ export const AdminGovernancePage: React.FC = () => {
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                            <span className="text-muted-foreground font-medium">Phân loại:</span>
+                            <span className="text-muted-foreground font-medium whitespace-nowrap">Phân loại:</span>
                             <select
                                 value={reportTypeFilter}
                                 onChange={(e) => {
@@ -340,11 +340,11 @@ export const AdminGovernancePage: React.FC = () => {
                                         <thead className="bg-slate-50 text-slate-700 text-xs uppercase font-semibold border-b border-border">
                                             <tr>
                                                 <th className="py-3.5 px-4">Người gửi</th>
-                                                <th className="py-3.5 px-4">Loại báo cáo</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Loại báo cáo</th>
                                                 <th className="py-3.5 px-4">Nội dung</th>
-                                                <th className="py-3.5 px-4">Trạng thái</th>
-                                                <th className="py-3.5 px-4">Thời điểm</th>
-                                                <th className="py-3.5 px-4 text-right">Thao tác</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Trạng thái</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Thời điểm</th>
+                                                <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-border">
@@ -354,7 +354,7 @@ export const AdminGovernancePage: React.FC = () => {
                                                     onClick={() => openReportDialog(report)}
                                                     className="hover:bg-slate-50/80 cursor-pointer transition-colors"
                                                 >
-                                                    <td className="py-3.5 px-4">
+                                                    <td className="py-3.5 px-4 min-w-0">
                                                         <p className="font-semibold text-slate-900">
                                                             {report.reporterName}
                                                         </p>
@@ -363,7 +363,7 @@ export const AdminGovernancePage: React.FC = () => {
                                                         </p>
                                                     </td>
                                                     <td className="py-3.5 px-4">
-                                                        <Badge variant="outline" className="text-xs">
+                                                        <Badge variant="outline" className="text-xs whitespace-nowrap">
                                                             {getReportTypeLabel(report.type)}
                                                         </Badge>
                                                     </td>
@@ -377,6 +377,7 @@ export const AdminGovernancePage: React.FC = () => {
                                                             <Badge
                                                                 variant="success"
                                                                 icon={<CheckCircle2 className="h-3 w-3" />}
+                                                                className="whitespace-nowrap"
                                                             >
                                                                 Đã xử lý
                                                             </Badge>
@@ -384,26 +385,47 @@ export const AdminGovernancePage: React.FC = () => {
                                                             <Badge
                                                                 variant="warning"
                                                                 icon={<Clock className="h-3 w-3" />}
+                                                                className="whitespace-nowrap"
                                                             >
                                                                 Chờ xử lý
                                                             </Badge>
                                                         )}
                                                     </td>
-                                                    <td className="py-3.5 px-4 text-xs text-muted-foreground">
+                                                    <td className="py-3.5 px-4 text-xs text-muted-foreground whitespace-nowrap">
                                                         {formatDateTime(report.createdAt)}
                                                     </td>
-                                                    <td className="py-3.5 px-4 text-right">
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                openReportDialog(report);
-                                                            }}
-                                                            className="h-8 text-xs"
-                                                        >
-                                                            {report.status === "OPEN" ? "Xử lý" : "Xem chi tiết"}
-                                                        </Button>
+                                                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            {report.targetType?.toUpperCase() === "CLASSROOM" &&
+                                                                report.targetId > 0 && (
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="ghost"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            navigate(
+                                                                                `/admin/classes?classId=${report.targetId}`
+                                                                            );
+                                                                        }}
+                                                                        className="h-8 text-xs text-primary gap-1"
+                                                                        title="Mở chi tiết lớp học bị báo cáo"
+                                                                    >
+                                                                        <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                                                                        <span>Xem lớp</span>
+                                                                    </Button>
+                                                                )}
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    openReportDialog(report);
+                                                                }}
+                                                                className="h-8 text-xs"
+                                                            >
+                                                                {report.status === "OPEN" ? "Xử lý" : "Xem chi tiết"}
+                                                            </Button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -446,13 +468,13 @@ export const AdminGovernancePage: React.FC = () => {
                                 <form onSubmit={(e) => void handleSaveSettings(e)} className="space-y-6">
                                     {/* AI Daily Quota */}
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center pb-5 border-b border-border">
-                                        <div className="md:col-span-2 space-y-1">
+                                        <div className="md:col-span-2 space-y-1 min-w-0">
                                             <label className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                                <Sparkles className="h-4 w-4 text-primary" />
-                                                <span>Hạn mức lượt AI / ngày / người dùng</span>
+                                                <Sparkles className="h-4 w-4 text-primary shrink-0" />
+                                                <span className="min-w-0 flex-1">{SYSTEM_SETTING_META.AI_DAILY_QUOTA_PER_USER.label}</span>
                                             </label>
                                             <p className="text-xs text-muted-foreground">
-                                                Khóa cấu hình: <code>AI_DAILY_QUOTA_PER_USER</code>. Tổng số AI Job và câu hỏi AI Chat tối đa trong 1 ngày UTC.
+                                                {SYSTEM_SETTING_META.AI_DAILY_QUOTA_PER_USER.description}
                                             </p>
                                         </div>
                                         <Input
@@ -472,13 +494,13 @@ export const AdminGovernancePage: React.FC = () => {
 
                                     {/* Max Upload File Size */}
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center pb-5 border-b border-border">
-                                        <div className="md:col-span-2 space-y-1">
+                                        <div className="md:col-span-2 space-y-1 min-w-0">
                                             <label className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                                <HardDrive className="h-4 w-4 text-teal-700" />
-                                                <span>Dung lượng tệp tải lên tối đa (MB)</span>
+                                                <HardDrive className="h-4 w-4 text-teal-700 shrink-0" />
+                                                <span className="min-w-0 flex-1">{SYSTEM_SETTING_META.MAX_UPLOAD_FILE_SIZE_MB.label}</span>
                                             </label>
                                             <p className="text-xs text-muted-foreground">
-                                                Khóa cấu hình: <code>MAX_UPLOAD_FILE_SIZE_MB</code>. Giới hạn dung lượng tối đa mỗi tệp bài giảng, bài tập hoặc tài liệu lớp.
+                                                {SYSTEM_SETTING_META.MAX_UPLOAD_FILE_SIZE_MB.description}
                                             </p>
                                         </div>
                                         <Input
@@ -498,13 +520,13 @@ export const AdminGovernancePage: React.FC = () => {
 
                                     {/* Google Allow Personal Accounts */}
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center pb-5 border-b border-border">
-                                        <div className="md:col-span-2 space-y-1">
+                                        <div className="md:col-span-2 space-y-1 min-w-0">
                                             <label className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                                <Globe className="h-4 w-4 text-emerald-600" />
-                                                <span>Cho phép kết nối tài khoản Google cá nhân</span>
+                                                <Globe className="h-4 w-4 text-emerald-600 shrink-0" />
+                                                <span className="min-w-0 flex-1">{SYSTEM_SETTING_META.GOOGLE_ALLOW_PERSONAL_ACCOUNTS.label}</span>
                                             </label>
                                             <p className="text-xs text-muted-foreground">
-                                                Khóa cấu hình: <code>GOOGLE_ALLOW_PERSONAL_ACCOUNTS</code>. Khi tắt, chỉ tài khoản email học viện được phép liên kết Google Calendar.
+                                                {SYSTEM_SETTING_META.GOOGLE_ALLOW_PERSONAL_ACCOUNTS.description}
                                             </p>
                                         </div>
                                         <div className="flex items-center justify-start md:justify-end gap-3">
@@ -531,7 +553,7 @@ export const AdminGovernancePage: React.FC = () => {
                                                     }`}
                                                 />
                                             </button>
-                                            <span className="text-xs font-semibold text-slate-700">
+                                            <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
                                                 {googlePersonalAllowed ? "Đang bật" : "Đang tắt"}
                                             </span>
                                         </div>
@@ -559,9 +581,9 @@ export const AdminGovernancePage: React.FC = () => {
                                                         key={s.settingKey}
                                                         className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center"
                                                     >
-                                                        <div className="md:col-span-2">
+                                                        <div className="md:col-span-2 min-w-0 space-y-0.5">
                                                             <p className="text-xs font-bold text-slate-800">
-                                                                {s.settingKey}
+                                                                {getSystemSettingMeta(s.settingKey).label}
                                                             </p>
                                                             {s.description && (
                                                                 <p className="text-xs text-muted-foreground">
@@ -590,7 +612,7 @@ export const AdminGovernancePage: React.FC = () => {
                                             disabled={isSavingSettings}
                                             className="gap-2"
                                         >
-                                            <Save className="h-4 w-4" />
+                                            <Save className="h-4 w-4 shrink-0" />
                                             <span>
                                                 {isSavingSettings ? "Đang lưu..." : "Lưu cấu hình hệ thống"}
                                             </span>
@@ -615,7 +637,7 @@ export const AdminGovernancePage: React.FC = () => {
                         <Input
                             value={auditActionFilter}
                             onChange={(e) => setAuditActionFilter(e.target.value)}
-                            placeholder="Lọc theo mã hành động (ví dụ: USER_INFO_UPDATED)..."
+                            placeholder="Tìm theo loại hoạt động..."
                             className="h-9 text-xs w-full sm:w-80"
                         />
                         <select
@@ -626,10 +648,10 @@ export const AdminGovernancePage: React.FC = () => {
                             }}
                             className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium"
                         >
-                            <option value="">Chọn nhanh loại hành động...</option>
+                            <option value="">Chọn nhanh loại hoạt động...</option>
                             {Object.entries(AUDIT_ACTION_LABELS).map(([code, label]) => (
                                 <option key={code} value={code}>
-                                    {label} ({code})
+                                    {label}
                                 </option>
                             ))}
                         </select>
@@ -659,10 +681,10 @@ export const AdminGovernancePage: React.FC = () => {
                                     <table className="w-full text-sm text-left">
                                         <thead className="bg-slate-50 text-slate-700 text-xs uppercase font-semibold border-b border-border">
                                             <tr>
-                                                <th className="py-3.5 px-4">Thời điểm</th>
-                                                <th className="py-3.5 px-4">Người thực hiện</th>
-                                                <th className="py-3.5 px-4">Hành động</th>
-                                                <th className="py-3.5 px-4">Đối tượng</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Thời điểm</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Người thực hiện</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Hành động</th>
+                                                <th className="py-3.5 px-4 whitespace-nowrap">Đối tượng</th>
                                                 <th className="py-3.5 px-4">Chi tiết</th>
                                             </tr>
                                         </thead>
@@ -672,30 +694,19 @@ export const AdminGovernancePage: React.FC = () => {
                                                     <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
                                                         {formatDateTime(log.createdAt)}
                                                     </td>
-                                                    <td className="py-3 px-4 text-xs font-medium text-slate-800">
-                                                        {log.userEmail || `User #${log.userId ?? "Hệ thống"}`}
+                                                    <td className="py-3 px-4 text-xs font-medium text-slate-800 whitespace-nowrap">
+                                                        {log.userEmail || "Hệ thống"}
                                                     </td>
-                                                    <td className="py-3 px-4">
-                                                        <div className="flex flex-col gap-0.5">
-                                                            {AUDIT_ACTION_LABELS[log.action] && (
-                                                                <span className="text-xs font-medium text-slate-800">
-                                                                    {AUDIT_ACTION_LABELS[log.action]}
-                                                                </span>
-                                                            )}
-                                                            <Badge variant="outline" className="font-mono text-[11px] w-fit">
-                                                                {log.action}
-                                                            </Badge>
-                                                        </div>
+                                                    <td className="py-3 px-4 whitespace-nowrap">
+                                                        <span className="text-xs font-medium text-slate-800">
+                                                            {getAuditActionLabel(log.action)}
+                                                        </span>
                                                     </td>
-                                                    <td className="py-3 px-4 text-xs text-slate-600">
-                                                        {log.objectType
-                                                            ? `${log.objectType}${log.objectId ? ` #${log.objectId}` : ""}`
-                                                            : "-"}
+                                                    <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
+                                                        {getObjectTypeLabel(log.objectType)}
                                                     </td>
-                                                    <td className="py-3 px-4 text-xs font-mono text-slate-500 max-w-xs truncate">
-                                                        {log.metadataJson
-                                                            ? JSON.stringify(log.metadataJson)
-                                                            : "-"}
+                                                    <td className="py-3 px-4 text-xs text-slate-500 max-w-xs truncate">
+                                                        {formatAuditMetadata(log.metadataJson)}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -728,8 +739,8 @@ export const AdminGovernancePage: React.FC = () => {
                         <>
                             <DialogHeader>
                                 <DialogTitle className="flex items-center gap-2">
-                                    <Flag className="h-5 w-5 text-primary" />
-                                    <span>Chi tiết báo cáo #{selectedReport.id}</span>
+                                    <Flag className="h-5 w-5 text-primary shrink-0" />
+                                    <span className="min-w-0">Chi tiết báo cáo vi phạm</span>
                                 </DialogTitle>
                                 <DialogDescription>
                                     Gửi bởi <strong>{selectedReport.reporterName}</strong> (
@@ -738,22 +749,42 @@ export const AdminGovernancePage: React.FC = () => {
                             </DialogHeader>
 
                             <form onSubmit={(e) => void handleResolveReport(e)} className="space-y-4 py-2">
-                                <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <Badge variant="outline">
-                                        {getReportTypeLabel(selectedReport.type)}
-                                    </Badge>
-                                    <Badge variant="info">
-                                        Đối tượng: {selectedReport.targetType} #{selectedReport.targetId}
-                                    </Badge>
-                                    <Badge
-                                        variant={
-                                            selectedReport.status === "RESOLVED" ? "success" : "warning"
-                                        }
-                                    >
-                                        {selectedReport.status === "RESOLVED"
-                                            ? "Đã xử lý"
-                                            : "Chờ xử lý"}
-                                    </Badge>
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Badge variant="outline" className="whitespace-nowrap">
+                                            {getReportTypeLabel(selectedReport.type)}
+                                        </Badge>
+                                        <Badge variant="info" className="whitespace-nowrap">
+                                            Đối tượng: {getObjectTypeLabel(selectedReport.targetType)}
+                                        </Badge>
+                                        <Badge
+                                            variant={
+                                                selectedReport.status === "RESOLVED" ? "success" : "warning"
+                                            }
+                                            className="whitespace-nowrap"
+                                        >
+                                            {selectedReport.status === "RESOLVED"
+                                                ? "Đã xử lý"
+                                                : "Chờ xử lý"}
+                                        </Badge>
+                                    </div>
+                                    {selectedReport.targetType?.toUpperCase() === "CLASSROOM" &&
+                                        selectedReport.targetId > 0 && (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => {
+                                                    const classId = selectedReport.targetId;
+                                                    setSelectedReport(null);
+                                                    navigate(`/admin/classes?classId=${classId}`);
+                                                }}
+                                                className="h-8 text-xs gap-1.5 text-primary border-primary/30 hover:bg-primary/5"
+                                            >
+                                                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                                <span>Xem &amp; xử lý lớp</span>
+                                            </Button>
+                                        )}
                                 </div>
 
                                 <div className="p-3.5 rounded-xl bg-slate-50 border border-border text-sm text-slate-800 whitespace-pre-line">
@@ -778,9 +809,9 @@ export const AdminGovernancePage: React.FC = () => {
 
                                 {selectedReport.status === "RESOLVED" && selectedReport.handledByName && (
                                     <p className="text-xs text-muted-foreground">
-                                        Đã xử lý bởi <strong>{selectedReport.handledByName}</strong> lúc{" "}
+                                        Đã xử lý bởi <strong>{selectedReport.handledByName}</strong>
                                         {selectedReport.handledAt
-                                            ? formatDateTime(selectedReport.handledAt)
+                                            ? ` lúc ${formatDateTime(selectedReport.handledAt)}`
                                             : ""}
                                     </p>
                                 )}

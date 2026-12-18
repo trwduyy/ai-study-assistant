@@ -15,6 +15,7 @@ import { classroomService } from "../services/classroomService";
 import { assignmentService } from "../services/assignmentService";
 import { useAuth } from "./AuthContext";
 import { useWebSocket } from "./WebSocketContext";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface NotificationContextValue {
     unreadCount: number;
@@ -141,7 +142,7 @@ export const NotificationProvider: React.FC<React.PropsWithChildren> = ({ childr
                 return updated;
             } catch (err: unknown) {
                 toast.error(
-                    err instanceof Error ? err.message : "Không thể đánh dấu thông báo đã đọc."
+                    getFriendlyErrorMessage(err, "Không thể đánh dấu thông báo đã đọc.")
                 );
                 return null;
             }
@@ -161,7 +162,7 @@ export const NotificationProvider: React.FC<React.PropsWithChildren> = ({ childr
             toast.success("Đã đánh dấu tất cả thông báo là đã đọc.");
         } catch (err: unknown) {
             toast.error(
-                err instanceof Error ? err.message : "Không thể đánh dấu tất cả thông báo đã đọc."
+                getFriendlyErrorMessage(err, "Không thể đánh dấu tất cả thông báo đã đọc.")
             );
         } finally {
             setIsMarkingAll(false);

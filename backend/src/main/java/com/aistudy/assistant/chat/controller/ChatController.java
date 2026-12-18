@@ -1,6 +1,7 @@
 package com.aistudy.assistant.chat.controller;
 
 import com.aistudy.assistant.chat.dto.ChatMessageResponse;
+import com.aistudy.assistant.chat.dto.ConversationMemberResponse;
 import com.aistudy.assistant.chat.dto.ConversationReadStateResponse;
 import com.aistudy.assistant.chat.dto.ConversationResponse;
 import com.aistudy.assistant.chat.dto.CreateDirectConversationRequest;
@@ -44,6 +45,13 @@ public class ChatController {
     @Operation(summary = "Danh sách cuộc trò chuyện của người dùng")
     public ResponseEntity<ApiResponse<List<ConversationResponse>>> getMyConversations() {
         return ResponseEntity.ok(ApiResponse.success(chatService.getMyConversations()));
+    }
+
+    @GetMapping("/{id}/members")
+    @Operation(summary = "Danh sách thành viên đang hoạt động trong cuộc trò chuyện")
+    public ResponseEntity<ApiResponse<List<ConversationMemberResponse>>> getConversationMembers(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(chatService.getConversationMembers(id)));
     }
 
     @PostMapping("/direct")

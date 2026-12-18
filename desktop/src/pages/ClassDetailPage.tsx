@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
     Users,
@@ -29,14 +29,15 @@ import {
     UploadCloud,
     Paperclip,
     Sparkles,
-    BrainCircuit
+    BrainCircuit,
+    Eye,
+    RefreshCw
 } from "lucide-react";
 import { toast } from "sonner";
 import { classroomService } from "../services/classroomService";
 import { assignmentService } from "../services/assignmentService";
 import { testService } from "../services/testService";
 import { quizService } from "../services/quizService";
-import { aiService } from "../services/aiService";
 import {
     Classroom,
     ClassRole,
@@ -47,9 +48,13 @@ import {
     ClassTest,
     ClassMember,
     ClassJoinRequest,
+    QuizDetail,
+    QuizQuestionPreview,
     QuizSummary
 } from "../types";
 import { useAuth } from "../contexts/AuthContext";
+import { useAiJob } from "../hooks/useAiJob";
+import { QuizLivePreview } from "../components/ai/QuizLivePreview";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
@@ -64,12 +69,41 @@ import {
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { InstructionEditor } from "../components/common/InstructionEditor";
+import { QuizEditModal } from "../components/classroom/QuizEditModal";
 import { DateTimeInput } from "../components/ui/date-input";
 import { formatDate, formatDateTime, formatShortDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
+import {
+    formatFileSize,
+    formatMimeTypeLabel,
+    getClassStatusLabel,
+    getQuizDifficultyLabel,
+    sortClassMembersByRole
+} from "../utils/displayLabels";
 
 type TabKey = "feed" | "materials" | "ai-quiz" | "assignments" | "tests" | "members";
 
 const VALID_TABS: readonly TabKey[] = ["feed", "materials", "ai-quiz", "assignments", "tests", "members"];
+
+const ASSIGNMENT_INSTRUCTION_TEMPLATE = `**1. Yêu cầu nội dung:**
+- Trình bày đầy đủ các bước thực hiện và kết quả đạt được.
+
+**2. Quy định nộp bài:**
+- Định dạng tệp: PDF hoặc DOCX.
+- Đặt tên tệp theo mẫu: \`MSSV_HoTen_BaiTap\`.
+
+**3. Tiêu chí chấm điểm:**
+- Nội dung đúng yêu cầu: 70%
+- Trình bày rõ ràng, nộp đúng hạn: 30%`;
+
+const ESSAY_TEST_INSTRUCTION_TEMPLATE = `**Câu 1 (5 điểm):**
+- Trình bày nội dung trọng tâm và giải thích chi tiết.
+
+**Câu 2 (5 điểm):**
+- Phân tích ví dụ minh họa hoặc giải quyết tình huống cụ thể.
+
+> **Lưu ý:** Thí sinh làm bài trong thời gian quy định và kiểm tra kỹ tệp trước khi nộp.`;
 
 function parseTabParam(raw: string | null): TabKey {
     if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
@@ -130,6 +164,8 @@ export const ClassDetailPage: React.FC = () => {
     const [assignments, setAssignments] = useState<AssignmentSummary[]>([]);
     const [isAssignmentsLoading, setIsAssignmentsLoading] = useState<boolean>(false);
     const [isCreateAssignmentOpen, setIsCreateAssignmentOpen] = useState<boolean>(false);
+    const [assignMode, setAssignMode] = useState<"ESSAY" | "QUIZ">("ESSAY");
+    const [selectedAssignQuizId, setSelectedAssignQuizId] = useState<number | "">("");
     const [assignTitle, setAssignTitle] = useState<string>("");
     const [assignInstructions, setAssignInstructions] = useState<string>("");
     const [assignMaxScore, setAssignMaxScore] = useState<number>(10);
@@ -165,8 +201,24 @@ export const ClassDetailPage: React.FC = () => {
     const [quickQuizCount, setQuickQuizCount] = useState<number>(10);
     const [quickQuizDifficulty, setQuickQuizDifficulty] = useState<"EASY" | "MEDIUM" | "HARD">("MEDIUM");
     const [quickQuizMaterialIds, setQuickQuizMaterialIds] = useState<number[]>([]);
-    const [isGeneratingQuickQuiz, setIsGeneratingQuickQuiz] = useState<boolean>(false);
+    const [isSubmittingQuickQuiz, setIsSubmittingQuickQuiz] = useState<boolean>(false);
     const [deletingQuizId, setDeletingQuizId] = useState<number | null>(null);
+    const [isPreviewQuizOpen, setIsPreviewQuizOpen] = useState<boolean>(false);
+    const [previewQuizSummary, setPreviewQuizSummary] = useState<QuizSummary | null>(null);
+    const [previewQuizDetail, setPreviewQuizDetail] = useState<QuizDetail | null>(null);
+    const [previewQuizHasAnswers, setPreviewQuizHasAnswers] = useState<boolean>(true);
+    const [isLoadingPreviewQuiz, setIsLoadingPreviewQuiz] = useState<boolean>(false);
+    const [previewQuizError, setPreviewQuizError] = useState<string | null>(null);
+    const [isEditQuizOpen, setIsEditQuizOpen] = useState<boolean>(false);
+    const [editingQuizSummary, setEditingQuizSummary] = useState<QuizSummary | null>(null);
+    const lastAutoQuickQuizTitleRef = useRef<string>("");
+    const quickQuizTitleRef = useRef<string>(quickQuizTitle);
+    quickQuizTitleRef.current = quickQuizTitle;
+    const pendingQuickQuizTitleRef = useRef<string>("");
+    const isCreateAssignmentOpenRef = useRef<boolean>(isCreateAssignmentOpen);
+    isCreateAssignmentOpenRef.current = isCreateAssignmentOpen;
+    const isCreateTestOpenRef = useRef<boolean>(isCreateTestOpen);
+    isCreateTestOpenRef.current = isCreateTestOpen;
 
     // -------------------------------------------------------------------------
     // TAB 5: Thành viên & Yêu cầu chờ duyệt (Members)
@@ -187,7 +239,7 @@ export const ClassDetailPage: React.FC = () => {
             setClassroom(data);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải thông tin lớp học.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải thông tin lớp học."));
         } finally {
             setIsLoading(false);
         }
@@ -205,7 +257,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await classroomService.getPosts(numericClassId);
             setPosts(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải bảng tin.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải bảng tin."));
         } finally {
             setIsPostsLoading(false);
         }
@@ -218,7 +270,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await classroomService.getMaterials(numericClassId);
             setMaterials(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải tài liệu lớp.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải tài liệu lớp."));
         } finally {
             setIsMaterialsLoading(false);
         }
@@ -231,7 +283,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await assignmentService.getAssignments(numericClassId);
             setAssignments(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải danh sách bài tập.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải danh sách bài tập."));
         } finally {
             setIsAssignmentsLoading(false);
         }
@@ -244,7 +296,7 @@ export const ClassDetailPage: React.FC = () => {
             const res = await testService.getTests(numericClassId);
             setTests(res.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải bài kiểm tra.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải bài kiểm tra."));
         } finally {
             setIsTestsLoading(false);
         }
@@ -261,7 +313,7 @@ export const ClassDetailPage: React.FC = () => {
             setMembers(memsRes.items);
             setJoinRequests(reqsRes.items);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Lỗi tải thành viên lớp.");
+            toast.error(getFriendlyErrorMessage(err, "Lỗi tải thành viên lớp."));
         } finally {
             setIsMembersLoading(false);
         }
@@ -309,7 +361,7 @@ export const ClassDetailPage: React.FC = () => {
             setPostPinned(false);
             void fetchPosts();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Đăng bài thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Đăng bài thất bại."));
         } finally {
             setIsPosting(false);
         }
@@ -323,7 +375,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success(post.pinned ? "Đã bỏ ghim bài đăng." : "Đã ghim bài đăng lên đầu bảng tin.");
             void fetchPosts();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác ghim thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác ghim thất bại."));
         }
     };
 
@@ -336,7 +388,7 @@ export const ClassDetailPage: React.FC = () => {
             setPosts((prev) => prev.filter((item) => item.id !== post.id));
             toast.success("Đã xóa thông báo khỏi bảng tin.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa thông báo.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa thông báo."));
         }
     };
 
@@ -363,7 +415,7 @@ export const ClassDetailPage: React.FC = () => {
             setUploadFile(null);
             void fetchMaterials();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tải tài liệu thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tải tài liệu thất bại."));
         } finally {
             setIsUploading(false);
         }
@@ -374,7 +426,7 @@ export const ClassDetailPage: React.FC = () => {
             setDownloadingMaterialId(mat.id);
             await classroomService.downloadMaterial(mat.id, mat.fileName);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể tải tệp tài liệu.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể tải tệp tài liệu."));
         } finally {
             setDownloadingMaterialId(null);
         }
@@ -390,7 +442,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã xóa tài liệu khỏi lớp học.");
             void fetchMaterials();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa tài liệu.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa tài liệu."));
         } finally {
             setDeletingMaterialId(null);
         }
@@ -399,10 +451,27 @@ export const ClassDetailPage: React.FC = () => {
     // -------------------------------------------------------------------------
     // Handlers: Assignments
     // -------------------------------------------------------------------------
+    const handleOpenCreateAssignment = async () => {
+        setIsCreateAssignmentOpen(true);
+        setAssignMode("ESSAY");
+        setSelectedAssignQuizId("");
+        setIsQuickQuizOpen(false);
+        if (materials.length === 0) {
+            void fetchMaterials();
+        }
+        if (availableQuizzes.length === 0) {
+            await fetchAvailableQuizzes();
+        }
+    };
+
     const handleCreateAssignment = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!assignTitle.trim() || !assignDueAt) {
             toast.error("Vui lòng nhập tiêu đề và hạn nộp bài.");
+            return;
+        }
+        if (assignMode === "QUIZ" && !selectedAssignQuizId) {
+            toast.error("Vui lòng chọn bộ câu hỏi Quiz.");
             return;
         }
 
@@ -414,16 +483,20 @@ export const ClassDetailPage: React.FC = () => {
                 {
                     title: assignTitle.trim(),
                     instructions: assignInstructions.trim(),
+                    assignmentType: assignMode,
+                    quizId: assignMode === "QUIZ" ? Number(selectedAssignQuizId) : undefined,
                     maxScore: Number(assignMaxScore) || 10,
                     openAt: assignOpenAt ? new Date(assignOpenAt).toISOString() : nowIso,
                     dueAt: new Date(assignDueAt).toISOString(),
                     allowLate: assignAllowLate,
                     maxSubmissions: 1
                 },
-                assignFiles
+                assignMode === "ESSAY" ? assignFiles : []
             );
             toast.success("Tạo bài tập thành công!");
             setIsCreateAssignmentOpen(false);
+            setAssignMode("ESSAY");
+            setSelectedAssignQuizId("");
             setAssignTitle("");
             setAssignInstructions("");
             setAssignMaxScore(10);
@@ -432,7 +505,7 @@ export const ClassDetailPage: React.FC = () => {
             setAssignFiles([]);
             void fetchAssignments();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo bài tập thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo bài tập thất bại."));
         } finally {
             setIsSavingAssignment(false);
         }
@@ -447,7 +520,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã xóa bài tập.");
             void fetchAssignments();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa bài tập thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa bài tập thất bại."));
         }
     };
 
@@ -497,6 +570,79 @@ export const ClassDetailPage: React.FC = () => {
         await handleOpenCreateTestWithQuiz();
     };
 
+    const handleToggleQuickQuizMaterial = (materialId: number, checked: boolean) => {
+        setQuickQuizMaterialIds((prev) =>
+            checked ? (prev.includes(materialId) ? prev : [...prev, materialId]) : prev.filter((id) => id !== materialId)
+        );
+    };
+
+    useEffect(() => {
+        const firstSelectedId = quickQuizMaterialIds[0];
+        const firstMaterial =
+            firstSelectedId !== undefined
+                ? materials.find((m) => m.id === firstSelectedId)
+                : undefined;
+        const nextSuggestedTitle = firstMaterial
+            ? `Quiz - ${firstMaterial.fileName.replace(/\.[^.]+$/, "")}`
+            : "";
+
+        const currentTitle = quickQuizTitleRef.current;
+        const shouldAutoUpdate =
+            !currentTitle.trim() || currentTitle === lastAutoQuickQuizTitleRef.current;
+
+        if (shouldAutoUpdate && currentTitle !== nextSuggestedTitle) {
+            setQuickQuizTitle(nextSuggestedTitle);
+        }
+        lastAutoQuickQuizTitleRef.current = nextSuggestedTitle;
+    }, [quickQuizMaterialIds, materials]);
+
+    const quickQuizJob = useAiJob<QuizQuestionPreview>(null, {
+        onCompleted: async (completedJob) => {
+            const createdQuizId = completedJob.resultId ?? null;
+            const targetTitle = pendingQuickQuizTitleRef.current;
+            const items = await fetchAvailableQuizzes();
+            const matched =
+                (createdQuizId ? items.find((q) => q.id === createdQuizId) : undefined) ||
+                (targetTitle ? items.find((q) => q.title === targetTitle) : undefined) ||
+                items[0];
+            if (matched) {
+                setSelectedQuizId(matched.id);
+                setTestTitle(matched.title);
+                if (isCreateAssignmentOpenRef.current) {
+                    setSelectedAssignQuizId(matched.id);
+                    setAssignTitle(matched.title);
+                }
+            }
+            toast.success(
+                "Đã tạo bộ câu hỏi Quiz từ tài liệu lớp!",
+                matched
+                    ? {
+                          action: {
+                              label: "Xem câu hỏi",
+                              onClick: () => void handleOpenPreviewQuiz(matched)
+                          }
+                      }
+                    : undefined
+            );
+            const shouldAutoPreview =
+                Boolean(matched) && !isCreateAssignmentOpenRef.current && !isCreateTestOpenRef.current;
+            setIsQuickQuizOpen(false);
+            setQuickQuizTitle("");
+            setQuickQuizTopic("");
+            setQuickQuizMaterialIds([]);
+            lastAutoQuickQuizTitleRef.current = "";
+            pendingQuickQuizTitleRef.current = "";
+            if (shouldAutoPreview && matched) {
+                void handleOpenPreviewQuiz(matched);
+            }
+        },
+        onError: (errMsg) => {
+            toast.error(getFriendlyErrorMessage(errMsg, "Tạo Quiz từ tài liệu lớp thất bại."));
+        }
+    });
+
+    const isGeneratingQuickQuiz = isSubmittingQuickQuiz || quickQuizJob.isLoading;
+
     const handleGenerateQuizFromClassMaterials = async () => {
         if (quickQuizMaterialIds.length === 0) {
             toast.error("Vui lòng chọn ít nhất một tài liệu lớp để tạo Quiz.");
@@ -508,52 +654,58 @@ export const ClassDetailPage: React.FC = () => {
         }
 
         try {
-            setIsGeneratingQuickQuiz(true);
+            setIsSubmittingQuickQuiz(true);
+            const trimmedTitle = quickQuizTitle.trim();
+            pendingQuickQuizTitleRef.current = trimmedTitle;
             const accepted = await classroomService.generateQuizFromMaterials(numericClassId, {
                 classMaterialIds: quickQuizMaterialIds,
-                title: quickQuizTitle.trim(),
+                title: trimmedTitle,
                 topic: quickQuizTopic.trim() || undefined,
                 questionCount: Number(quickQuizCount) || 10,
                 difficulty: quickQuizDifficulty
             });
-
-            // Poll AI job until succeeded or failed
-            let finished = false;
-            let createdQuizId: number | null = null;
-            for (let attempt = 0; attempt < 45; attempt++) {
-                await new Promise((resolve) => setTimeout(resolve, 1500));
-                const job = await aiService.getJob(accepted.jobId);
-                if (job.status === "SUCCEEDED") {
-                    finished = true;
-                    createdQuizId = job.resultId ?? null;
-                    break;
-                }
-                if (job.status === "FAILED" || job.status === "CANCELLED") {
-                    throw new Error(job.errorMessage || "AI không thể tạo Quiz từ tài liệu này.");
-                }
-            }
-            if (!finished) {
-                throw new Error("Quá thời gian chờ tạo Quiz. Vui lòng thử tải lại danh sách sau ít giây.");
-            }
-
-            const items = await fetchAvailableQuizzes();
-            const matched =
-                (createdQuizId ? items.find((q) => q.id === createdQuizId) : undefined) ||
-                items.find((q) => q.title === quickQuizTitle.trim()) ||
-                items[0];
-            if (matched) {
-                setSelectedQuizId(matched.id);
-                setTestTitle(matched.title);
-            }
-            toast.success("Đã tạo bộ câu hỏi Quiz từ tài liệu lớp!");
-            setIsQuickQuizOpen(false);
-            setQuickQuizTitle("");
-            setQuickQuizTopic("");
-            setQuickQuizMaterialIds([]);
+            quickQuizJob.startJob(accepted.jobId);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo Quiz từ tài liệu lớp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo Quiz từ tài liệu lớp thất bại."));
         } finally {
-            setIsGeneratingQuickQuiz(false);
+            setIsSubmittingQuickQuiz(false);
+        }
+    };
+
+    const handleOpenPreviewQuiz = async (quiz: QuizSummary) => {
+        setPreviewQuizSummary(quiz);
+        setPreviewQuizDetail(null);
+        setPreviewQuizHasAnswers(true);
+        setPreviewQuizError(null);
+        setIsPreviewQuizOpen(true);
+        try {
+            setIsLoadingPreviewQuiz(true);
+            const { detail, answersAvailable } = await quizService.previewQuiz(quiz.id);
+            setPreviewQuizDetail(detail);
+            setPreviewQuizHasAnswers(answersAvailable);
+        } catch (err: unknown) {
+            setPreviewQuizError(
+                getFriendlyErrorMessage(err, "Không thể tải nội dung bộ câu hỏi Quiz.")
+            );
+        } finally {
+            setIsLoadingPreviewQuiz(false);
+        }
+    };
+
+    const handleOpenEditQuiz = (quiz: QuizSummary) => {
+        setEditingQuizSummary(quiz);
+        setIsEditQuizOpen(true);
+    };
+
+    const handleQuizUpdated = (updated: QuizSummary) => {
+        setAvailableQuizzes((prev) =>
+            prev.map((q) => (q.id === updated.id ? { ...q, ...updated } : q))
+        );
+        if (previewQuizSummary?.id === updated.id) {
+            setPreviewQuizSummary(updated);
+            if (isPreviewQuizOpen) {
+                void handleOpenPreviewQuiz(updated);
+            }
         }
     };
 
@@ -570,7 +722,7 @@ export const ClassDetailPage: React.FC = () => {
             }
             toast.success("Đã xóa bộ câu hỏi Quiz.");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Không thể xóa bộ câu hỏi Quiz.");
+            toast.error(getFriendlyErrorMessage(err, "Không thể xóa bộ câu hỏi Quiz."));
         } finally {
             setDeletingQuizId(null);
         }
@@ -595,6 +747,7 @@ export const ClassDetailPage: React.FC = () => {
             setIsSavingTest(true);
             if (testMode === "QUIZ") {
                 await testService.createTest(numericClassId, {
+                    testType: "QUIZ",
                     quizId: Number(selectedQuizId),
                     title: testTitle.trim(),
                     startAt: new Date(testStartAt).toISOString(),
@@ -610,20 +763,22 @@ export const ClassDetailPage: React.FC = () => {
                 setTestEndAt("");
                 void fetchTests();
             } else {
-                await assignmentService.createAssignment(
+                await testService.createTest(
                     numericClassId,
                     {
+                        testType: "ESSAY",
                         title: testTitle.trim(),
                         instructions: essayTestInstructions.trim(),
                         maxScore: Number(essayTestMaxScore) || 10,
-                        openAt: new Date(testStartAt).toISOString(),
-                        dueAt: new Date(testEndAt).toISOString(),
-                        allowLate: false,
-                        maxSubmissions: 1
+                        startAt: new Date(testStartAt).toISOString(),
+                        endAt: new Date(testEndAt).toISOString(),
+                        durationMinutes: Number(testDuration) || 60,
+                        maxAttempts: 1,
+                        shuffleQuestions: false
                     },
                     essayTestFiles
                 );
-                toast.success("Tạo bài kiểm tra tự luận thành công! (Đã thêm vào mục Bài tập để chấm điểm)");
+                toast.success("Tạo bài kiểm tra tự luận thành công!");
                 setIsCreateTestOpen(false);
                 setTestTitle("");
                 setTestStartAt("");
@@ -631,11 +786,10 @@ export const ClassDetailPage: React.FC = () => {
                 setEssayTestInstructions("");
                 setEssayTestMaxScore(10);
                 setEssayTestFiles([]);
-                void fetchAssignments();
-                setActiveTab("assignments");
+                void fetchTests();
             }
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Tạo bài kiểm tra thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Tạo bài kiểm tra thất bại."));
         } finally {
             setIsSavingTest(false);
         }
@@ -650,7 +804,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã xóa bài kiểm tra.");
             void fetchTests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Xóa bài kiểm tra thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Xóa bài kiểm tra thất bại."));
         }
     };
 
@@ -673,7 +827,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success(decision === "APPROVED" ? "Đã duyệt sinh viên vào lớp!" : "Đã từ chối yêu cầu.");
             void fetchMembersAndRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thao tác xét duyệt thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thao tác xét duyệt thất bại."));
         }
     };
 
@@ -681,7 +835,7 @@ export const ClassDetailPage: React.FC = () => {
         e.preventDefault();
         const uid = Number(coTeacherUserId);
         if (!uid) {
-            toast.error("Vui lòng nhập ID giảng viên hợp lệ.");
+            toast.error("Vui lòng nhập mã giảng viên hợp lệ.");
             return;
         }
 
@@ -693,7 +847,7 @@ export const ClassDetailPage: React.FC = () => {
             setCoTeacherUserId("");
             void fetchMembersAndRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Thêm đồng giảng dạy thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Thêm đồng giảng dạy thất bại."));
         } finally {
             setIsAddingCoTeacher(false);
         }
@@ -707,12 +861,12 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Đã gỡ thành viên khỏi lớp.");
             void fetchMembersAndRequests();
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Gỡ thành viên thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Gỡ thành viên thất bại."));
         }
     };
 
     const handleLeaveClass = async () => {
-        if (!window.confirm("Bạn có chắc muốn rời khỏi lớp học này? Bạn sẽ mất quyền xem tài liệu, bài tập và phòng chat của lớp.")) {
+        if (!window.confirm("Bạn có chắc muốn rời khỏi lớp học này? Bạn sẽ mất quyền xem tài liệu, bài tập và nhóm trò chuyện của lớp.")) {
             return;
         }
 
@@ -721,7 +875,7 @@ export const ClassDetailPage: React.FC = () => {
             toast.success("Bạn đã rời khỏi lớp học.");
             navigate("/classes");
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Rời lớp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Rời lớp thất bại."));
         }
     };
 
@@ -733,9 +887,9 @@ export const ClassDetailPage: React.FC = () => {
                 version: classroom.version
             });
             setClassroom(updated);
-            toast.success(`Đã đổi trạng thái lớp sang "${newStatus}".`);
+            toast.success(`Đã đổi trạng thái lớp sang "${getClassStatusLabel(newStatus)}".`);
         } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Đổi trạng thái lớp thất bại.");
+            toast.error(getFriendlyErrorMessage(err, "Đổi trạng thái lớp thất bại."));
         }
     };
 
@@ -754,37 +908,37 @@ export const ClassDetailPage: React.FC = () => {
     }
 
     return (
-        <div className="space-y-6 p-6 max-w-7xl mx-auto">
+        <div className="space-y-6">
             {/* Navigation & Header */}
-            <div className="space-y-3 pb-4 border-b border-slate-200">
+            <div className="space-y-3 pb-4 border-b border-border">
                 <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => navigate("/classes")}
                     className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
                     Quay lại danh sách lớp
                 </Button>
 
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                    <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-bold uppercase tracking-wider text-primary">
                                 {classroom.subject}
                             </span>
                             <Badge
                                 variant={classroom.status === "OPEN" ? "success" : classroom.status === "CLOSED" ? "warning" : "outline"}
-                                className="text-xs"
+                                className="text-xs whitespace-nowrap shrink-0"
                             >
                                 {classroom.status === "OPEN" ? "Đang mở" : classroom.status === "CLOSED" ? "Đã đóng" : "Lưu trữ"}
                             </Badge>
                         </div>
-                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">
                             {classroom.name}
                         </h1>
                         <p className="text-xs text-slate-500">
-                            Giảng viên chủ nhiệm: <strong className="text-slate-700">{classroom.ownerName}</strong> • Mã lớp:{" "}
+                            Giảng viên phụ trách: <strong className="text-slate-700">{classroom.ownerName}</strong> • Mã lớp:{" "}
                             <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
                                 {classroom.code}
                             </span>
@@ -792,13 +946,13 @@ export const ClassDetailPage: React.FC = () => {
                     </div>
 
                     {/* Teacher Class Actions / Student Leave */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                         {isOwner && (
                             <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 p-1 rounded-lg text-xs">
-                                <span className="text-slate-500 px-1">Trạng thái:</span>
+                                <span className="text-slate-500 px-1 whitespace-nowrap">Trạng thái:</span>
                                 <button
                                     onClick={() => handleChangeStatus("OPEN")}
-                                    className={`px-2 py-1 rounded font-medium transition-colors ${
+                                    className={`px-2 py-1 rounded font-medium whitespace-nowrap transition-colors ${
                                         classroom.status === "OPEN" ? "bg-emerald-600 text-white" : "text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
@@ -806,7 +960,7 @@ export const ClassDetailPage: React.FC = () => {
                                 </button>
                                 <button
                                     onClick={() => handleChangeStatus("CLOSED")}
-                                    className={`px-2 py-1 rounded font-medium transition-colors ${
+                                    className={`px-2 py-1 rounded font-medium whitespace-nowrap transition-colors ${
                                         classroom.status === "CLOSED" ? "bg-amber-600 text-white" : "text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
@@ -814,7 +968,7 @@ export const ClassDetailPage: React.FC = () => {
                                 </button>
                                 <button
                                     onClick={() => handleChangeStatus("ARCHIVED")}
-                                    className={`px-2 py-1 rounded font-medium transition-colors ${
+                                    className={`px-2 py-1 rounded font-medium whitespace-nowrap transition-colors ${
                                         classroom.status === "ARCHIVED" ? "bg-slate-700 text-white" : "text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
@@ -830,7 +984,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={handleLeaveClass}
                                 className="text-xs text-rose-600 hover:bg-rose-50 border-rose-200 gap-1.5 h-9"
                             >
-                                <LogOut className="w-3.5 h-3.5" />
+                                <LogOut className="w-3.5 h-3.5 shrink-0" />
                                 Rời lớp
                             </Button>
                         )}
@@ -842,73 +996,73 @@ export const ClassDetailPage: React.FC = () => {
             <div className="flex border-b border-slate-200 space-x-1 sm:space-x-4 overflow-x-auto text-sm font-semibold">
                 <button
                     onClick={() => setActiveTab("feed")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "feed"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <MessageSquare className="w-4 h-4" />
+                    <MessageSquare className="w-4 h-4 shrink-0" />
                     <span>Bảng tin</span>
                 </button>
                 <button
                     onClick={() => setActiveTab("materials")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "materials"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <FileText className="w-4 h-4" />
+                    <FileText className="w-4 h-4 shrink-0" />
                     <span>Tài liệu lớp</span>
                 </button>
                 {isTeacher && (
                     <button
                         onClick={() => setActiveTab("ai-quiz")}
-                        className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                        className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                             activeTab === "ai-quiz"
                                 ? "border-primary text-primary"
                                 : "border-transparent text-slate-500 hover:text-slate-800"
                         }`}
                     >
-                        <BrainCircuit className="w-4 h-4" />
+                        <BrainCircuit className="w-4 h-4 shrink-0" />
                         <span>Tài liệu AI & Quiz</span>
                     </button>
                 )}
                 <button
                     onClick={() => setActiveTab("assignments")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "assignments"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <ClipboardList className="w-4 h-4" />
+                    <ClipboardList className="w-4 h-4 shrink-0" />
                     <span>Bài tập</span>
                 </button>
                 <button
                     onClick={() => setActiveTab("tests")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "tests"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <Clock className="w-4 h-4" />
+                    <Clock className="w-4 h-4 shrink-0" />
                     <span>Bài kiểm tra</span>
                 </button>
                 <button
                     onClick={() => setActiveTab("members")}
-                    className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                         activeTab === "members"
                             ? "border-primary text-primary"
                             : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                 >
-                    <Users className="w-4 h-4" />
+                    <Users className="w-4 h-4 shrink-0" />
                     <span>Thành viên</span>
                     {joinRequests.length > 0 && isTeacher && (
-                        <span className="w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
+                        <span className="w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold shrink-0">
                             {joinRequests.length}
                         </span>
                     )}
@@ -926,7 +1080,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={() => setIsCreatePostOpen(true)}
                                 className="gap-2 text-xs"
                             >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Đăng thông báo mới
                             </Button>
                         </div>
@@ -951,8 +1105,8 @@ export const ClassDetailPage: React.FC = () => {
                                 >
                                     <CardContent className="p-5 space-y-3">
                                         <div className="flex items-start justify-between gap-3">
-                                            <div className="space-y-1">
-                                                <div className="flex items-center gap-2">
+                                            <div className="space-y-1 min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 flex-wrap">
                                                     {post.pinned && (
                                                         <Badge
                                                             variant="warning"
@@ -980,7 +1134,7 @@ export const ClassDetailPage: React.FC = () => {
                                                         onClick={() => handleTogglePin(post)}
                                                         className="text-xs text-slate-500 hover:text-amber-600 gap-1 h-8"
                                                     >
-                                                        <Pin className={`w-3.5 h-3.5 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
+                                                        <Pin className={`w-3.5 h-3.5 shrink-0 ${post.pinned ? "fill-amber-600 text-amber-600" : ""}`} />
                                                         <span>{post.pinned ? "Bỏ ghim" : "Ghim"}</span>
                                                     </Button>
                                                     <Button
@@ -989,7 +1143,7 @@ export const ClassDetailPage: React.FC = () => {
                                                         onClick={() => void handleDeletePost(post)}
                                                         className="text-xs text-slate-500 hover:text-rose-600 gap-1 h-8"
                                                     >
-                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                         <span>Xóa</span>
                                                     </Button>
                                                 </div>
@@ -1018,7 +1172,7 @@ export const ClassDetailPage: React.FC = () => {
                                     onClick={() => setActiveTab("ai-quiz")}
                                     className="gap-2 text-xs text-primary border-primary/30 hover:bg-primary/5"
                                 >
-                                    <Sparkles className="w-4 h-4" />
+                                    <Sparkles className="w-4 h-4 shrink-0" />
                                     Tạo Quiz AI từ tài liệu
                                 </Button>
                             )}
@@ -1026,7 +1180,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={() => setIsUploadOpen(true)}
                                 className="gap-2 text-xs"
                             >
-                                <UploadCloud className="w-4 h-4" />
+                                <UploadCloud className="w-4 h-4 shrink-0" />
                                 Tải tài liệu lên lớp
                             </Button>
                         </div>
@@ -1057,15 +1211,17 @@ export const ClassDetailPage: React.FC = () => {
                                     <tbody className="divide-y divide-slate-100">
                                         {materials.map((mat) => (
                                             <tr key={mat.id} className="hover:bg-slate-50/80 transition-colors">
-                                                <td className="py-3 px-4 font-semibold text-slate-900 flex items-center gap-2">
-                                                    <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
-                                                    <span className="truncate max-w-sm">{mat.fileName}</span>
+                                                <td className="py-3 px-4 font-semibold text-slate-900">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <Paperclip className="w-4 h-4 text-slate-400 shrink-0" />
+                                                        <span className="truncate max-w-sm min-w-0">{mat.fileName}</span>
+                                                    </div>
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-500">
-                                                    {mat.mimeType || "Tệp đính kèm"}
+                                                    {formatMimeTypeLabel(mat.mimeType)}
                                                 </td>
-                                                <td className="py-3 px-4 text-xs text-slate-500">
-                                                    {(mat.sizeBytes / (1024 * 1024)).toFixed(2)} MB
+                                                <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap tabular-nums">
+                                                    {formatFileSize(mat.sizeBytes)}
                                                 </td>
                                                 <td className="py-3 px-4 text-xs text-slate-600">
                                                     {mat.uploaderName}
@@ -1079,9 +1235,9 @@ export const ClassDetailPage: React.FC = () => {
                                                             type="button"
                                                             onClick={() => void handleDownloadMaterial(mat)}
                                                             disabled={downloadingMaterialId === mat.id}
-                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 whitespace-nowrap transition-colors disabled:opacity-50"
                                                         >
-                                                            <Download className="w-3.5 h-3.5" />
+                                                            <Download className="w-3.5 h-3.5 shrink-0" />
                                                             {downloadingMaterialId === mat.id ? "Đang tải..." : "Tải tệp"}
                                                         </button>
                                                         {isTeacher && (
@@ -1089,9 +1245,9 @@ export const ClassDetailPage: React.FC = () => {
                                                                 type="button"
                                                                 onClick={() => void handleDeleteMaterial(mat)}
                                                                 disabled={deletingMaterialId === mat.id}
-                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 whitespace-nowrap transition-colors disabled:opacity-50"
                                                             >
-                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                                 {deletingMaterialId === mat.id ? "Đang xóa..." : "Xóa"}
                                                             </button>
                                                         )}
@@ -1114,18 +1270,18 @@ export const ClassDetailPage: React.FC = () => {
                     <Card className="lg:col-span-5 border-slate-200 shadow-sm h-fit">
                         <CardHeader className="pb-3 border-b border-slate-100">
                             <div className="flex items-center justify-between gap-2">
-                                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                    <Sparkles className="w-4 h-4 text-primary" />
-                                    Tạo Quiz AI từ Tài liệu lớp
+                                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0 flex-1">
+                                    <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                                    <span>Tạo Quiz AI từ Tài liệu lớp</span>
                                 </CardTitle>
                                 <Button
                                     type="button"
                                     size="sm"
                                     variant="outline"
                                     onClick={() => setIsUploadOpen(true)}
-                                    className="h-7 text-xs gap-1"
+                                    className="h-7 text-xs gap-1 shrink-0"
                                 >
-                                    <UploadCloud className="w-3.5 h-3.5" />
+                                    <UploadCloud className="w-3.5 h-3.5 shrink-0" />
                                     Tải tài liệu
                                 </Button>
                             </div>
@@ -1134,6 +1290,17 @@ export const ClassDetailPage: React.FC = () => {
                             </p>
                         </CardHeader>
                         <CardContent className="pt-4 space-y-4">
+                            {quickQuizJob.isLoading ? (
+                                <QuizLivePreview
+                                    stageMessage={quickQuizJob.stageMessage}
+                                    progressText={quickQuizJob.progressText}
+                                    items={quickQuizJob.streamedItems}
+                                    completedCount={quickQuizJob.completedCount}
+                                    totalExpected={quickQuizJob.totalExpected ?? (Number(quickQuizCount) || 10)}
+                                    onCancel={quickQuizJob.cancel}
+                                />
+                            ) : (
+                            <>
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between">
                                     <label className="text-xs font-semibold text-slate-700">
@@ -1174,7 +1341,7 @@ export const ClassDetailPage: React.FC = () => {
                                             onClick={() => setIsUploadOpen(true)}
                                             className="text-xs gap-1.5"
                                         >
-                                            <UploadCloud className="w-3.5 h-3.5" />
+                                            <UploadCloud className="w-3.5 h-3.5 shrink-0" />
                                             Tải tài liệu lên lớp
                                         </Button>
                                     </div>
@@ -1194,25 +1361,19 @@ export const ClassDetailPage: React.FC = () => {
                                                     <input
                                                         type="checkbox"
                                                         checked={checked}
-                                                        onChange={(e) => {
-                                                            setQuickQuizMaterialIds((prev) =>
+                                                        onChange={(e) =>
+                                                            handleToggleQuickQuizMaterial(
+                                                                mat.id,
                                                                 e.target.checked
-                                                                    ? [...prev, mat.id]
-                                                                    : prev.filter((id) => id !== mat.id)
-                                                            );
-                                                            if (e.target.checked && !quickQuizTitle.trim()) {
-                                                                setQuickQuizTitle(
-                                                                    `Quiz - ${mat.fileName.replace(/\.[^.]+$/, "")}`
-                                                                );
-                                                            }
-                                                        }}
+                                                            )
+                                                        }
                                                         disabled={isGeneratingQuickQuiz}
                                                         className="rounded text-primary focus:ring-primary h-3.5 w-3.5 shrink-0"
                                                     />
                                                     <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                    <span className="truncate flex-1">{mat.fileName}</span>
-                                                    <span className="text-[10px] text-slate-400 shrink-0">
-                                                        {(mat.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                                                    <span className="truncate min-w-0 flex-1">{mat.fileName}</span>
+                                                    <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap tabular-nums">
+                                                        {formatFileSize(mat.sizeBytes)}
                                                     </span>
                                                 </label>
                                             );
@@ -1283,22 +1444,24 @@ export const ClassDetailPage: React.FC = () => {
                                 disabled={isGeneratingQuickQuiz || quickQuizMaterialIds.length === 0}
                                 className="w-full gap-2 text-xs"
                             >
-                                <Sparkles className="w-4 h-4" />
+                                <Sparkles className="w-4 h-4 shrink-0" />
                                 {isGeneratingQuickQuiz
-                                    ? "AI đang trích xuất & tạo Quiz..."
+                                    ? "Đang chuẩn bị tài liệu lớp..."
                                     : "Tạo bộ câu hỏi Quiz bằng AI"}
                             </Button>
+                            </>
+                            )}
                         </CardContent>
                     </Card>
 
                     {/* Cột phải: Ngân hàng Quiz đã tạo để giao bài kiểm tra */}
                     <Card className="lg:col-span-7 border-slate-200 shadow-sm">
                         <CardHeader className="pb-3 border-b border-slate-100">
-                            <div className="flex items-center justify-between gap-2">
-                                <div>
+                            <div className="flex items-start sm:items-center justify-between gap-3">
+                                <div className="min-w-0 flex-1">
                                     <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                                        <BrainCircuit className="w-4 h-4 text-primary" />
-                                        Ngân hàng bộ câu hỏi Quiz
+                                        <BrainCircuit className="w-4 h-4 text-primary shrink-0" />
+                                        <span className="truncate">Ngân hàng bộ câu hỏi Quiz</span>
                                     </CardTitle>
                                     <p className="text-xs text-slate-500 mt-1">
                                         Chọn bộ câu hỏi Quiz để tạo bài kiểm tra định thời cho sinh viên trong lớp.
@@ -1310,9 +1473,12 @@ export const ClassDetailPage: React.FC = () => {
                                     variant="outline"
                                     onClick={() => void fetchAvailableQuizzes()}
                                     disabled={isLoadingQuizzes}
-                                    className="h-8 text-xs"
+                                    className="h-8 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                                 >
-                                    Làm mới
+                                    <RefreshCw
+                                        className={`w-3.5 h-3.5 shrink-0 ${isLoadingQuizzes ? "animate-spin" : ""}`}
+                                    />
+                                    <span>Làm mới</span>
                                 </Button>
                             </div>
                         </CardHeader>
@@ -1326,18 +1492,29 @@ export const ClassDetailPage: React.FC = () => {
                                     description="Hãy chọn tài liệu lớp ở khung bên trái để AI tự động tạo bộ câu hỏi Quiz đầu tiên."
                                 />
                             ) : (
-                                <div className="space-y-3">
+                                <div className="flex flex-col gap-3">
                                     {availableQuizzes.map((quiz) => (
                                         <div
                                             key={quiz.id}
-                                            className="p-4 rounded-xl border border-slate-200 hover:border-primary/40 bg-white transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                            className="p-4 rounded-xl border border-slate-200 hover:border-primary/40 hover:shadow-sm bg-white transition-all"
                                         >
-                                            <div className="space-y-1 min-w-0">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <h4 className="font-bold text-sm text-slate-900 truncate">
-                                                        {quiz.title}
-                                                    </h4>
-                                                    <Badge variant="outline" className="text-[11px] font-semibold">
+                                            <div className="flex items-baseline justify-between gap-3">
+                                                <h4
+                                                    title={quiz.title}
+                                                    className="font-bold text-sm text-slate-900 truncate min-w-0 flex-1"
+                                                >
+                                                    {quiz.title}
+                                                </h4>
+                                                <span className="text-xs text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
+                                                    Tạo ngày {formatDate(quiz.createdAt)}
+                                                </span>
+                                            </div>
+                                            <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-slate-100">
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                                    >
                                                         {quiz.questionCount} câu
                                                     </Badge>
                                                     <Badge
@@ -1348,7 +1525,7 @@ export const ClassDetailPage: React.FC = () => {
                                                                 ? "warning"
                                                                 : "success"
                                                         }
-                                                        className="text-[11px] font-semibold"
+                                                        className="text-[11px] font-semibold whitespace-nowrap shrink-0"
                                                     >
                                                         {quiz.difficulty === "EASY"
                                                             ? "Dễ"
@@ -1357,31 +1534,54 @@ export const ClassDetailPage: React.FC = () => {
                                                             : "Khó"}
                                                     </Badge>
                                                 </div>
-                                                <p className="text-xs text-slate-500">
-                                                    Tạo ngày {formatDate(quiz.createdAt)}
-                                                </p>
-                                            </div>
-                                            <div className="flex items-center gap-2 shrink-0">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => void handleDeleteQuiz(quiz)}
-                                                    disabled={deletingQuizId === quiz.id}
-                                                    className="h-8 text-xs text-rose-600 hover:bg-rose-50"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5 mr-1" />
-                                                    {deletingQuizId === quiz.id ? "Đang xóa..." : "Xóa"}
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    onClick={() => void handleOpenCreateTestWithQuiz(quiz)}
-                                                    className="h-8 text-xs gap-1.5"
-                                                >
-                                                    <Clock className="w-3.5 h-3.5" />
-                                                    Tạo bài kiểm tra
-                                                </Button>
+                                                <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto shrink-0 max-w-full">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        title="Xem chi tiết bộ câu hỏi"
+                                                        onClick={() => void handleOpenPreviewQuiz(quiz)}
+                                                        className="h-8 px-2.5 text-xs font-medium rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Xem</span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        title="Chỉnh sửa bộ câu hỏi"
+                                                        onClick={() => handleOpenEditQuiz(quiz)}
+                                                        className="h-8 px-2.5 text-xs font-medium rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
+                                                    >
+                                                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Sửa</span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        title="Xóa bộ câu hỏi"
+                                                        onClick={() => void handleDeleteQuiz(quiz)}
+                                                        disabled={deletingQuizId === quiz.id}
+                                                        className="h-8 px-2.5 text-xs font-medium rounded-lg inline-flex items-center gap-1 whitespace-nowrap text-rose-600/90 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200/70"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>
+                                                            {deletingQuizId === quiz.id ? "Đang xóa..." : "Xóa"}
+                                                        </span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        title="Tạo bài kiểm tra từ bộ câu hỏi này"
+                                                        onClick={() => void handleOpenCreateTestWithQuiz(quiz)}
+                                                        className="h-8 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                                                    >
+                                                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Tạo bài kiểm tra</span>
+                                                    </Button>
+                                                </div>
                                             </div>
                                         </div>
                                     ))}
@@ -1398,10 +1598,10 @@ export const ClassDetailPage: React.FC = () => {
                     {isTeacher && (
                         <div className="flex justify-end">
                             <Button
-                                onClick={() => setIsCreateAssignmentOpen(true)}
+                                onClick={() => void handleOpenCreateAssignment()}
                                 className="gap-2 text-xs"
                             >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Giao bài tập mới
                             </Button>
                         </div>
@@ -1428,12 +1628,22 @@ export const ClassDetailPage: React.FC = () => {
                                         <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
                                             <div className="space-y-4">
                                             <div className="flex items-start justify-between gap-3">
-                                                <div className="space-y-1">
-                                                    <h3 className="font-bold text-base text-slate-900 line-clamp-1">
-                                                        {assign.title}
-                                                    </h3>
+                                                <div className="space-y-1 min-w-0 flex-1">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <h3 className="font-bold text-base text-slate-900 line-clamp-1">
+                                                            {assign.title}
+                                                        </h3>
+                                                        {assign.assignmentType === "QUIZ" && (
+                                                            <Badge variant="secondary" className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 border-indigo-200 whitespace-nowrap shrink-0">
+                                                                Quiz
+                                                            </Badge>
+                                                        )}
+                                                    </div>
                                                     <p className="text-xs text-slate-500">
                                                         Thang điểm tối đa: <strong>{assign.maxScore}</strong>
+                                                        {assign.assignmentType === "QUIZ" && assign.quizTitle && (
+                                                            <span className="ml-2 text-indigo-600">• {assign.quizTitle}</span>
+                                                        )}
                                                     </p>
                                                 </div>
 
@@ -1445,32 +1655,34 @@ export const ClassDetailPage: React.FC = () => {
                                                                 ? "success"
                                                                 : "secondary"
                                                         }
-                                                        className="shrink-0 text-xs"
+                                                        className="shrink-0 text-xs whitespace-nowrap"
                                                     >
                                                         {assign.mySubmissionStatus === "RETURNED" ||
                                                         assign.mySubmissionStatus === "GRADED"
                                                             ? "Đã chấm"
                                                             : assign.mySubmissionStatus === "SUBMITTED"
                                                             ? "Đã nộp"
-                                                            : "Mở lại nộp"}
+                                                            : "Được mở lại nộp"}
                                                     </Badge>
                                                 )}
                                             </div>
 
                                             <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                                                 <p className="flex items-center gap-1.5">
-                                                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                                                    <span>Hạn chót: <strong>{formatDateTime(assign.dueAt)}</strong></span>
-                                                    {isOverdue && (
-                                                        <span className="text-rose-600 font-bold ml-1">(Đã hết hạn)</span>
-                                                    )}
+                                                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                    <span className="min-w-0 flex-1">
+                                                        Hạn nộp: <strong>{formatDateTime(assign.dueAt)}</strong>
+                                                        {isOverdue && (
+                                                            <span className="text-rose-600 font-bold ml-1">(Đã quá hạn)</span>
+                                                        )}
+                                                    </span>
                                                 </p>
                                                 <p className="text-[11px] text-slate-500">
                                                     {assign.allowLate ? "Cho phép nộp muộn sau hạn" : "Khóa nộp bài khi hết hạn"}
                                                 </p>
                                                 {assign.attachmentCount !== undefined && assign.attachmentCount > 0 && (
                                                     <p className="flex items-center gap-1.5 text-[11px] text-primary font-medium pt-0.5">
-                                                        <Paperclip className="w-3 h-3" />
+                                                        <Paperclip className="w-3 h-3 shrink-0" />
                                                         <span>{assign.attachmentCount} tệp đính kèm đề bài</span>
                                                     </p>
                                                 )}
@@ -1483,9 +1695,9 @@ export const ClassDetailPage: React.FC = () => {
                                                         size="sm"
                                                         variant="ghost"
                                                         onClick={(e) => handleDeleteAssignment(assign, e)}
-                                                        className="text-xs text-rose-600 hover:bg-rose-50 h-8 px-2"
+                                                        className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-8 px-2"
                                                     >
-                                                        <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                         Xóa
                                                     </Button>
                                                 )}
@@ -1517,7 +1729,7 @@ export const ClassDetailPage: React.FC = () => {
                                 onClick={handleOpenCreateTest}
                                 className="gap-2 text-xs"
                             >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-4 h-4 shrink-0" />
                                 Tạo bài kiểm tra định thời
                             </Button>
                         </div>
@@ -1548,21 +1760,41 @@ export const ClassDetailPage: React.FC = () => {
                                     >
                                         <CardContent className="p-5 space-y-4">
                                             <div className="flex items-start justify-between gap-3">
-                                                <div className="space-y-1">
-                                                    <h3 className="font-bold text-base text-slate-900">
-                                                        {test.title}
-                                                    </h3>
+                                                <div className="space-y-1 min-w-0 flex-1">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <h3 className="font-bold text-base text-slate-900">
+                                                            {test.title}
+                                                        </h3>
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className={`text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                                                                test.testType === "ESSAY"
+                                                                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                    : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                            }`}
+                                                        >
+                                                            {test.testType === "ESSAY" ? "Tự luận" : "Trắc nghiệm"}
+                                                        </Badge>
+                                                    </div>
                                                     <p className="text-xs text-slate-500">
-                                                        Thời lượng: <strong>{test.durationMinutes} phút</strong> • Tối đa:{" "}
-                                                        <strong>{test.maxAttempts} lần làm</strong>
+                                                        {test.testType === "ESSAY" ? (
+                                                            <>
+                                                                Thang điểm: <strong>{test.maxScore ?? 10}</strong>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                Thời lượng: <strong>{test.durationMinutes} phút</strong> • Tối đa:{" "}
+                                                                <strong>{test.maxAttempts} lần làm</strong>
+                                                            </>
+                                                        )}
                                                     </p>
                                                 </div>
 
                                                 <Badge
                                                     variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
-                                                    className="text-xs font-semibold shrink-0"
+                                                    className="text-xs font-semibold shrink-0 whitespace-nowrap"
                                                 >
-                                                    {isOpening ? "Đang diễn ra" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
+                                                    {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
                                                 </Badge>
                                             </div>
 
@@ -1582,20 +1814,28 @@ export const ClassDetailPage: React.FC = () => {
                                                             size="sm"
                                                             variant="ghost"
                                                             onClick={(e) => handleDeleteTest(test.id, test.title, e)}
-                                                            className="text-xs text-rose-600 hover:bg-rose-50 h-8"
+                                                            className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-8"
                                                         >
-                                                            <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
                                                             Xóa
                                                         </Button>
 
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => navigate(`/tests/${test.id}/results`)}
+                                                            onClick={() =>
+                                                                navigate(
+                                                                    test.testType === "ESSAY" && test.assignmentId
+                                                                        ? `/assignments/${test.assignmentId}`
+                                                                        : `/tests/${test.id}/results`
+                                                                )
+                                                            }
                                                             className="text-xs gap-1.5 h-8 text-primary border-primary/20"
                                                         >
-                                                            <BarChart3 className="w-3.5 h-3.5" />
-                                                            Xem bảng điểm lớp
+                                                            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                                                            {test.testType === "ESSAY"
+                                                                ? "Xem bài nộp & Chấm điểm"
+                                                                : "Xem bảng điểm lớp"}
                                                         </Button>
                                                     </div>
                                                 ) : (
@@ -1603,11 +1843,23 @@ export const ClassDetailPage: React.FC = () => {
                                                         size="sm"
                                                         variant="default"
                                                         disabled={!isOpening}
-                                                        onClick={() => navigate(`/tests/${test.id}/take`)}
+                                                        onClick={() =>
+                                                            navigate(
+                                                                test.testType === "ESSAY" && test.assignmentId
+                                                                    ? `/assignments/${test.assignmentId}`
+                                                                    : `/tests/${test.id}/take`
+                                                            )
+                                                        }
                                                         className="w-full text-xs gap-1.5 h-8"
                                                     >
-                                                        <Play className="w-3.5 h-3.5" />
-                                                        {isOpening ? "Bắt đầu làm bài" : isUpcoming ? "Chưa đến giờ mở" : "Đã kết thúc"}
+                                                        <Play className="w-3.5 h-3.5 shrink-0" />
+                                                        {isOpening
+                                                            ? test.testType === "ESSAY"
+                                                                ? "Làm bài & Nộp bài"
+                                                                : "Bắt đầu làm bài"
+                                                            : isUpcoming
+                                                            ? "Chưa đến giờ mở"
+                                                            : "Đã kết thúc"}
                                                     </Button>
                                                 )}
                                             </div>
@@ -1628,8 +1880,8 @@ export const ClassDetailPage: React.FC = () => {
                         <div className="space-y-3 p-4 rounded-xl border border-amber-200 bg-amber-50/50">
                             <div className="flex items-center justify-between">
                                 <h3 className="font-bold text-sm text-amber-900 flex items-center gap-2">
-                                    <Clock className="w-4 h-4 text-amber-600" />
-                                    Yêu cầu tham gia chờ duyệt ({joinRequests.length})
+                                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                    <span>Yêu cầu tham gia chờ duyệt ({joinRequests.length})</span>
                                 </h3>
                             </div>
 
@@ -1639,18 +1891,18 @@ export const ClassDetailPage: React.FC = () => {
                                         key={req.id}
                                         className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
                                     >
-                                        <div>
-                                            <p className="font-semibold text-slate-900">{req.studentName}</p>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-semibold text-slate-900 truncate">{req.studentName}</p>
                                             <p className="text-xs text-slate-500">{req.studentEmail} • Gửi lúc: {formatDateTime(req.createdAt)}</p>
                                         </div>
-                                        <div className="flex items-center gap-2 self-end sm:self-auto">
+                                        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
                                             <Button
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={() => handleDecideRequest(req.id, "REJECTED")}
                                                 className="text-xs text-rose-600 hover:bg-rose-50 h-8 gap-1"
                                             >
-                                                <X className="w-3.5 h-3.5" />
+                                                <X className="w-3.5 h-3.5 shrink-0" />
                                                 Từ chối
                                             </Button>
                                             <Button
@@ -1659,7 +1911,7 @@ export const ClassDetailPage: React.FC = () => {
                                                 onClick={() => handleDecideRequest(req.id, "APPROVED")}
                                                 className="text-xs bg-emerald-600 hover:bg-emerald-700 h-8 gap-1"
                                             >
-                                                <Check className="w-3.5 h-3.5" />
+                                                <Check className="w-3.5 h-3.5 shrink-0" />
                                                 Duyệt vào lớp
                                             </Button>
                                         </div>
@@ -1673,8 +1925,8 @@ export const ClassDetailPage: React.FC = () => {
                     <div className="space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
-                                <Users className="w-5 h-5 text-primary" />
-                                Danh sách thành viên ({members.length})
+                                <Users className="w-5 h-5 text-primary shrink-0" />
+                                <span>Danh sách thành viên ({members.length})</span>
                             </h3>
 
                             {isOwner && (
@@ -1682,9 +1934,9 @@ export const ClassDetailPage: React.FC = () => {
                                     size="sm"
                                     variant="outline"
                                     onClick={() => setIsAddCoTeacherOpen(true)}
-                                    className="text-xs gap-1.5 h-8 text-teal-700 border-teal-300 hover:bg-teal-50"
+                                    className="text-xs gap-1.5 h-8 text-teal-700 border-teal-300 hover:bg-teal-50 shrink-0"
                                 >
-                                    <UserPlus className="w-3.5 h-3.5" />
+                                    <UserPlus className="w-3.5 h-3.5 shrink-0" />
                                     Thêm đồng giảng dạy
                                 </Button>
                             )}
@@ -1712,7 +1964,7 @@ export const ClassDetailPage: React.FC = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
-                                            {members.map((mem) => {
+                                            {sortClassMembersByRole(members).map((mem) => {
                                                 const isMemOwner = mem.classRole === "OWNER_TEACHER";
                                                 const isMemCo = mem.classRole === "CO_TEACHER";
 
@@ -1727,12 +1979,12 @@ export const ClassDetailPage: React.FC = () => {
                                                         <td className="py-3 px-4 text-xs">
                                                             <Badge
                                                                 variant={isMemOwner ? "default" : isMemCo ? "secondary" : "outline"}
-                                                                className="text-[11px]"
+                                                                className="text-[11px] whitespace-nowrap"
                                                             >
                                                                 {isMemOwner
-                                                                    ? "Giảng viên chủ nhiệm"
+                                                                    ? "Giảng viên phụ trách"
                                                                     : isMemCo
-                                                                    ? "Đồng giảng dạy"
+                                                                    ? "Giảng viên đồng giảng dạy"
                                                                     : "Sinh viên"}
                                                             </Badge>
                                                         </td>
@@ -1747,9 +1999,9 @@ export const ClassDetailPage: React.FC = () => {
                                                                         size="sm"
                                                                         variant="ghost"
                                                                         onClick={() => handleRemoveMember(mem)}
-                                                                        className="text-xs text-rose-600 hover:bg-rose-50 h-7 px-2"
+                                                                        className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-7 px-2"
                                                                     >
-                                                                        <UserMinus className="w-3.5 h-3.5 mr-1" />
+                                                                        <UserMinus className="w-3.5 h-3.5 shrink-0" />
                                                                         Gỡ
                                                                     </Button>
                                                                 )}
@@ -1867,8 +2119,8 @@ export const ClassDetailPage: React.FC = () => {
                                 </p>
                             </div>
                             {uploadFile && (
-                                <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate">
-                                    {uploadFile.name} ({(uploadFile.size / (1024 * 1024)).toFixed(2)} MB)
+                                <p className="text-xs font-semibold text-slate-800 bg-slate-100 p-2 rounded truncate tabular-nums">
+                                    {uploadFile.name} ({formatFileSize(uploadFile.size)})
                                 </p>
                             )}
                         </div>
@@ -1896,7 +2148,7 @@ export const ClassDetailPage: React.FC = () => {
 
             {/* Create Assignment Modal */}
             <Dialog open={isCreateAssignmentOpen} onOpenChange={setIsCreateAssignmentOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900">
                             Tạo bài tập mới cho lớp
@@ -1904,6 +2156,203 @@ export const ClassDetailPage: React.FC = () => {
                     </DialogHeader>
 
                     <form onSubmit={handleCreateAssignment} className="space-y-4 py-2">
+                        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 border border-slate-200">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setAssignMode("ESSAY");
+                                    if (
+                                        selectedAssignQuizId &&
+                                        availableQuizzes.some(
+                                            (q) => q.id === selectedAssignQuizId && q.title === assignTitle
+                                        )
+                                    ) {
+                                        setAssignTitle("");
+                                    }
+                                }}
+                                disabled={isSavingAssignment}
+                                className={`py-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
+                                    assignMode === "ESSAY"
+                                        ? "bg-white text-slate-900 shadow-sm"
+                                        : "text-slate-600 hover:text-slate-900"
+                                }`}
+                            >
+                                Tự luận (Viết / Nộp tệp)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setAssignMode("QUIZ")}
+                                disabled={isSavingAssignment}
+                                className={`py-1.5 px-3 rounded-md text-xs font-semibold transition-colors ${
+                                    assignMode === "QUIZ"
+                                        ? "bg-white text-slate-900 shadow-sm"
+                                        : "text-slate-600 hover:text-slate-900"
+                                }`}
+                            >
+                                Trắc nghiệm (Quiz)
+                            </button>
+                        </div>
+
+                        {assignMode === "QUIZ" && (
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                    <label className="text-xs font-semibold text-slate-700">
+                                        Chọn bộ câu hỏi Quiz <span className="text-rose-500">*</span>
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsQuickQuizOpen((prev) => !prev)}
+                                        disabled={isSavingAssignment || isGeneratingQuickQuiz}
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline whitespace-nowrap disabled:opacity-50"
+                                    >
+                                        <Sparkles className="w-3 h-3 shrink-0" />
+                                        {isQuickQuizOpen ? "Đóng tạo Quiz" : "+ Tạo Quiz từ Tài liệu lớp"}
+                                    </button>
+                                </div>
+                                <select
+                                    value={selectedAssignQuizId}
+                                    onChange={(e) => {
+                                        const qid = e.target.value ? Number(e.target.value) : "";
+                                        setSelectedAssignQuizId(qid);
+                                        const matched = availableQuizzes.find((q) => q.id === qid);
+                                        if (matched) setAssignTitle(matched.title);
+                                    }}
+                                    className="w-full text-sm rounded-lg border border-slate-200 p-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50 disabled:bg-slate-50"
+                                    required
+                                    disabled={isSavingAssignment || isLoadingQuizzes || availableQuizzes.length === 0}
+                                >
+                                    {isLoadingQuizzes ? (
+                                        <option value="">Đang tải danh sách bộ câu hỏi...</option>
+                                    ) : availableQuizzes.length === 0 ? (
+                                        <option value="">Chưa có bộ câu hỏi Quiz nào</option>
+                                    ) : (
+                                        <>
+                                            <option value="" disabled>
+                                                -- Chọn bộ câu hỏi Quiz --
+                                            </option>
+                                            {availableQuizzes.map((quiz) => (
+                                                <option key={quiz.id} value={quiz.id}>
+                                                    {quiz.title} ({quiz.questionCount} câu - {getQuizDifficultyLabel(quiz.difficulty)})
+                                                </option>
+                                            ))}
+                                        </>
+                                    )}
+                                </select>
+                                {!isLoadingQuizzes && availableQuizzes.length === 0 && !isQuickQuizOpen && (
+                                    <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
+                                        <span className="min-w-0 flex-1">
+                                            Chưa có bộ câu hỏi Quiz nào. Bạn có thể tạo ngay từ <strong>Tài liệu lớp</strong>.
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsQuickQuizOpen(true)}
+                                            className="shrink-0 whitespace-nowrap font-semibold text-primary hover:underline"
+                                        >
+                                            Tạo Quiz ngay →
+                                        </button>
+                                    </div>
+                                )}
+
+                                {isQuickQuizOpen && (
+                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                                        <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+                                            <span>Tạo bộ câu hỏi Quiz từ Tài liệu lớp</span>
+                                        </p>
+                                        {quickQuizJob.isLoading ? (
+                                            <QuizLivePreview
+                                                compact
+                                                stageMessage={quickQuizJob.stageMessage}
+                                                progressText={quickQuizJob.progressText}
+                                                items={quickQuizJob.streamedItems}
+                                                completedCount={quickQuizJob.completedCount}
+                                                totalExpected={quickQuizJob.totalExpected ?? (Number(quickQuizCount) || 10)}
+                                                onCancel={quickQuizJob.cancel}
+                                            />
+                                        ) : materials.length === 0 ? (
+                                            <p className="text-[11px] text-slate-500">
+                                                Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên mục{" "}
+                                                <strong>Tài liệu lớp</strong> trước.
+                                            </p>
+                                        ) : (
+                                            <>
+                                                <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                                                    {materials.map((mat) => {
+                                                        const checked = quickQuizMaterialIds.includes(mat.id);
+                                                        return (
+                                                            <label
+                                                                key={mat.id}
+                                                                className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-0.5"
+                                                            >
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={checked}
+                                                                    onChange={(e) =>
+                                                                        handleToggleQuickQuizMaterial(
+                                                                            mat.id,
+                                                                            e.target.checked
+                                                                        )
+                                                                    }
+                                                                    disabled={isGeneratingQuickQuiz}
+                                                                    className="rounded text-primary focus:ring-primary h-3.5 w-3.5"
+                                                                />
+                                                                <span className="truncate">{mat.fileName}</span>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <Input
+                                                    value={quickQuizTitle}
+                                                    onChange={(e) => setQuickQuizTitle(e.target.value)}
+                                                    placeholder="Tiêu đề bộ câu hỏi Quiz..."
+                                                    disabled={isGeneratingQuickQuiz}
+                                                    className="h-8 text-xs bg-white"
+                                                />
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <Input
+                                                        type="number"
+                                                        min={1}
+                                                        max={50}
+                                                        value={quickQuizCount}
+                                                        onChange={(e) => setQuickQuizCount(Number(e.target.value))}
+                                                        disabled={isGeneratingQuickQuiz}
+                                                        className="h-8 text-xs bg-white"
+                                                        placeholder="Số câu"
+                                                    />
+                                                    <select
+                                                        value={quickQuizDifficulty}
+                                                        onChange={(e) =>
+                                                            setQuickQuizDifficulty(
+                                                                e.target.value as "EASY" | "MEDIUM" | "HARD"
+                                                            )
+                                                        }
+                                                        disabled={isGeneratingQuickQuiz}
+                                                        className="h-8 text-xs rounded-lg border border-slate-200 px-2 bg-white"
+                                                    >
+                                                        <option value="EASY">Dễ</option>
+                                                        <option value="MEDIUM">Trung bình</option>
+                                                        <option value="HARD">Khó</option>
+                                                    </select>
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() => void handleGenerateQuizFromClassMaterials()}
+                                                    disabled={isGeneratingQuickQuiz || quickQuizMaterialIds.length === 0}
+                                                    className="w-full h-8 text-xs gap-1.5"
+                                                >
+                                                    <Sparkles className="w-3.5 h-3.5" />
+                                                    {isGeneratingQuickQuiz
+                                                        ? "Đang chuẩn bị tài liệu lớp..."
+                                                        : "Tạo Quiz bằng AI ngay"}
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
                                 Tiêu đề bài tập <span className="text-rose-500">*</span>
@@ -1911,25 +2360,25 @@ export const ClassDetailPage: React.FC = () => {
                             <Input
                                 value={assignTitle}
                                 onChange={(e) => setAssignTitle(e.target.value)}
-                                placeholder="Ví dụ: Bài tập tuần 3: Lập trình Socket TCP"
+                                placeholder={
+                                    assignMode === "QUIZ"
+                                        ? "Ví dụ: Bài tập trắc nghiệm chương 1"
+                                        : "Ví dụ: Bài tập tuần 3: Lập trình Socket TCP"
+                                }
                                 required
                                 disabled={isSavingAssignment}
                             />
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700">
-                                Yêu cầu & Hướng dẫn làm bài
-                            </label>
-                            <textarea
-                                value={assignInstructions}
-                                onChange={(e) => setAssignInstructions(e.target.value)}
-                                placeholder="Mô tả chi tiết nội dung, định dạng tệp nộp, tiêu chí chấm..."
-                                rows={3}
-                                className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
-                                disabled={isSavingAssignment}
-                            />
-                        </div>
+                        <InstructionEditor
+                            id="assignment-instructions-editor"
+                            label="Yêu cầu & Hướng dẫn làm bài"
+                            value={assignInstructions}
+                            onChange={setAssignInstructions}
+                            placeholder="Mô tả chi tiết nội dung, định dạng tệp nộp, tiêu chí chấm..."
+                            disabled={isSavingAssignment}
+                            templateText={ASSIGNMENT_INSTRUCTION_TEMPLATE}
+                        />
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
@@ -1958,6 +2407,7 @@ export const ClassDetailPage: React.FC = () => {
                             </div>
                         </div>
 
+                        {assignMode === "ESSAY" && (
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
                                 Tệp đính kèm đề bài (tùy chọn)
@@ -1974,15 +2424,16 @@ export const ClassDetailPage: React.FC = () => {
                                     {assignFiles.map((file, idx) => (
                                         <li
                                             key={`${file.name}-${idx}`}
-                                            className="flex items-center gap-1.5 text-[11px] text-slate-600"
+                                            className="flex items-center gap-1.5 text-[11px] text-slate-600 min-w-0"
                                         >
                                             <Paperclip className="w-3 h-3 text-slate-400 shrink-0" />
-                                            <span className="truncate">{file.name}</span>
+                                            <span className="truncate min-w-0 flex-1">{file.name}</span>
                                         </li>
                                     ))}
                                 </ul>
                             )}
                         </div>
+                        )}
 
                         <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
                             <input
@@ -2018,7 +2469,7 @@ export const ClassDetailPage: React.FC = () => {
 
             {/* Create Test Modal */}
             <Dialog open={isCreateTestOpen} onOpenChange={setIsCreateTestOpen}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-slate-900">
                             Tạo bài kiểm tra định thời
@@ -2100,7 +2551,7 @@ export const ClassDetailPage: React.FC = () => {
                                         </option>
                                         {availableQuizzes.map((quiz) => (
                                             <option key={quiz.id} value={quiz.id}>
-                                                {quiz.title} ({quiz.questionCount} câu - {quiz.difficulty})
+                                                {quiz.title} ({quiz.questionCount} câu - {getQuizDifficultyLabel(quiz.difficulty)})
                                             </option>
                                         ))}
                                     </>
@@ -2127,9 +2578,19 @@ export const ClassDetailPage: React.FC = () => {
                                         <Sparkles className="w-3.5 h-3.5 text-primary" />
                                         Tạo bộ câu hỏi Quiz từ Tài liệu lớp
                                     </p>
-                                    {materials.length === 0 ? (
+                                    {quickQuizJob.isLoading ? (
+                                        <QuizLivePreview
+                                            compact
+                                            stageMessage={quickQuizJob.stageMessage}
+                                            progressText={quickQuizJob.progressText}
+                                            items={quickQuizJob.streamedItems}
+                                            completedCount={quickQuizJob.completedCount}
+                                            totalExpected={quickQuizJob.totalExpected ?? (Number(quickQuizCount) || 10)}
+                                            onCancel={quickQuizJob.cancel}
+                                        />
+                                    ) : materials.length === 0 ? (
                                         <p className="text-[11px] text-slate-500">
-                                            Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên tab{" "}
+                                            Lớp học chưa có tài liệu nào. Vui lòng tải tài liệu lên mục{" "}
                                             <strong>Tài liệu lớp</strong> trước.
                                         </p>
                                     ) : (
@@ -2145,22 +2606,16 @@ export const ClassDetailPage: React.FC = () => {
                                                             <input
                                                                 type="checkbox"
                                                                 checked={checked}
-                                                                onChange={(e) => {
-                                                                    setQuickQuizMaterialIds((prev) =>
+                                                                onChange={(e) =>
+                                                                    handleToggleQuickQuizMaterial(
+                                                                        mat.id,
                                                                         e.target.checked
-                                                                            ? [...prev, mat.id]
-                                                                            : prev.filter((id) => id !== mat.id)
-                                                                    );
-                                                                    if (e.target.checked && !quickQuizTitle.trim()) {
-                                                                        setQuickQuizTitle(
-                                                                            `Quiz - ${mat.fileName.replace(/\.[^.]+$/, "")}`
-                                                                        );
-                                                                    }
-                                                                }}
+                                                                    )
+                                                                }
                                                                 disabled={isGeneratingQuickQuiz}
-                                                                className="rounded text-primary focus:ring-primary h-3.5 w-3.5"
+                                                                className="rounded text-primary focus:ring-primary h-3.5 w-3.5 shrink-0"
                                                             />
-                                                            <span className="truncate">{mat.fileName}</span>
+                                                            <span className="truncate min-w-0 flex-1">{mat.fileName}</span>
                                                         </label>
                                                     );
                                                 })}
@@ -2205,9 +2660,9 @@ export const ClassDetailPage: React.FC = () => {
                                                 disabled={isGeneratingQuickQuiz || quickQuizMaterialIds.length === 0}
                                                 className="w-full h-8 text-xs gap-1.5"
                                             >
-                                                <Sparkles className="w-3.5 h-3.5" />
+                                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                                 {isGeneratingQuickQuiz
-                                                    ? "AI đang trích xuất & tạo Quiz..."
+                                                    ? "Đang chuẩn bị tài liệu lớp..."
                                                     : "Tạo Quiz bằng AI ngay"}
                                             </Button>
                                         </>
@@ -2236,19 +2691,15 @@ export const ClassDetailPage: React.FC = () => {
 
                         {testMode === "ESSAY" && (
                             <>
-                                <div className="space-y-1.5">
-                                    <label className="text-xs font-semibold text-slate-700">
-                                        Đề bài & Hướng dẫn làm bài
-                                    </label>
-                                    <textarea
-                                        value={essayTestInstructions}
-                                        onChange={(e) => setEssayTestInstructions(e.target.value)}
-                                        placeholder="Nhập nội dung câu hỏi tự luận, yêu cầu trình bày, định dạng tệp nộp..."
-                                        rows={3}
-                                        className="w-full text-sm rounded-lg border border-slate-200 p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50"
-                                        disabled={isSavingTest}
-                                    />
-                                </div>
+                                <InstructionEditor
+                                    id="essay-test-instructions-editor"
+                                    label="Đề bài & Hướng dẫn làm bài"
+                                    value={essayTestInstructions}
+                                    onChange={setEssayTestInstructions}
+                                    placeholder="Nhập nội dung câu hỏi tự luận, yêu cầu trình bày, định dạng tệp nộp..."
+                                    disabled={isSavingTest}
+                                    templateText={ESSAY_TEST_INSTRUCTION_TEMPLATE}
+                                />
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-1">
@@ -2402,7 +2853,7 @@ export const ClassDetailPage: React.FC = () => {
 
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">
-                                ID Giảng viên (User ID) <span className="text-rose-500">*</span>
+                                Mã giảng viên <span className="text-rose-500">*</span>
                             </label>
                             <Input
                                 type="number"
@@ -2434,6 +2885,183 @@ export const ClassDetailPage: React.FC = () => {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/* Quiz Preview Modal */}
+            <Dialog open={isPreviewQuizOpen} onOpenChange={setIsPreviewQuizOpen}>
+                <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col">
+                    <DialogHeader className="shrink-0 border-b border-slate-100 pb-3 mb-0">
+                        <DialogTitle className="text-lg font-bold text-slate-900 pr-6">
+                            {previewQuizDetail?.title || previewQuizSummary?.title || "Chi tiết bộ câu hỏi Quiz"}
+                        </DialogTitle>
+                        {(previewQuizDetail || previewQuizSummary) && (
+                            <div className="flex items-center gap-2 pt-1.5 flex-wrap">
+                                <Badge variant="outline" className="text-xs font-semibold">
+                                    {previewQuizDetail?.questions.length ?? previewQuizSummary?.questionCount ?? 0} câu hỏi
+                                </Badge>
+                                <Badge
+                                    variant={
+                                        (previewQuizDetail?.difficulty ?? previewQuizSummary?.difficulty) === "HARD"
+                                            ? "danger"
+                                            : (previewQuizDetail?.difficulty ?? previewQuizSummary?.difficulty) === "MEDIUM"
+                                            ? "warning"
+                                            : "success"
+                                    }
+                                    className="text-xs font-semibold"
+                                >
+                                    {getQuizDifficultyLabel(
+                                        previewQuizDetail?.difficulty ?? previewQuizSummary?.difficulty
+                                    )}
+                                </Badge>
+                                {previewQuizSummary?.createdAt && (
+                                    <span className="text-xs text-slate-500">
+                                        Tạo ngày {formatDate(previewQuizSummary.createdAt)}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </DialogHeader>
+
+                    <div className="flex-1 overflow-y-auto py-4 pr-1 space-y-4">
+                        {isLoadingPreviewQuiz ? (
+                            <LoadingState label="Đang tải danh sách câu hỏi Quiz..." />
+                        ) : previewQuizError ? (
+                            <ErrorBanner
+                                title="Không thể xem bộ câu hỏi Quiz"
+                                message={previewQuizError}
+                                onRetry={
+                                    previewQuizSummary
+                                        ? () => void handleOpenPreviewQuiz(previewQuizSummary)
+                                        : undefined
+                                }
+                            />
+                        ) : !previewQuizDetail || previewQuizDetail.questions.length === 0 ? (
+                            <EmptyState
+                                icon={<BrainCircuit className="w-10 h-10 text-slate-300" />}
+                                title="Bộ câu hỏi chưa có dữ liệu"
+                                description="Không tìm thấy câu hỏi nào trong bộ Quiz này."
+                            />
+                        ) : (
+                            <>
+                                {!previewQuizHasAnswers && (
+                                    <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                                        <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                                        <div className="space-y-0.5">
+                                            <p className="font-semibold">
+                                                Backend đang chạy phiên bản cũ nên chưa hiển thị đáp án đúng và giải thích.
+                                            </p>
+                                            <p className="text-amber-800">
+                                                Vui lòng khởi động lại tiến trình Backend để kích hoạt API xem trước đáp án (/quizzes/&#123;id&#125;/preview).
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                                {previewQuizDetail.questions.map((question, idx) => (
+                                <div
+                                    key={question.id}
+                                    className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+                                >
+                                    <div className="flex items-start gap-2.5">
+                                        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-blue-50 px-1.5 text-xs font-bold text-primary shrink-0">
+                                            {question.position || idx + 1}
+                                        </span>
+                                        <p className="text-sm font-semibold text-slate-900 leading-relaxed">
+                                            {question.content}
+                                        </p>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-2 pl-8">
+                                        {question.options.map((opt) => {
+                                            const isCorrect = opt.correct === true;
+                                            return (
+                                                <div
+                                                    key={opt.id}
+                                                    className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                                                        isCorrect
+                                                            ? "border-emerald-300 bg-emerald-50/70 text-emerald-950 font-medium"
+                                                            : "border-slate-200 bg-slate-50/50 text-slate-700"
+                                                    }`}
+                                                >
+                                                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                                                        <span
+                                                            className={`font-bold shrink-0 ${
+                                                                isCorrect ? "text-emerald-700" : "text-slate-500"
+                                                            }`}
+                                                        >
+                                                            {opt.label}.
+                                                        </span>
+                                                        <span className="leading-relaxed">{opt.content}</span>
+                                                    </div>
+                                                    {isCorrect && (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
+                                                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                                            <span>Đáp án đúng</span>
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {question.explanation && (
+                                        <div className="ml-8 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2 text-xs text-slate-700 leading-relaxed">
+                                            <span className="font-semibold text-primary">Giải thích: </span>
+                                            {question.explanation}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                            </>
+                        )}
+                    </div>
+
+                    <DialogFooter className="shrink-0 border-t border-slate-100 pt-3">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsPreviewQuizOpen(false)}
+                        >
+                            Đóng
+                        </Button>
+                        {previewQuizSummary && (
+                            <>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        const targetQuiz = previewQuizSummary;
+                                        setIsPreviewQuizOpen(false);
+                                        handleOpenEditQuiz(targetQuiz);
+                                    }}
+                                    className="gap-1.5"
+                                >
+                                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Chỉnh sửa</span>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={() => {
+                                        const targetQuiz = previewQuizSummary;
+                                        setIsPreviewQuizOpen(false);
+                                        void handleOpenCreateTestWithQuiz(targetQuiz);
+                                    }}
+                                    className="gap-1.5"
+                                >
+                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Tạo bài kiểm tra từ bộ này</span>
+                                </Button>
+                            </>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Quiz Edit Modal */}
+            <QuizEditModal
+                open={isEditQuizOpen}
+                onOpenChange={setIsEditQuizOpen}
+                quiz={editingQuizSummary}
+                onSaved={handleQuizUpdated}
+            />
         </div>
     );
 };

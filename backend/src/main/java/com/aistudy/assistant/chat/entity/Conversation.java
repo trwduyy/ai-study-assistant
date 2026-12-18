@@ -36,6 +36,12 @@ public class Conversation extends BaseEntity {
     @JoinColumn(name = "class_id", unique = true)
     private Classroom classroom;
 
+    @Column(name = "administrative_class", length = 50)
+    private String administrativeClass;
+
+    @Column(name = "administrative_class_key", unique = true, length = 64)
+    private String administrativeClassKey;
+
     @Column(name = "direct_key", unique = true, length = 64)
     private String directKey;
 }

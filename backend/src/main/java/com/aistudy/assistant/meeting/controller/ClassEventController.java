@@ -46,11 +46,12 @@ public class ClassEventController {
     private final ClassEventService classEventService;
 
     @PostMapping("/classes/{id}/events")
-    @Operation(summary = "Giảng viên tạo sự kiện lớp học / kiểm tra / cuộc họp")
+    @Operation(summary = "Giảng viên tạo sự kiện lớp học / kiểm tra / cuộc họp (hỗ trợ tự tạo link Google Meet & Idempotency-Key)")
     public ResponseEntity<ApiResponse<ClassEventResponse>> createClassEvent(
             @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody CreateClassEventRequest request) {
-        ClassEventResponse response = classEventService.createClassEvent(id, request);
+        ClassEventResponse response = classEventService.createClassEvent(id, request, idempotencyKey);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.success(response));
@@ -68,7 +69,7 @@ public class ClassEventController {
     }
 
     @PutMapping("/events/{id}")
-    @Operation(summary = "Giảng viên sửa sự kiện lớp học (kiểm tra version hoặc header If-Match)")
+    @Operation(summary = "Giảng viên sửa sự kiện lớp học (kiểm tra version hoặc header If-Match; đồng bộ Google Meet nếu có)")
     public ResponseEntity<ApiResponse<ClassEventResponse>> updateClassEvent(
             @PathVariable Long id,
             @Valid @RequestBody UpdateClassEventRequest request,
@@ -79,7 +80,7 @@ public class ClassEventController {
     }
 
     @DeleteMapping("/events/{id}")
-    @Operation(summary = "Giảng viên hủy sự kiện lớp học (chuyển status = CANCELLED)")
+    @Operation(summary = "Giảng viên hủy sự kiện lớp học (chuyển status = CANCELLED và hủy trên Google Calendar nếu có)")
     public ResponseEntity<ApiResponse<Void>> cancelClassEvent(@PathVariable Long id) {
         classEventService.cancelClassEvent(id);
         return ResponseEntity.ok(ApiResponse.success(null));

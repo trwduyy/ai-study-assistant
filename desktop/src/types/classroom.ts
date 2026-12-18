@@ -3,6 +3,7 @@ export type ClassroomStatus = "OPEN" | "CLOSED" | "ARCHIVED";
 export type ClassMemberStatus = "ACTIVE" | "LEFT" | "REMOVED";
 export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type SubmissionStatus = "SUBMITTED" | "GRADED" | "RETURNED" | "REOPENED";
+export type AssignmentType = "ESSAY" | "QUIZ";
 
 // =============================================================================
 // Classroom Interfaces
@@ -20,7 +21,7 @@ export interface Classroom {
     status: ClassroomStatus;
     ownerId: number;
     ownerName: string;
-    myClassRole: ClassRole;
+    myClassRole: ClassRole | null;
     memberCount: number;
     version: number;
     createdAt: string;
@@ -30,10 +31,11 @@ export interface Classroom {
 export interface CreateClassroomRequest {
     name: string;
     description?: string;
-    subject: string;
+    subject?: string;
     avatarUrl?: string;
     startAt?: string;
     endAt?: string;
+    ownerId?: number;
 }
 
 export interface UpdateClassroomRequest {
@@ -154,6 +156,9 @@ export interface Assignment {
     creatorId: number;
     title: string;
     instructions: string;
+    assignmentType?: AssignmentType;
+    quizId?: number | null;
+    quizTitle?: string | null;
     maxScore: number;
     openAt: string;
     dueAt: string;
@@ -169,6 +174,9 @@ export interface AssignmentSummary {
     id: number;
     classId: number;
     title: string;
+    assignmentType?: AssignmentType;
+    quizId?: number | null;
+    quizTitle?: string | null;
     maxScore: number;
     openAt: string;
     dueAt: string;
@@ -183,6 +191,8 @@ export interface AssignmentSummary {
 export interface CreateAssignmentRequest {
     title: string;
     instructions: string;
+    assignmentType?: AssignmentType;
+    quizId?: number;
     maxScore: number;
     openAt: string;
     dueAt: string;
@@ -254,15 +264,54 @@ export interface ReopenSubmissionRequest {
     version?: number;
 }
 
+export interface StartAssignmentQuizResponse {
+    attemptId: number;
+    assignmentId: number;
+    quizId: number;
+    quizTitle: string;
+    maxScore: number;
+    startedAt: string;
+    version: number;
+    questions: Array<{
+        questionId: number;
+        position: number;
+        content: string;
+        type: string;
+        options: Array<{
+            id: number;
+            label: string;
+            content: string;
+        }>;
+    }>;
+}
+
+export interface SubmitAssignmentQuizResultResponse {
+    submissionId: number;
+    attemptId: number;
+    assignmentId: number;
+    score: number;
+    maxScore: number;
+    correctCount: number;
+    totalQuestions: number;
+    late: boolean;
+    submittedAt: string;
+}
+
 // =============================================================================
 // Class Tests (Timed Quiz)
 // =============================================================================
 
+export type ClassTestType = "QUIZ" | "ESSAY";
+
 export interface ClassTest {
     id: number;
     classId: number;
-    quizId: number;
+    quizId: number | null;
+    testType?: ClassTestType;
     title: string;
+    instructions?: string | null;
+    maxScore?: number;
+    assignmentId?: number | null;
     startAt: string;
     endAt: string;
     durationMinutes: number;
@@ -273,8 +322,11 @@ export interface ClassTest {
 }
 
 export interface CreateClassTestRequest {
-    quizId: number;
+    testType?: ClassTestType;
+    quizId?: number;
     title: string;
+    instructions?: string;
+    maxScore?: number;
     startAt: string;
     endAt: string;
     durationMinutes: number;

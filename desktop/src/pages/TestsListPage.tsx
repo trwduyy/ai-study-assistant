@@ -21,7 +21,9 @@ import { Card, CardContent } from "../components/ui/card";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { PageHeader } from "../components/common/PageHeader";
 import { formatDateTime } from "../utils/dateFormat";
+import { getFriendlyErrorMessage } from "../utils/errorMessages";
 
 interface EnrichedTest extends ClassTest {
     className: string;
@@ -61,7 +63,7 @@ export const TestsListPage: React.FC = () => {
             setTests(flattened);
             setError(null);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách bài kiểm tra.");
+            setError(getFriendlyErrorMessage(err, "Không thể tải danh sách bài kiểm tra."));
         } finally {
             setIsLoading(false);
         }
@@ -77,19 +79,11 @@ export const TestsListPage: React.FC = () => {
     );
 
     return (
-        <div className="space-y-6 p-6 max-w-7xl mx-auto">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <FileText className="w-7 h-7 text-primary" />
-                        Danh sách Bài kiểm tra
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Quản lý và theo dõi các bài kiểm tra định thời trong các lớp học phần
-                    </p>
-                </div>
-            </div>
+        <div className="space-y-6">
+            <PageHeader
+                title="Bài kiểm tra"
+                description="Quản lý và theo dõi các bài kiểm tra định thời trong các lớp học phần."
+            />
 
             {/* Search */}
             <div className="relative w-full sm:w-80">
@@ -133,14 +127,14 @@ export const TestsListPage: React.FC = () => {
                             >
                                 <CardContent className="p-5 space-y-3">
                                     <div className="flex items-start justify-between gap-2">
-                                        <Badge variant="outline" className="text-xs text-slate-600 bg-slate-50 truncate max-w-[200px]">
+                                        <Badge variant="outline" className="text-xs text-slate-600 bg-slate-50 truncate max-w-[200px] min-w-0">
                                             {test.className}
                                         </Badge>
                                         <Badge
                                             variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
-                                            className="text-[11px] font-semibold shrink-0"
+                                            className="text-[11px] font-semibold shrink-0 whitespace-nowrap"
                                         >
-                                            {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã đóng"}
+                                            {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
                                         </Badge>
                                     </div>
 
@@ -156,23 +150,23 @@ export const TestsListPage: React.FC = () => {
                                     <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-600 space-y-1">
                                         <p className="flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                            <span>Mở: {formatDateTime(start)}</span>
+                                            <span className="min-w-0 flex-1">Mở: {formatDateTime(start)}</span>
                                         </p>
                                         <p className="flex items-center gap-1.5">
                                             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                            <span>Đóng: {formatDateTime(end)}</span>
+                                            <span className="min-w-0 flex-1">Đóng: {formatDateTime(end)}</span>
                                         </p>
                                     </div>
 
-                                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                                         {isTeacher ? (
                                             <Button
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={() => navigate(`/tests/${test.id}/results`)}
-                                                className="text-xs font-semibold text-primary border-primary/20 hover:bg-primary/5 ml-auto h-8 gap-1"
+                                                className="text-xs font-semibold text-primary border-primary/20 hover:bg-primary/5 ml-auto h-8 gap-1 shrink-0"
                                             >
-                                                <BarChart3 className="w-3.5 h-3.5" />
+                                                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                                                 Xem bảng điểm
                                             </Button>
                                         ) : (
@@ -181,10 +175,10 @@ export const TestsListPage: React.FC = () => {
                                                 variant="default"
                                                 disabled={!isOpening}
                                                 onClick={() => navigate(`/tests/${test.id}/take`)}
-                                                className="text-xs font-semibold ml-auto h-8 gap-1"
+                                                className="text-xs font-semibold ml-auto h-8 gap-1 shrink-0"
                                             >
-                                                <span>Làm bài thi</span>
-                                                <ArrowRight className="w-3.5 h-3.5" />
+                                                <span>Làm bài kiểm tra</span>
+                                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                                             </Button>
                                         )}
                                     </div>

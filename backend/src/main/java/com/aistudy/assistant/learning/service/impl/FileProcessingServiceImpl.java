@@ -1,5 +1,6 @@
 package com.aistudy.assistant.learning.service.impl;
 
+import com.aistudy.assistant.ai.service.AiRagCacheService;
 import com.aistudy.assistant.ai.service.EmbeddingService;
 import com.aistudy.assistant.common.exception.ErrorCode;
 import com.aistudy.assistant.learning.entity.Material;
@@ -9,7 +10,6 @@ import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
 import com.aistudy.assistant.learning.repository.MaterialRepository;
 import com.aistudy.assistant.learning.service.FileProcessingService;
 import com.aistudy.assistant.learning.service.FileStorageService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -19,6 +19,7 @@ import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,9 +29,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 
@@ -40,7 +45,6 @@ import java.util.Locale;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileProcessingServiceImpl implements FileProcessingService {
 
     public static final int MIN_EXTRACTABLE_CHARS = 50;
@@ -54,6 +58,39 @@ public class FileProcessingServiceImpl implements FileProcessingService {
     private final FileStorageService fileStorageService;
     private final EmbeddingService embeddingService;
     private final TransactionTemplate transactionTemplate;
+    private final AiRagCacheService ragCacheService;
+
+    @Autowired
+    public FileProcessingServiceImpl(
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            FileStorageService fileStorageService,
+            EmbeddingService embeddingService,
+            TransactionTemplate transactionTemplate,
+            AiRagCacheService ragCacheService) {
+        this.materialRepository = materialRepository;
+        this.materialChunkRepository = materialChunkRepository;
+        this.fileStorageService = fileStorageService;
+        this.embeddingService = embeddingService;
+        this.transactionTemplate = transactionTemplate;
+        this.ragCacheService = ragCacheService != null ? ragCacheService : AiRagCacheService.disabled();
+    }
+
+    public FileProcessingServiceImpl(
+            MaterialRepository materialRepository,
+            MaterialChunkRepository materialChunkRepository,
+            FileStorageService fileStorageService,
+            EmbeddingService embeddingService,
+            TransactionTemplate transactionTemplate) {
+        this(
+                materialRepository,
+                materialChunkRepository,
+                fileStorageService,
+                embeddingService,
+                transactionTemplate,
+                AiRagCacheService.disabled()
+        );
+    }
 
     @Override
     @Async("fileExtractionExecutor")
@@ -84,6 +121,7 @@ public class FileProcessingServiceImpl implements FileProcessingService {
                         ErrorCode.SCANNED_DOCUMENT_UNSUPPORTED.name(),
                         ErrorCode.SCANNED_DOCUMENT_UNSUPPORTED.getDefaultMessage()
                 ));
+                ragCacheService.evictMaterial(materialId);
                 return;
             }
 
@@ -95,10 +133,12 @@ public class FileProcessingServiceImpl implements FileProcessingService {
                         ErrorCode.SCANNED_DOCUMENT_UNSUPPORTED.name(),
                         ErrorCode.SCANNED_DOCUMENT_UNSUPPORTED.getDefaultMessage()
                 ));
+                ragCacheService.evictMaterial(materialId);
                 return;
             }
 
             transactionTemplate.executeWithoutResult(status -> persistExtractedChunks(materialId, result.pageCount(), chunkDrafts));
+            ragCacheService.evictMaterial(materialId);
             log.info("Material id={} extracted successfully: pages={}, chunks={}", materialId, result.pageCount(), chunkDrafts.size());
 
             try {
@@ -114,6 +154,7 @@ public class FileProcessingServiceImpl implements FileProcessingService {
                     ErrorCode.INVALID_FORMAT.name(),
                     "Không thể trích xuất văn bản từ tệp tài liệu. Vui lòng kiểm tra định dạng tệp."
             ));
+            ragCacheService.evictMaterial(materialId);
         }
     }
 
@@ -401,9 +442,25 @@ public class FileProcessingServiceImpl implements FileProcessingService {
 
         material.setStatus(MaterialStatus.EXTRACTED);
         material.setPageCount(pageCount);
+        material.setContentHash(computeChunksHash(chunkDrafts));
         material.setErrorCode(null);
         material.setErrorMessage(null);
         materialRepository.save(material);
+    }
+
+    private String computeChunksHash(List<ChunkDraft> chunkDrafts) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            for (ChunkDraft draft : chunkDrafts) {
+                if (draft.content() != null) {
+                    digest.update(draft.content().getBytes(StandardCharsets.UTF_8));
+                    digest.update((byte) '\n');
+                }
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException ex) {
+            return null;
+        }
     }
 
     private void markFailed(Long materialId, Integer pageCount, String errorCode, String errorMessage) {
