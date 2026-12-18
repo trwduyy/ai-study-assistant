@@ -124,7 +124,7 @@ public class AiController {
     @GetMapping("/ai/study-plans/context-preview")
     @PreAuthorize("hasAnyRole('STUDENT', 'TEACHER', 'ADMIN')")
     public ResponseEntity<ApiResponse<StudyPlanContextPreviewResponse>> previewStudyPlanContext(
-            @RequestParam Long goalId,
+            @RequestParam(required = false) Long goalId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
         LocalDate effectiveFrom = fromDate != null ? fromDate : LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));

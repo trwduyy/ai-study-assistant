@@ -1499,7 +1499,9 @@ public class AiJobWorker {
     private void handlePlanJob(ClaimedJobSnapshot job, JobTelemetry telemetry) {
         Map<String, Object> input = job.inputJson() != null ? job.inputJson() : Map.of();
         Long goalId = asLong(input.get("goalId"));
-        if (goalId == null) {
+        boolean includeAllGoals = Boolean.TRUE.equals(input.get("includeAllGoals"))
+                || "true".equalsIgnoreCase(asString(input.get("includeAllGoals")));
+        if (goalId == null && !includeAllGoals) {
             throw new AppException(ErrorCode.VALIDATION_ERROR, "Thiếu goalId cho tác vụ lập lộ trình học tập.");
         }
 

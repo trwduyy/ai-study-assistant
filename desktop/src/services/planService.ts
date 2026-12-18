@@ -105,11 +105,12 @@ export const planService = {
     // AI Study Plans (BR-11)
     // -------------------------------------------------------------
     async previewStudyPlanContext(params: {
-        goalId: number;
+        goalId?: number | null;
         fromDate?: string;
         toDate?: string;
     }): Promise<StudyPlanContextPreview> {
-        const query: Record<string, string | number> = { goalId: params.goalId };
+        const query: Record<string, string | number> = {};
+        if (params.goalId) query.goalId = params.goalId;
         if (params.fromDate) query.fromDate = params.fromDate;
         if (params.toDate) query.toDate = params.toDate;
         const response = await apiClient.get<ApiResponse<StudyPlanContextPreview>>(

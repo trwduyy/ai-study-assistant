@@ -684,10 +684,25 @@ public class AiJobServiceImpl implements AiJobService {
     @Transactional
     public AiJobAcceptedResponse requestStudyPlan(GenerateStudyPlanRequest request) {
         Long userId = SecurityUtils.currentUserId();
-        Goal goal = goalRepository.findById(request.goalId())
-                .orElseThrow(() -> new AppException(ErrorCode.GOAL_NOT_FOUND));
-        if (!goal.getUser().getId().equals(userId)) {
-            throw new AppException(ErrorCode.NOT_RESOURCE_OWNER);
+        boolean allGoals = Boolean.TRUE.equals(request.includeAllGoals()) || request.goalId() == null;
+        Long validatedGoalId = null;
+
+        if (allGoals) {
+            boolean hasActiveGoal = !goalRepository.findByUserIdAndStatus(
+                    userId,
+                    com.aistudy.assistant.schedule.entity.GoalStatus.ACTIVE,
+                    org.springframework.data.domain.PageRequest.of(0, 1)
+            ).isEmpty();
+            if (!hasActiveGoal) {
+                throw new AppException(ErrorCode.VALIDATION_ERROR, "Bạn chưa có mục tiêu đang thực hiện nào.");
+            }
+        } else {
+            Goal goal = goalRepository.findById(request.goalId())
+                    .orElseThrow(() -> new AppException(ErrorCode.GOAL_NOT_FOUND));
+            if (!goal.getUser().getId().equals(userId)) {
+                throw new AppException(ErrorCode.NOT_RESOURCE_OWNER);
+            }
+            validatedGoalId = goal.getId();
         }
 
         java.time.LocalDate fromDate = request.fromDate() != null
@@ -705,7 +720,11 @@ public class AiJobServiceImpl implements AiJobService {
         }
 
         Map<String, Object> input = new LinkedHashMap<>();
-        input.put("goalId", goal.getId());
+        if (allGoals) {
+            input.put("includeAllGoals", true);
+        } else {
+            input.put("goalId", validatedGoalId);
+        }
         input.put("fromDate", fromDate.toString());
         input.put("toDate", toDate.toString());
 

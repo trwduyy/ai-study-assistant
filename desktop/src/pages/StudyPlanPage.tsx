@@ -180,7 +180,7 @@ export const StudyPlanPage: React.FC = () => {
     // AI Study Plan State (BR-11)
     // -------------------------------------------------------------------------
     const [isAiModalOpen, setIsAiModalOpen] = useState<boolean>(false);
-    const [aiGoalId, setAiGoalId] = useState<number | "">("");
+    const [aiGoalId, setAiGoalId] = useState<number | "ALL" | "">("");
     const [aiFromDate, setAiFromDate] = useState<string>(() => formatLocalDateInput(new Date()));
     const [aiToDate, setAiToDate] = useState<string>(() => {
         const d = new Date();
@@ -499,7 +499,13 @@ export const StudyPlanPage: React.FC = () => {
     // -------------------------------------------------------------------------
     const openRequestAiModal = (preselectedGoalId?: number) => {
         const activeGoals = goals.filter((g) => g.status === "ACTIVE");
-        setAiGoalId(preselectedGoalId ?? activeGoals[0]?.id ?? goals[0]?.id ?? "");
+        if (preselectedGoalId) {
+            setAiGoalId(preselectedGoalId);
+        } else if (activeGoals.length > 1) {
+            setAiGoalId("ALL");
+        } else {
+            setAiGoalId(activeGoals[0]?.id ?? goals[0]?.id ?? "");
+        }
         setIsAiModalOpen(true);
     };
 
@@ -513,7 +519,7 @@ export const StudyPlanPage: React.FC = () => {
             try {
                 setIsLoadingAiContext(true);
                 const preview = await planService.previewStudyPlanContext({
-                    goalId: Number(aiGoalId),
+                    goalId: aiGoalId === "ALL" ? undefined : Number(aiGoalId),
                     fromDate: aiFromDate || undefined,
                     toDate: aiToDate || undefined
                 });
@@ -549,11 +555,19 @@ export const StudyPlanPage: React.FC = () => {
 
         try {
             setIsRequestingAiPlan(true);
-            const accepted = await planService.requestAiStudyPlan({
-                goalId: Number(aiGoalId),
-                fromDate: aiFromDate || undefined,
-                toDate: aiToDate || undefined
-            });
+            const accepted = await planService.requestAiStudyPlan(
+                aiGoalId === "ALL"
+                    ? {
+                          includeAllGoals: true,
+                          fromDate: aiFromDate || undefined,
+                          toDate: aiToDate || undefined
+                      }
+                    : {
+                          goalId: Number(aiGoalId),
+                          fromDate: aiFromDate || undefined,
+                          toDate: aiToDate || undefined
+                      }
+            );
             setIsAiModalOpen(false);
             setActiveTab("ai-plan");
             aiJob.startJob(accepted.jobId);
@@ -1596,7 +1610,10 @@ export const StudyPlanPage: React.FC = () => {
                             </label>
                             <select
                                 value={aiGoalId}
-                                onChange={(e) => setAiGoalId(Number(e.target.value))}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setAiGoalId(val === "ALL" ? "ALL" : val ? Number(val) : "");
+                                }}
                                 required
                                 disabled={isRequestingAiPlan}
                                 className="w-full text-sm rounded-lg border border-border p-2.5 focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -1604,11 +1621,19 @@ export const StudyPlanPage: React.FC = () => {
                                 {goals.length === 0 ? (
                                     <option value="">Bạn cần tạo ít nhất 1 mục tiêu trước</option>
                                 ) : (
-                                    goals.map((g) => (
-                                        <option key={g.id} value={g.id}>
-                                            {g.title} {g.subject ? `(${g.subject})` : ""}
-                                        </option>
-                                    ))
+                                    <>
+                                        {goals.some((g) => g.status === "ACTIVE") && (
+                                            <option value="ALL">
+                                                Tất cả mục tiêu đang thực hiện (
+                                                {goals.filter((g) => g.status === "ACTIVE").length})
+                                            </option>
+                                        )}
+                                        {goals.map((g) => (
+                                            <option key={g.id} value={g.id}>
+                                                {g.title} {g.subject ? `(${g.subject})` : ""}
+                                            </option>
+                                        ))}
+                                    </>
                                 )}
                             </select>
                         </div>

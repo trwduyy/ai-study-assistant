@@ -623,3 +623,49 @@ export interface StudentDashboardData {
     }>;
     dueFlashcardsCount?: number;
 }
+
+// =============================================================================
+// Classroom Materials Sync Types
+// =============================================================================
+
+export interface ClassroomMaterialSyncItem {
+    classMaterialId: number;
+    classId: number;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    uploaderName: string | null;
+    createdAt: string;
+    alreadySynced: boolean;
+    syncedMaterialId: number | null;
+}
+
+export interface ClassroomSyncGroup {
+    classId: number;
+    className: string;
+    role: string;
+    totalCount: number;
+    unsyncedCount: number;
+    materials: ClassroomMaterialSyncItem[];
+}
+
+export interface ClassroomSyncPreviewResponse {
+    totalClassrooms: number;
+    totalMaterials: number;
+    unsyncedCount: number;
+    classrooms: ClassroomSyncGroup[];
+}
+
+export interface SyncClassMaterialsRequest {
+    classIds?: number[];
+    classMaterialIds?: number[];
+    targetCourseId?: number;
+}
+
+export interface SyncClassMaterialsResponse {
+    classroomCount: number;
+    syncedCount: number;
+    skippedCount: number;
+    extractionQueuedCount: number;
+    materialIds: number[];
+}

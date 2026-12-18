@@ -3,22 +3,34 @@ import { Link, useNavigate } from "react-router-dom";
 import {
     BookOpen,
     Calendar,
+    CheckCircle2,
     ChevronRight,
     Edit2,
     FileText,
     Layers,
+    Loader2,
     Plus,
+    RefreshCw,
     Search,
     Sparkles,
     Trash2,
+    Users,
     X
 } from "lucide-react";
 import learningService from "../services/learningService";
-import { Course } from "../types";
+import { ClassroomSyncPreviewResponse, Course } from "../types";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle
+} from "../components/ui/dialog";
 import { EmptyState } from "../components/common/EmptyState";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
@@ -46,6 +58,15 @@ export const CoursesPage: React.FC = () => {
     const [description, setDescription] = useState<string>("");
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     const [formError, setFormError] = useState<string | null>(null);
+
+    // Classroom Sync Modal state
+    const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
+    const [isSyncPreviewLoading, setIsSyncPreviewLoading] = useState<boolean>(false);
+    const [syncPreview, setSyncPreview] = useState<ClassroomSyncPreviewResponse | null>(null);
+    const [syncError, setSyncError] = useState<string | null>(null);
+    const [selectedClassMaterialIds, setSelectedClassMaterialIds] = useState<number[]>([]);
+    const [syncTargetCourseId, setSyncTargetCourseId] = useState<string>("");
+    const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
     const fetchCourses = async (page = 0) => {
         try {
@@ -140,6 +161,87 @@ export const CoursesPage: React.FC = () => {
         }
     };
 
+    const handleOpenSyncModal = async () => {
+        setIsSyncModalOpen(true);
+        setSyncError(null);
+        setSyncTargetCourseId("");
+        setSelectedClassMaterialIds([]);
+        try {
+            setIsSyncPreviewLoading(true);
+            const preview = await learningService.previewClassroomSync();
+            setSyncPreview(preview);
+            const unsyncedIds = preview.classrooms.flatMap((c) =>
+                c.materials.filter((m) => !m.alreadySynced).map((m) => m.classMaterialId)
+            );
+            setSelectedClassMaterialIds(unsyncedIds);
+        } catch (err: unknown) {
+            setSyncError(getFriendlyErrorMessage(err, "Không thể tải danh sách tài liệu từ lớp học."));
+            setSyncPreview(null);
+        } finally {
+            setIsSyncPreviewLoading(false);
+        }
+    };
+
+    const toggleSelectClassMaterial = (classMaterialId: number) => {
+        setSelectedClassMaterialIds((prev) =>
+            prev.includes(classMaterialId)
+                ? prev.filter((id) => id !== classMaterialId)
+                : [...prev, classMaterialId]
+        );
+    };
+
+    const toggleSelectClassroomAll = (classId: number) => {
+        const group = syncPreview?.classrooms.find((c) => c.classId === classId);
+        if (!group) return;
+        const unsyncedIds = group.materials
+            .filter((m) => !m.alreadySynced)
+            .map((m) => m.classMaterialId);
+        if (unsyncedIds.length === 0) return;
+
+        const allSelected = unsyncedIds.every((id) => selectedClassMaterialIds.includes(id));
+        setSelectedClassMaterialIds((prev) =>
+            allSelected
+                ? prev.filter((id) => !unsyncedIds.includes(id))
+                : Array.from(new Set([...prev, ...unsyncedIds]))
+        );
+    };
+
+    const runClassroomSync = async (mode: "ALL" | "SELECTED") => {
+        if (mode === "SELECTED" && selectedClassMaterialIds.length === 0) {
+            toast.error("Vui lòng chọn ít nhất 1 tài liệu chưa đồng bộ.");
+            return;
+        }
+        try {
+            setIsSyncing(true);
+            const targetCourseId = syncTargetCourseId ? Number(syncTargetCourseId) : undefined;
+            const res = await learningService.syncClassroomMaterials(
+                mode === "ALL"
+                    ? { targetCourseId }
+                    : { classMaterialIds: selectedClassMaterialIds, targetCourseId }
+            );
+            if (res.syncedCount > 0) {
+                toast.success(
+                    `Đã đồng bộ ${res.syncedCount} tài liệu mới từ ${res.classroomCount} lớp học` +
+                        (res.skippedCount > 0 ? ` (bỏ qua ${res.skippedCount} đã có).` : ".")
+                );
+            } else {
+                toast.info("Tất cả tài liệu lớp học đã được đồng bộ trước đó.");
+            }
+            setIsSyncModalOpen(false);
+            void fetchCourses(0);
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Đồng bộ tài liệu lớp học thất bại."));
+        } finally {
+            setIsSyncing(false);
+        }
+    };
+
+    const formatFileSize = (bytes: number): string => {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+
     // Filter courses locally by search term
     const filteredCourses = courses.filter((c) =>
         c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -153,6 +255,15 @@ export const CoursesPage: React.FC = () => {
                 description="Quản lý khóa học, cấu trúc chương mục và không gian học tập tích hợp AI."
                 actions={
                     <>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void handleOpenSyncModal()}
+                            className="gap-2 whitespace-nowrap"
+                        >
+                            <RefreshCw className="w-4 h-4 text-primary shrink-0" />
+                            <span>Đồng bộ từ lớp học</span>
+                        </Button>
                         <Button
                             variant="outline"
                             size="sm"
@@ -297,6 +408,213 @@ export const CoursesPage: React.FC = () => {
                     )}
                 </>
             )}
+
+            {/* Classroom Sync Modal */}
+            <Dialog open={isSyncModalOpen} onOpenChange={setIsSyncModalOpen}>
+                <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <RefreshCw className="w-5 h-5 text-primary shrink-0" />
+                            <span>Đồng bộ tài liệu từ lớp học</span>
+                        </DialogTitle>
+                        <DialogDescription>
+                            Đồng bộ 1 chiều từ các lớp bạn đang tham gia sang kho Tài liệu AI cá nhân để tóm tắt, chat RAG, tạo Quiz và Flashcard. Xóa ở đây sẽ không ảnh hưởng file gốc của lớp.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4">
+                        {isSyncPreviewLoading ? (
+                            <div className="py-10 flex items-center justify-center gap-2 text-sm text-slate-600">
+                                <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                                <span>Đang quét tài liệu từ các lớp học của bạn...</span>
+                            </div>
+                        ) : syncError ? (
+                            <ErrorBanner
+                                title="Không thể tải tài liệu lớp học"
+                                message={syncError}
+                                onRetry={() => void handleOpenSyncModal()}
+                            />
+                        ) : !syncPreview || syncPreview.totalClassrooms === 0 ? (
+                            <div className="py-8 text-center text-sm text-slate-600">
+                                Bạn chưa tham gia lớp học nào đang hoạt động.
+                            </div>
+                        ) : (
+                            <>
+                                {/* Quick Sync All bar (Cách 1) */}
+                                <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="text-xs text-slate-700 space-y-0.5">
+                                        <p className="font-semibold text-slate-900">
+                                            Tìm thấy {syncPreview.totalMaterials} tài liệu trong {syncPreview.totalClassrooms} lớp học
+                                        </p>
+                                        <p>
+                                            Còn <strong>{syncPreview.unsyncedCount}</strong> tài liệu chưa đồng bộ sang Tài liệu AI.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        disabled={isSyncing || syncPreview.unsyncedCount === 0}
+                                        onClick={() => void runClassroomSync("ALL")}
+                                        className="gap-1.5 text-xs whitespace-nowrap shrink-0"
+                                    >
+                                        <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`} />
+                                        <span>Đồng bộ tất cả ({syncPreview.unsyncedCount})</span>
+                                    </Button>
+                                </div>
+
+                                {/* Target course selector */}
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-slate-700">
+                                        Khóa học đích trong Tài liệu AI
+                                    </label>
+                                    <select
+                                        value={syncTargetCourseId}
+                                        onChange={(e) => setSyncTargetCourseId(e.target.value)}
+                                        disabled={isSyncing}
+                                        className="w-full text-sm rounded-lg border border-border bg-white p-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                    >
+                                        <option value="">
+                                            Tự động tạo / ghép khóa học theo tên lớp học (Khuyên dùng)
+                                        </option>
+                                        {courses.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {/* Selective checklist by classroom (Cách 2) */}
+                                <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
+                                    {syncPreview.classrooms.map((group) => {
+                                        const unsyncedIds = group.materials
+                                            .filter((m) => !m.alreadySynced)
+                                            .map((m) => m.classMaterialId);
+                                        const allSelected =
+                                            unsyncedIds.length > 0 &&
+                                            unsyncedIds.every((id) => selectedClassMaterialIds.includes(id));
+
+                                        return (
+                                            <div
+                                                key={group.classId}
+                                                className="rounded-xl border border-border overflow-hidden bg-white"
+                                            >
+                                                <div className="px-3.5 py-2.5 bg-slate-50 border-b border-border flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <Users className="w-4 h-4 text-primary shrink-0" />
+                                                        <span className="text-sm font-semibold text-slate-900 truncate">
+                                                            {group.className}
+                                                        </span>
+                                                        <Badge variant="outline" className="text-[10px] whitespace-nowrap">
+                                                            {group.totalCount} tệp
+                                                        </Badge>
+                                                        {group.unsyncedCount > 0 && (
+                                                            <Badge variant="info" className="text-[10px] whitespace-nowrap">
+                                                                {group.unsyncedCount} mới
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    {unsyncedIds.length > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleSelectClassroomAll(group.classId)}
+                                                            disabled={isSyncing}
+                                                            className="text-xs font-medium text-primary hover:underline whitespace-nowrap shrink-0"
+                                                        >
+                                                            {allSelected ? "Bỏ chọn lớp" : "Chọn tất cả mới"}
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                {group.materials.length === 0 ? (
+                                                    <p className="px-3.5 py-3 text-xs text-slate-500">
+                                                        Lớp này chưa có tài liệu nào.
+                                                    </p>
+                                                ) : (
+                                                    <div className="divide-y divide-slate-100">
+                                                        {group.materials.map((item) => {
+                                                            const checked = selectedClassMaterialIds.includes(
+                                                                item.classMaterialId
+                                                            );
+                                                            return (
+                                                                <label
+                                                                    key={item.classMaterialId}
+                                                                    className={`px-3.5 py-2.5 flex items-center gap-3 text-xs transition-colors ${
+                                                                        item.alreadySynced
+                                                                            ? "bg-slate-50/60 text-slate-500 cursor-default"
+                                                                            : "hover:bg-slate-50 cursor-pointer"
+                                                                    }`}
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        disabled={item.alreadySynced || isSyncing}
+                                                                        checked={item.alreadySynced || checked}
+                                                                        onChange={() =>
+                                                                            toggleSelectClassMaterial(item.classMaterialId)
+                                                                        }
+                                                                        className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary shrink-0"
+                                                                    />
+                                                                    <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <p className="font-medium text-slate-800 truncate">
+                                                                            {item.fileName}
+                                                                        </p>
+                                                                        <p className="text-[11px] text-slate-500">
+                                                                            {formatFileSize(item.sizeBytes)}
+                                                                            {item.uploaderName
+                                                                                ? ` • ${item.uploaderName}`
+                                                                                : ""}
+                                                                        </p>
+                                                                    </div>
+                                                                    {item.alreadySynced ? (
+                                                                        <Badge
+                                                                            variant="success"
+                                                                            className="text-[10px] whitespace-nowrap shrink-0"
+                                                                            icon={<CheckCircle2 className="w-3 h-3 shrink-0" />}
+                                                                        >
+                                                                            Đã đồng bộ
+                                                                        </Badge>
+                                                                    ) : (
+                                                                        <Badge
+                                                                            variant="info"
+                                                                            className="text-[10px] whitespace-nowrap shrink-0"
+                                                                        >
+                                                                            Mới
+                                                                        </Badge>
+                                                                    )}
+                                                                </label>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </>
+                        )}
+                    </div>
+
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsSyncModalOpen(false)}
+                            disabled={isSyncing}
+                        >
+                            Đóng
+                        </Button>
+                        <Button
+                            type="button"
+                            disabled={isSyncing || selectedClassMaterialIds.length === 0}
+                            onClick={() => void runClassroomSync("SELECTED")}
+                            className="gap-1.5"
+                        >
+                            {isSyncing && <Loader2 className="w-4 h-4 animate-spin" />}
+                            <span>Đồng bộ đã chọn ({selectedClassMaterialIds.length})</span>
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Create / Edit Modal */}
             {isModalOpen && (

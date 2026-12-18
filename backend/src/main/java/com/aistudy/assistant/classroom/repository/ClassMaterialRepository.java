@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -17,6 +19,9 @@ public interface ClassMaterialRepository extends JpaRepository<ClassMaterial, Lo
 
     @EntityGraph(attributePaths = {"classroom", "uploader"})
     Optional<ClassMaterial> findWithClassroomById(Long id);
+
+    @EntityGraph(attributePaths = {"classroom", "uploader"})
+    List<ClassMaterial> findByClassroomIdInOrderByCreatedAtDesc(Collection<Long> classIds);
 
     @Query(
             value = """

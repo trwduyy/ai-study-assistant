@@ -527,8 +527,75 @@ public class AiJobTxService {
 
     @Transactional(readOnly = true)
     public StudyPlanContext loadStudyPlanContext(Long userId, Long goalId, LocalDate fromDate, LocalDate toDate) {
-        Goal goal = goalRepository.findByIdAndUserId(goalId, userId)
-                .orElseThrow(() -> new AppException(ErrorCode.GOAL_NOT_FOUND));
+        String goalTitle;
+        String subject;
+        LocalDate goalDueDate;
+        com.aistudy.assistant.schedule.entity.GoalPriority priority;
+        Map<String, Object> freeTime;
+
+        if (goalId != null) {
+            Goal goal = goalRepository.findByIdAndUserId(goalId, userId)
+                    .orElseThrow(() -> new AppException(ErrorCode.GOAL_NOT_FOUND));
+            goalTitle = goal.getTitle();
+            subject = goal.getSubject();
+            goalDueDate = goal.getDueDate();
+            priority = goal.getPriority();
+            freeTime = goal.getFreeTime() != null ? goal.getFreeTime() : Map.of();
+        } else {
+            List<Goal> activeGoals = goalRepository.findByUserIdAndStatus(
+                    userId,
+                    com.aistudy.assistant.schedule.entity.GoalStatus.ACTIVE,
+                    PageRequest.of(0, 20)
+            ).getContent();
+            if (activeGoals.isEmpty()) {
+                throw new AppException(ErrorCode.GOAL_NOT_FOUND, "Bạn chưa có mục tiêu đang thực hiện nào.");
+            }
+            goalTitle = activeGoals.stream()
+                    .map(g -> g.getTitle() + (g.getSubject() != null && !g.getSubject().isBlank() ? " (" + g.getSubject() + ")" : ""))
+                    .reduce((a, b) -> a + "; " + b)
+                    .orElse("Tất cả mục tiêu đang thực hiện");
+            subject = activeGoals.stream()
+                    .map(Goal::getSubject)
+                    .filter(s -> s != null && !s.isBlank())
+                    .distinct()
+                    .reduce((a, b) -> a + ", " + b)
+                    .orElse("Tổng hợp");
+            goalDueDate = activeGoals.stream()
+                    .map(Goal::getDueDate)
+                    .filter(java.util.Objects::nonNull)
+                    .min(LocalDate::compareTo)
+                    .orElse(null);
+            priority = activeGoals.stream()
+                    .map(Goal::getPriority)
+                    .filter(java.util.Objects::nonNull)
+                    .max(java.util.Comparator.comparingInt(p -> switch (p) {
+                        case HIGH -> 3;
+                        case MEDIUM -> 2;
+                        case LOW -> 1;
+                    }))
+                    .orElse(com.aistudy.assistant.schedule.entity.GoalPriority.MEDIUM);
+
+            java.util.LinkedHashSet<String> mergedWeekdays = new java.util.LinkedHashSet<>();
+            int maxHoursPerDay = 2;
+            for (Goal g : activeGoals) {
+                Map<String, Object> ft = g.getFreeTime();
+                if (ft == null) continue;
+                Object wd = ft.get("weekdays");
+                if (wd instanceof java.util.Collection<?> list) {
+                    for (Object item : list) {
+                        if (item != null) mergedWeekdays.add(item.toString());
+                    }
+                }
+                Object h = ft.get("hoursPerDay");
+                if (h instanceof Number n) {
+                    maxHoursPerDay = Math.max(maxHoursPerDay, n.intValue());
+                }
+            }
+            freeTime = Map.of(
+                    "weekdays", new ArrayList<>(mergedWeekdays),
+                    "hoursPerDay", maxHoursPerDay
+            );
+        }
 
         Instant rangeFrom = fromDate.atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant rangeTo = toDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
@@ -568,11 +635,11 @@ public class AiJobTxService {
                 .toList();
 
         return new StudyPlanContext(
-                goal.getTitle(),
-                goal.getSubject(),
-                goal.getDueDate(),
-                goal.getPriority(),
-                goal.getFreeTime() != null ? goal.getFreeTime() : Map.of(),
+                goalTitle,
+                subject,
+                goalDueDate,
+                priority,
+                freeTime,
                 busyEvents,
                 dueAssignments,
                 weakTopics

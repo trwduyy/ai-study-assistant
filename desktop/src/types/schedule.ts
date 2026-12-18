@@ -224,13 +224,14 @@ export interface UpdateTaskRequest {
 }
 
 export interface GenerateStudyPlanRequest {
-    goalId: number;
+    goalId?: number | null;
     fromDate?: string;
     toDate?: string;
+    includeAllGoals?: boolean;
 }
 
 export interface StudyPlanContextPreview {
-    goalId: number;
+    goalId: number | null;
     goalTitle: string;
     fromDate: string;
     toDate: string;

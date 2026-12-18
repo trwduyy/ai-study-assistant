@@ -2,6 +2,7 @@ import apiClient from "./apiClient";
 import {
     ApiResponse,
     Chapter,
+    ClassroomSyncPreviewResponse,
     Course,
     CourseDetail,
     CreateChapterRequest,
@@ -14,6 +15,8 @@ import {
     MaterialStatus,
     PageMeta,
     ReextractResponse,
+    SyncClassMaterialsRequest,
+    SyncClassMaterialsResponse,
     Topic,
     UpdateChapterRequest,
     UpdateCourseRequest,
@@ -206,6 +209,23 @@ export const learningService = {
 
     async reextractMaterial(id: number): Promise<ReextractResponse> {
         const response = await apiClient.post<ApiResponse<ReextractResponse>>(`/materials/${id}/reextract`);
+        return response.data.data;
+    },
+
+    async previewClassroomSync(): Promise<ClassroomSyncPreviewResponse> {
+        const response = await apiClient.get<ApiResponse<ClassroomSyncPreviewResponse>>(
+            "/materials/classroom-sync/preview"
+        );
+        return response.data.data;
+    },
+
+    async syncClassroomMaterials(
+        data?: SyncClassMaterialsRequest
+    ): Promise<SyncClassMaterialsResponse> {
+        const response = await apiClient.post<ApiResponse<SyncClassMaterialsResponse>>(
+            "/materials/classroom-sync",
+            data ?? {}
+        );
         return response.data.data;
     }
 };

@@ -2,11 +2,15 @@ package com.aistudy.assistant.learning.controller;
 
 import com.aistudy.assistant.common.dto.ApiResponse;
 import com.aistudy.assistant.common.dto.PageMeta;
+import com.aistudy.assistant.learning.dto.ClassroomSyncPreviewResponse;
 import com.aistudy.assistant.learning.dto.MaterialChunkResponse;
 import com.aistudy.assistant.learning.dto.MaterialDetailResponse;
 import com.aistudy.assistant.learning.dto.MaterialResponse;
+import com.aistudy.assistant.learning.dto.SyncClassMaterialsRequest;
+import com.aistudy.assistant.learning.dto.SyncClassMaterialsResponse;
 import com.aistudy.assistant.learning.dto.UpdateMaterialRequest;
 import com.aistudy.assistant.learning.entity.MaterialStatus;
+import com.aistudy.assistant.learning.service.ClassroomMaterialSyncService;
 import com.aistudy.assistant.learning.service.MaterialService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -49,6 +53,20 @@ import java.util.List;
 public class MaterialController {
 
     private final MaterialService materialService;
+    private final ClassroomMaterialSyncService classroomMaterialSyncService;
+
+    @GetMapping("/materials/classroom-sync/preview")
+    @Operation(summary = "Xem trước danh sách tài liệu từ các lớp học đang tham gia để đồng bộ")
+    public ResponseEntity<ApiResponse<ClassroomSyncPreviewResponse>> previewClassroomSync() {
+        return ResponseEntity.ok(ApiResponse.success(classroomMaterialSyncService.previewSync()));
+    }
+
+    @PostMapping("/materials/classroom-sync")
+    @Operation(summary = "Đồng bộ một chiều tài liệu từ lớp học sang kho Tài liệu AI cá nhân")
+    public ResponseEntity<ApiResponse<SyncClassMaterialsResponse>> syncClassroomMaterials(
+            @RequestBody(required = false) SyncClassMaterialsRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(classroomMaterialSyncService.syncMaterials(request)));
+    }
 
     @PostMapping(value = "/courses/{courseId}/materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Tải lên tài liệu (PDF, DOCX, TXT) và kích hoạt trích xuất bất đồng bộ")
