@@ -330,8 +330,18 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
     const [timeText, setTimeText] = useState<string>(initialTime);
     const [timeError, setTimeError] = useState<string | null>(null);
     const timeInputRef = useRef<HTMLInputElement>(null);
+    const lastEmittedRef = useRef<string>(value);
+
+    const notifyChange = (nextValue: string) => {
+        lastEmittedRef.current = nextValue;
+        onChange(nextValue);
+    };
 
     useEffect(() => {
+        if (value === lastEmittedRef.current) {
+            return;
+        }
+        lastEmittedRef.current = value;
         if (value && value.includes("T")) {
             setDateIso(value.slice(0, 10));
             setTimeText(value.slice(11, 16));
@@ -347,15 +357,15 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
 
     const emitCombined = (nextDateIso: string, nextTimeText: string) => {
         if (!nextDateIso) {
-            onChange("");
+            notifyChange("");
             return;
         }
         const effectiveTime = nextTimeText || "00:00";
         if (!isValidTime(effectiveTime)) {
-            onChange("");
+            notifyChange("");
             return;
         }
-        onChange(`${nextDateIso}T${effectiveTime}`);
+        notifyChange(`${nextDateIso}T${effectiveTime}`);
     };
 
     const handleDateChange = (nextIso: string) => {
@@ -379,7 +389,7 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
                 const msg = "Giờ không hợp lệ (HH:mm, 00:00 - 23:59).";
                 setTimeError(msg);
                 timeInputRef.current?.setCustomValidity(msg);
-                onChange("");
+                notifyChange("");
             }
         } else if (masked.length === 0) {
             setTimeError(null);
@@ -387,12 +397,12 @@ export const DateTimeInput: React.FC<DateTimeInputProps> = ({
             if (dateIso) {
                 emitCombined(dateIso, "00:00");
             } else {
-                onChange("");
+                notifyChange("");
             }
         } else {
             setTimeError(null);
             timeInputRef.current?.setCustomValidity("Giờ phải theo định dạng HH:mm.");
-            onChange("");
+            notifyChange("");
         }
     };
 

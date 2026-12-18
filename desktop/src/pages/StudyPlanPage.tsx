@@ -873,20 +873,20 @@ export const StudyPlanPage: React.FC = () => {
                             }
                         />
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             {goals.map((goal) => (
                                 <Card
                                     key={goal.id}
                                     className="border-border shadow-sm flex flex-col justify-between"
                                 >
-                                    <CardContent className="p-5 space-y-4">
-                                        <div className="flex items-start justify-between gap-3">
+                                    <CardContent className="p-4 space-y-3 flex-1 flex flex-col">
+                                        <div className="flex items-start justify-between gap-2">
                                             <div className="space-y-1 min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-center gap-2">
+                                                <div className="flex flex-wrap items-center gap-1.5">
                                                     {getGoalStatusBadge(goal.status)}
                                                     {getPriorityBadge(goal.priority)}
                                                 </div>
-                                                <h3 className="font-bold text-base text-slate-900 pt-1">
+                                                <h3 className="font-bold text-[15px] leading-snug text-slate-900 pt-1">
                                                     {goal.title}
                                                 </h3>
                                                 {goal.subject && (
@@ -896,12 +896,12 @@ export const StudyPlanPage: React.FC = () => {
                                                 )}
                                             </div>
 
-                                            <div className="flex items-center gap-1 shrink-0">
+                                            <div className="flex items-center gap-0.5 shrink-0">
                                                 <Button
                                                     size="icon"
                                                     variant="ghost"
                                                     onClick={() => openEditGoalModal(goal)}
-                                                    className="h-8 w-8 text-slate-500"
+                                                    className="h-7 w-7 text-slate-500"
                                                     title="Sửa mục tiêu"
                                                 >
                                                     <Pencil className="h-3.5 w-3.5" />
@@ -910,7 +910,7 @@ export const StudyPlanPage: React.FC = () => {
                                                     size="icon"
                                                     variant="ghost"
                                                     onClick={() => void handleDeleteGoal(goal)}
-                                                    className="h-8 w-8 text-slate-400 hover:text-rose-600"
+                                                    className="h-7 w-7 text-slate-400 hover:text-rose-600"
                                                     title="Xóa mục tiêu"
                                                 >
                                                     <Trash2 className="h-3.5 w-3.5" />
@@ -918,7 +918,7 @@ export const StudyPlanPage: React.FC = () => {
                                             </div>
                                         </div>
 
-                                        <div className="p-3 rounded-lg bg-slate-50 border border-border space-y-1 text-xs text-slate-600">
+                                        <div className="p-2.5 rounded-lg bg-slate-50 border border-border space-y-1 text-xs text-slate-600">
                                             {goal.dueDate && (
                                                 <p>
                                                     Hạn hoàn thành:{" "}
@@ -952,13 +952,13 @@ export const StudyPlanPage: React.FC = () => {
                                             )}
                                         </div>
 
-                                        <div className="pt-2 border-t border-border flex justify-end">
+                                        <div className="pt-2.5 mt-auto border-t border-border flex justify-end">
                                             <Button
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={() => openRequestAiModal(goal.id)}
                                                 disabled={aiJob.isLoading}
-                                                className="gap-1.5 text-xs text-primary border-primary/30 hover:bg-blue-50"
+                                                className="gap-1.5 text-xs text-primary border-primary/30 hover:bg-blue-50 w-full justify-center"
                                             >
                                                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
                                                 <span>Đề xuất lộ trình AI cho mục tiêu này</span>
