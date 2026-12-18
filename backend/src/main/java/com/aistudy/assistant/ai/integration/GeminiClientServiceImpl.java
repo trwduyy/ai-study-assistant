@@ -927,7 +927,8 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                 || normalized.contains("thinking_budget")) {
             return true;
         }
-        return normalized.contains("thinking")
+        return normalized.contains("invalid argument")
+                || (normalized.contains("thinking")
                 && (normalized.contains("not supported")
                 || normalized.contains("unsupported")
                 || normalized.contains("does not support")
@@ -935,7 +936,7 @@ public class GeminiClientServiceImpl implements GeminiClientService {
                 || normalized.contains("cannot find field")
                 || normalized.contains("not enabled")
                 || normalized.contains("not available")
-                || normalized.contains("invalid"));
+                || normalized.contains("invalid")));
     }
 
     private float[] extractSingleEmbedding(String responseJson) {
