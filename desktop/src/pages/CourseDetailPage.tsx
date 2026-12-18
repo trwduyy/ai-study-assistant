@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     AlertCircle,
     ArrowLeft,
@@ -13,6 +13,8 @@ import {
     FileText,
     FolderPlus,
     Layers,
+    Lightbulb,
+    MessageSquare,
     Play,
     Plus,
     RefreshCw,
@@ -21,6 +23,7 @@ import {
     UploadCloud,
     X
 } from "lucide-react";
+import { CourseChatTab, CourseExplainTab, CourseSummaryTab } from "../components/course/CourseAiTabs";
 import learningService from "../services/learningService";
 import quizService from "../services/quizService";
 import {
@@ -47,10 +50,43 @@ import { formatFileSize, getMaterialCategoryLabel, getQuizDifficultyLabel } from
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { toast } from "sonner";
 
+type CourseTabKey = "materials" | "summary" | "chat" | "explain";
+const VALID_COURSE_TABS: readonly CourseTabKey[] = ["materials", "summary", "chat", "explain"];
+
+function parseCourseTabParam(raw: string | null): CourseTabKey {
+    if (raw && (VALID_COURSE_TABS as readonly string[]).includes(raw)) {
+        return raw as CourseTabKey;
+    }
+    return "materials";
+}
+
 export const CourseDetailPage: React.FC = () => {
     const { courseId } = useParams<{ courseId: string }>();
+    const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
     const id = Number(courseId);
+
+    const [activeTab, setActiveTab] = useState<CourseTabKey>(() =>
+        parseCourseTabParam(searchParams.get("tab"))
+    );
+
+    useEffect(() => {
+        const tabFromUrl = searchParams.get("tab");
+        if (tabFromUrl && (VALID_COURSE_TABS as readonly string[]).includes(tabFromUrl)) {
+            setActiveTab(tabFromUrl as CourseTabKey);
+        }
+    }, [searchParams]);
+
+    const handleTabChange = (tab: CourseTabKey) => {
+        setActiveTab(tab);
+        const nextParams = new URLSearchParams(searchParams);
+        if (tab === "materials") {
+            nextParams.delete("tab");
+        } else {
+            nextParams.set("tab", tab);
+        }
+        setSearchParams(nextParams, { replace: true });
+    };
 
     const [course, setCourse] = useState<CourseDetail | null>(null);
     const [materials, setMaterials] = useState<Material[]>([]);
@@ -527,7 +563,63 @@ export const CourseDetailPage: React.FC = () => {
                 </div>
             </div>
 
-            {/* Main Content Layout: Sidebar Tree + Content */}
+            {/* Tabs Header (matching ClassDetailPage style) */}
+            <div className="flex border-b border-slate-200 space-x-1 sm:space-x-4 overflow-x-auto text-sm font-semibold">
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("materials")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "materials"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Tài liệu môn học</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                        {materials.length}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("summary")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "summary"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>AI tóm tắt</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("chat")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "chat"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <MessageSquare className="w-4 h-4 shrink-0" />
+                    <span>Hỏi đáp</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleTabChange("explain")}
+                    className={`py-3 px-3.5 border-b-2 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                        activeTab === "explain"
+                            ? "border-primary text-primary"
+                            : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                    <Lightbulb className="w-4 h-4 shrink-0" />
+                    <span>Giải thích nhanh</span>
+                </button>
+            </div>
+
+            {/* Tab 1: Tài liệu môn học */}
+            {activeTab === "materials" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Left 4 Cols: Chapter & Topic Tree */}
                 <div className="lg:col-span-4 space-y-4">
@@ -901,6 +993,34 @@ export const CourseDetailPage: React.FC = () => {
                     </Card>
                 </div>
             </div>
+            )}
+
+            {/* Tab 2: AI tóm tắt */}
+            {activeTab === "summary" && (
+                <CourseSummaryTab
+                    courseId={id}
+                    materials={materials}
+                    onGoToMaterials={() => handleTabChange("materials")}
+                />
+            )}
+
+            {/* Tab 3: Hỏi đáp */}
+            {activeTab === "chat" && (
+                <CourseChatTab
+                    courseId={id}
+                    materials={materials}
+                    onGoToMaterials={() => handleTabChange("materials")}
+                />
+            )}
+
+            {/* Tab 4: Giải thích nhanh */}
+            {activeTab === "explain" && (
+                <CourseExplainTab
+                    courseId={id}
+                    materials={materials}
+                    onGoToMaterials={() => handleTabChange("materials")}
+                />
+            )}
 
             {/* Modal: Chapter Create/Edit */}
             {isChapterModalOpen && (
