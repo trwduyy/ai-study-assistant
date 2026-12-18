@@ -5,7 +5,7 @@ import Sidebar from "./Sidebar";
 
 function getPageTitle(path: string): string {
     if (path === "/" || path === "/dashboard" || path === "/teacher/dashboard") return "Tổng quan";
-    if (path.startsWith("/courses/")) return "Chi tiết khóa học";
+    if (path.startsWith("/ai-materials/") || path.startsWith("/courses/")) return "Chi tiết khóa học";
     if (path === "/courses" || path === "/ai-materials") return "Tài liệu AI";
     if (path.startsWith("/materials/")) return "Không gian học tập AI";
     if (path.startsWith("/flashcards/") && path.includes("/review")) return "Ôn tập Flashcards";

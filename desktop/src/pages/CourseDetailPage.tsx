@@ -490,7 +490,7 @@ export const CourseDetailPage: React.FC = () => {
                 <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => navigate("/courses")}
+                    onClick={() => navigate("/ai-materials")}
                     className="gap-1.5 text-xs text-slate-500 hover:text-slate-800 -ml-2 h-8"
                 >
                     <ArrowLeft className="w-4 h-4 shrink-0" />

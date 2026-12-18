@@ -364,7 +364,7 @@ export const CoursesPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    <Link to={`/courses/${course.id}`} className="block min-w-0">
+                                    <Link to={`/ai-materials/${course.id}`} className="block min-w-0">
                                         <h3 className="font-semibold text-slate-900 group-hover:text-primary transition-colors text-base line-clamp-1">
                                             {course.name}
                                         </h3>
@@ -385,7 +385,7 @@ export const CoursesPage: React.FC = () => {
                                             </span>
                                         </div>
                                         <Link
-                                            to={`/courses/${course.id}`}
+                                            to={`/ai-materials/${course.id}`}
                                             className="inline-flex items-center gap-1 font-semibold text-primary hover:text-primary-hover transition whitespace-nowrap shrink-0"
                                         >
                                             <span>Chi tiết</span>
