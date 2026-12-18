@@ -385,14 +385,29 @@ export const FlashcardsPage: React.FC = () => {
                                     </div>
 
                                     <div className="pt-2 flex items-center gap-2">
-                                        <Button
-                                            onClick={() => navigate(`/flashcards/${deck.id}/review`)}
-                                            disabled={!hasDueCards}
-                                            className="w-full gap-2 text-xs h-9"
-                                        >
-                                            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                                            <span>{hasDueCards ? "Ôn tập ngay" : "Đã ôn xong hôm nay"}</span>
-                                        </Button>
+                                        {hasDueCards ? (
+                                            <Button
+                                                onClick={() => navigate(`/flashcards/${deck.id}/review`)}
+                                                className="w-full gap-2 text-xs h-9"
+                                            >
+                                                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                                                <span>Ôn tập ngay ({deck.dueCardsCount})</span>
+                                            </Button>
+                                        ) : deck.totalCards > 0 ? (
+                                            <Button
+                                                variant="outline"
+                                                onClick={() => navigate(`/flashcards/${deck.id}/review?mode=practice`)}
+                                                className="w-full gap-2 text-xs h-9 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                                <span>Ôn lại tự do ({deck.totalCards} thẻ)</span>
+                                            </Button>
+                                        ) : (
+                                            <Button disabled className="w-full gap-2 text-xs h-9">
+                                                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                                                <span>Chưa có thẻ</span>
+                                            </Button>
+                                        )}
                                     </div>
                                 </CardContent>
                             </Card>
