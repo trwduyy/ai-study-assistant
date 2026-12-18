@@ -7,6 +7,7 @@ import {
     CheckSquare,
     ChevronLeft,
     ChevronRight,
+    Circle,
     Clock,
     Download,
     ExternalLink,
@@ -28,6 +29,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import { useAuth } from "../contexts/AuthContext";
 import classroomService from "../services/classroomService";
+import planService from "../services/planService";
 import scheduleService, { openExternalBrowserUrl } from "../services/scheduleService";
 import {
     GeneratedMeetSummaryCard,
@@ -43,7 +45,8 @@ import {
     EventStatus,
     EventType,
     GoogleAuthorizeMode,
-    GoogleIntegrationStatus
+    GoogleIntegrationStatus,
+    Task
 } from "../types";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -217,6 +220,9 @@ export const CalendarPage: React.FC = () => {
     const [viewMode, setViewMode] = useState<CalendarViewMode>("WEEK");
     const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
     const [events, setEvents] = useState<CalendarEvent[]>([]);
+    const [tasks, setTasks] = useState<Task[]>([]);
+    const [showTasks, setShowTasks] = useState<boolean>(true);
+    const [togglingTaskId, setTogglingTaskId] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -303,12 +309,22 @@ export const CalendarPage: React.FC = () => {
     const fetchCalendarEvents = useCallback(async (): Promise<void> => {
         try {
             setIsLoading(true);
-            const data = await scheduleService.getCalendar(
-                visibleRange.from.toISOString(),
-                visibleRange.to.toISOString(),
-                viewMode
-            );
+            const [data, taskRes] = await Promise.all([
+                scheduleService.getCalendar(
+                    visibleRange.from.toISOString(),
+                    visibleRange.to.toISOString(),
+                    viewMode
+                ),
+                planService
+                    .listTasks({
+                        from: toLocalDateKey(visibleRange.from),
+                        to: toLocalDateKey(visibleRange.to),
+                        size: 200
+                    })
+                    .catch(() => ({ items: [] as Task[], meta: null }))
+            ]);
             setEvents(data);
+            setTasks(taskRes.items);
             setError(null);
 
             if (data.some((ev) => ev.source === "GOOGLE")) {
@@ -352,6 +368,76 @@ export const CalendarPage: React.FC = () => {
         };
         void loadTaughtClasses();
     }, [isTeacherOrAdmin]);
+
+    // Group tasks by local yyyy-MM-dd key
+    const tasksByDateKey = useMemo(() => {
+        const map = new Map<string, Task[]>();
+        for (const task of tasks) {
+            if (!task.taskDate) continue;
+            const list = map.get(task.taskDate) ?? [];
+            list.push(task);
+            map.set(task.taskDate, list);
+        }
+        return map;
+    }, [tasks]);
+
+    const handleToggleTask = useCallback(async (task: Task, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (togglingTaskId === task.id) return;
+        try {
+            setTogglingTaskId(task.id);
+            const updated = await planService.toggleTaskComplete(task.id, task.status !== "DONE");
+            setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+            toast.success(
+                updated.status === "DONE"
+                    ? `Đã hoàn thành "${updated.title}"`
+                    : `Đã chuyển "${updated.title}" về Cần làm`
+            );
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Không thể cập nhật trạng thái nhiệm vụ."));
+        } finally {
+            setTogglingTaskId(null);
+        }
+    }, [togglingTaskId]);
+
+    const renderTaskPill = (task: Task, size: "sm" | "md" = "sm") => {
+        const isDone = task.status === "DONE";
+        const isMissed = task.status === "MISSED";
+        const tooltipParts = [task.title];
+        if (task.goalTitle) tooltipParts.push(`Mục tiêu: ${task.goalTitle}`);
+        if (task.remindAt) tooltipParts.push(`Nhắc lúc: ${formatTime(task.remindAt)}`);
+
+        return (
+            <button
+                key={`task-${task.id}`}
+                type="button"
+                disabled={togglingTaskId === task.id}
+                onClick={(e) => void handleToggleTask(task, e)}
+                title={tooltipParts.join(" • ")}
+                className={`w-full text-left rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
+                    size === "md" ? "px-3 py-1.5 text-xs font-medium" : "px-1.5 py-0.5 text-[11px] font-medium"
+                } ${
+                    isDone
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80 line-through opacity-80 hover:opacity-100"
+                        : isMissed
+                        ? "bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                        : "bg-rose-500 text-white hover:bg-rose-600 shadow-sm"
+                }`}
+            >
+                {isDone ? (
+                    <CheckCircle2 className={`${size === "md" ? "h-3.5 w-3.5" : "h-3 w-3"} shrink-0`} />
+                ) : (
+                    <Circle className={`${size === "md" ? "h-3.5 w-3.5" : "h-3 w-3"} shrink-0`} />
+                )}
+                <span className="truncate min-w-0 flex-1">{task.title}</span>
+                {size === "md" && task.remindAt && (
+                    <span className="text-[11px] opacity-85 whitespace-nowrap shrink-0">
+                        {formatTime(task.remindAt)}
+                    </span>
+                )}
+            </button>
+        );
+    };
 
     // Group events by local date key
     const eventsByDateKey = useMemo(() => {
@@ -998,6 +1084,18 @@ export const CalendarPage: React.FC = () => {
                             <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="whitespace-nowrap">
                                 Google
                             </Badge>
+                            <button
+                                type="button"
+                                onClick={() => setShowTasks((prev) => !prev)}
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap ${
+                                    showTasks
+                                        ? "bg-rose-500 text-white border-rose-500"
+                                        : "bg-white text-slate-500 border-border hover:text-slate-800"
+                                }`}
+                            >
+                                <Circle className="h-3 w-3 shrink-0" />
+                                <span>Nhiệm vụ ({tasks.length})</span>
+                            </button>
                         </div>
 
                         {/* View Switcher */}
@@ -1039,20 +1137,35 @@ export const CalendarPage: React.FC = () => {
             ) : viewMode === "DAY" ? (
                 /* DAY VIEW */
                 <Card className="border-border shadow-sm">
-                    <CardContent className="p-5 space-y-3">
+                    <CardContent className="p-5 space-y-4">
                         {(() => {
                             const key = toLocalDateKey(anchorDate);
                             const dayEvents = eventsByDateKey.get(key) ?? [];
-                            if (dayEvents.length === 0) {
+                            const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
+
+                            if (dayEvents.length === 0 && dayTasks.length === 0) {
                                 return (
                                     <EmptyState
                                         icon={<CalendarIcon className="h-10 w-10 text-slate-300" />}
-                                        title="Không có sự kiện nào trong ngày này"
-                                        description="Bạn có thể thêm sự kiện cá nhân, nhập lịch hoặc đồng bộ Google Calendar."
+                                        title="Không có sự kiện hoặc nhiệm vụ nào trong ngày này"
+                                        description="Bạn có thể thêm sự kiện cá nhân, nhiệm vụ học tập, nhập lịch hoặc đồng bộ Google Calendar."
                                     />
                                 );
                             }
-                            return dayEvents.map((ev) => {
+
+                            return (
+                                <>
+                                    {dayTasks.length > 0 && (
+                                        <div className="space-y-1.5 pb-3 border-b border-border">
+                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                                Nhiệm vụ trong ngày ({dayTasks.length})
+                                            </p>
+                                            <div className="space-y-1.5">
+                                                {dayTasks.map((task) => renderTaskPill(task, "md"))}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {dayEvents.map((ev) => {
                                 const typeMeta = getEventTypeMeta(ev.type);
                                 return (
                                     <div
@@ -1098,16 +1211,31 @@ export const CalendarPage: React.FC = () => {
                                         )}
                                     </div>
                                 );
-                            });
+                            })}
+                                </>
+                            );
                         })()}
                     </CardContent>
                 </Card>
             ) : viewMode === "WEEK" ? (
                 /* WEEK VIEW */
+                (() => {
+                    const maxWeekTasks = showTasks
+                        ? Math.max(
+                              0,
+                              ...visibleRange.days.map(
+                                  (d) => (tasksByDateKey.get(toLocalDateKey(d)) ?? []).length
+                              )
+                          )
+                        : 0;
+                    const taskBandMinHeight = maxWeekTasks > 0 ? maxWeekTasks * 26 + 12 : 0;
+
+                    return (
                 <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
                     {visibleRange.days.map((day, idx) => {
                         const key = toLocalDateKey(day);
                         const dayEvents = eventsByDateKey.get(key) ?? [];
+                        const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
                         const isToday = key === todayKey;
 
                         return (
@@ -1134,10 +1262,23 @@ export const CalendarPage: React.FC = () => {
                                     </p>
                                 </div>
 
+                                {maxWeekTasks > 0 && (
+                                    <div
+                                        style={{ minHeight: `${taskBandMinHeight}px` }}
+                                        className="p-1.5 space-y-1 border-b border-border bg-slate-50/40"
+                                    >
+                                        {dayTasks.map((task) => renderTaskPill(task, "sm"))}
+                                    </div>
+                                )}
+
                                 <div className="p-2 space-y-2 flex-1">
-                                    {dayEvents.length === 0 ? (
+                                    {dayEvents.length === 0 && dayTasks.length === 0 ? (
                                         <p className="text-[11px] text-slate-400 text-center py-8">
                                             Trống
+                                        </p>
+                                    ) : dayEvents.length === 0 ? (
+                                        <p className="text-[11px] text-slate-400 text-center py-4">
+                                            Không có sự kiện
                                         </p>
                                     ) : (
                                         dayEvents.map((ev) => {
@@ -1174,6 +1315,8 @@ export const CalendarPage: React.FC = () => {
                         );
                     })}
                 </div>
+                    );
+                })()
             ) : (
                 /* MONTH VIEW */
                 <Card className="border-border shadow-sm overflow-hidden">
@@ -1188,8 +1331,15 @@ export const CalendarPage: React.FC = () => {
                         {visibleRange.days.map((day) => {
                             const key = toLocalDateKey(day);
                             const dayEvents = eventsByDateKey.get(key) ?? [];
+                            const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
+                            const totalItems = dayTasks.length + dayEvents.length;
                             const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
                             const isToday = key === todayKey;
+                            const MAX_MONTH_ITEMS = 4;
+                            const shownTasks = dayTasks.slice(0, MAX_MONTH_ITEMS);
+                            const remainingSlots = Math.max(0, MAX_MONTH_ITEMS - shownTasks.length);
+                            const shownEvents = dayEvents.slice(0, remainingSlots);
+                            const hiddenCount = totalItems - shownTasks.length - shownEvents.length;
 
                             return (
                                 <div
@@ -1215,15 +1365,16 @@ export const CalendarPage: React.FC = () => {
                                         >
                                             {day.getDate()}
                                         </button>
-                                        {dayEvents.length > 0 && (
+                                        {totalItems > 0 && (
                                             <span className="text-[10px] text-slate-400">
-                                                {dayEvents.length} sự kiện
+                                                {totalItems} mục
                                             </span>
                                         )}
                                     </div>
 
                                     <div className="space-y-1">
-                                        {dayEvents.slice(0, 3).map((ev) => {
+                                        {shownTasks.map((task) => renderTaskPill(task, "sm"))}
+                                        {shownEvents.map((ev) => {
                                             const typeMeta = getEventTypeMeta(ev.type);
                                             return (
                                                 <button
@@ -1240,7 +1391,7 @@ export const CalendarPage: React.FC = () => {
                                                 </button>
                                             );
                                         })}
-                                        {dayEvents.length > 3 && (
+                                        {hiddenCount > 0 && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -1249,7 +1400,7 @@ export const CalendarPage: React.FC = () => {
                                                 }}
                                                 className="text-[10px] font-semibold text-primary hover:underline pl-1"
                                             >
-                                                +{dayEvents.length - 3} sự kiện khác
+                                                +{hiddenCount} mục khác
                                             </button>
                                         )}
                                     </div>
