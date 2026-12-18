@@ -1564,6 +1564,7 @@ export const StudyPlanPage: React.FC = () => {
                                     onChange={setAiToDate}
                                     required
                                     disabled={isRequestingAiPlan}
+                                    align="right"
                                 />
                             </div>
                         </div>

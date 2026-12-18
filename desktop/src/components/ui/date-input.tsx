@@ -14,6 +14,7 @@ export interface DateInputProps {
     name?: string;
     min?: string;
     max?: string;
+    align?: "left" | "right";
 }
 
 function maskDateText(raw: string): string {
@@ -55,7 +56,8 @@ export const DateInput: React.FC<DateInputProps> = ({
     placeholder = "dd/mm/yyyy",
     className,
     id,
-    name
+    name,
+    align = "left"
 }) => {
     const [text, setText] = useState<string>(() => isoDateToDdMmYyyy(value));
     const [error, setError] = useState<string | null>(null);
@@ -219,7 +221,12 @@ export const DateInput: React.FC<DateInputProps> = ({
             {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
 
             {isOpen && !disabled && (
-                <div className="absolute left-0 z-50 mt-1.5 w-64 rounded-lg border border-border bg-surface p-3 shadow-elevated">
+                <div
+                    className={cn(
+                        "absolute z-50 mt-1.5 w-64 rounded-lg border border-border bg-surface p-3 shadow-elevated",
+                        align === "right" ? "right-0" : "left-0"
+                    )}
+                >
                     <div className="mb-2 flex items-center justify-between">
                         <button
                             type="button"
