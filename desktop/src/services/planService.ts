@@ -10,6 +10,7 @@ import {
     GoalStatus,
     PageMeta,
     StudyPlan,
+    StudyPlanContextPreview,
     StudyPlanItem,
     Task,
     TaskStatus,
@@ -103,6 +104,21 @@ export const planService = {
     // -------------------------------------------------------------
     // AI Study Plans (BR-11)
     // -------------------------------------------------------------
+    async previewStudyPlanContext(params: {
+        goalId: number;
+        fromDate?: string;
+        toDate?: string;
+    }): Promise<StudyPlanContextPreview> {
+        const query: Record<string, string | number> = { goalId: params.goalId };
+        if (params.fromDate) query.fromDate = params.fromDate;
+        if (params.toDate) query.toDate = params.toDate;
+        const response = await apiClient.get<ApiResponse<StudyPlanContextPreview>>(
+            "/ai/study-plans/context-preview",
+            { params: query }
+        );
+        return response.data.data;
+    },
+
     async requestAiStudyPlan(data: GenerateStudyPlanRequest): Promise<AiJobAcceptedResponse> {
         const response = await apiClient.post<ApiResponse<AiJobAcceptedResponse>>(
             "/ai/study-plans",

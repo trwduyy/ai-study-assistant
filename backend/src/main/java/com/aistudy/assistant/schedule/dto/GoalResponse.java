@@ -16,6 +16,7 @@ public record GoalResponse(
         GoalStatus status,
         Map<String, Object> freeTime,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Integer generatedTasksCount
 ) {
 }

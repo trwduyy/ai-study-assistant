@@ -29,4 +29,10 @@ public class CreateGoalRequest {
     private GoalPriority priority;
 
     private Map<String, Object> freeTime;
+
+    /**
+     * When true, automatically generates rule-based TODO study tasks on matching free weekdays
+     * while avoiding existing busy calendar events.
+     */
+    private Boolean autoGenerateTasks;
 }

@@ -25,6 +25,7 @@ import {
     GoalPriority,
     GoalStatus,
     StudyPlan,
+    StudyPlanContextPreview,
     StudyPlanItem,
     StudyPlanItemPreview,
     Task,
@@ -172,6 +173,7 @@ export const StudyPlanPage: React.FC = () => {
     const [goalStatus, setGoalStatus] = useState<GoalStatus>("ACTIVE");
     const [goalWeekdays, setGoalWeekdays] = useState<string[]>(["MON", "WED", "FRI"]);
     const [goalHoursPerDay, setGoalHoursPerDay] = useState<number>(2);
+    const [goalAutoGenerateTasks, setGoalAutoGenerateTasks] = useState<boolean>(true);
     const [isSavingGoal, setIsSavingGoal] = useState<boolean>(false);
 
     // -------------------------------------------------------------------------
@@ -186,6 +188,8 @@ export const StudyPlanPage: React.FC = () => {
         return formatLocalDateInput(d);
     });
     const [isRequestingAiPlan, setIsRequestingAiPlan] = useState<boolean>(false);
+    const [aiContextPreview, setAiContextPreview] = useState<StudyPlanContextPreview | null>(null);
+    const [isLoadingAiContext, setIsLoadingAiContext] = useState<boolean>(false);
 
     const [currentPlan, setCurrentPlan] = useState<StudyPlan | null>(null);
     const [isLoadingPlan, setIsLoadingPlan] = useState<boolean>(false);
@@ -405,6 +409,7 @@ export const StudyPlanPage: React.FC = () => {
         setGoalStatus("ACTIVE");
         setGoalWeekdays(["MON", "WED", "FRI"]);
         setGoalHoursPerDay(2);
+        setGoalAutoGenerateTasks(true);
         setIsGoalModalOpen(true);
     };
 
@@ -451,14 +456,23 @@ export const StudyPlanPage: React.FC = () => {
                 });
                 toast.success("Đã cập nhật mục tiêu!");
             } else {
-                await planService.createGoal({
+                const created = await planService.createGoal({
                     title: goalTitle.trim(),
                     subject: goalSubject.trim() || null,
                     dueDate: goalDueDate || null,
                     priority: goalPriority,
-                    freeTime
+                    freeTime,
+                    autoGenerateTasks: goalAutoGenerateTasks
                 });
-                toast.success("Đã tạo mục tiêu học tập mới!");
+                const generatedCount = created.generatedTasksCount ?? 0;
+                if (generatedCount > 0) {
+                    toast.success(
+                        `Đã tạo mục tiêu và tự sinh ${generatedCount} buổi học theo lịch rảnh!`
+                    );
+                    void fetchTasks();
+                } else {
+                    toast.success("Đã tạo mục tiêu học tập mới!");
+                }
             }
             setIsGoalModalOpen(false);
             void fetchGoals();
@@ -488,6 +502,39 @@ export const StudyPlanPage: React.FC = () => {
         setAiGoalId(preselectedGoalId ?? activeGoals[0]?.id ?? goals[0]?.id ?? "");
         setIsAiModalOpen(true);
     };
+
+    useEffect(() => {
+        if (!isAiModalOpen || !aiGoalId || (aiFromDate && aiToDate && aiToDate < aiFromDate)) {
+            setAiContextPreview(null);
+            return;
+        }
+        let cancelled = false;
+        const loadPreview = async () => {
+            try {
+                setIsLoadingAiContext(true);
+                const preview = await planService.previewStudyPlanContext({
+                    goalId: Number(aiGoalId),
+                    fromDate: aiFromDate || undefined,
+                    toDate: aiToDate || undefined
+                });
+                if (!cancelled) {
+                    setAiContextPreview(preview);
+                }
+            } catch {
+                if (!cancelled) {
+                    setAiContextPreview(null);
+                }
+            } finally {
+                if (!cancelled) {
+                    setIsLoadingAiContext(false);
+                }
+            }
+        };
+        void loadPreview();
+        return () => {
+            cancelled = true;
+        };
+    }, [isAiModalOpen, aiGoalId, aiFromDate, aiToDate]);
 
     const handleRequestAiPlan = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -1493,6 +1540,25 @@ export const StudyPlanPage: React.FC = () => {
                             </div>
                         </div>
 
+                        {!editingGoal && (
+                            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-50/60 border border-blue-200/80 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={goalAutoGenerateTasks}
+                                    onChange={(e) => setGoalAutoGenerateTasks(e.target.checked)}
+                                    disabled={isSavingGoal}
+                                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary shrink-0"
+                                />
+                                <span className="text-xs text-slate-700 leading-relaxed">
+                                    <strong className="text-slate-900">
+                                        Tự động tạo lịch học gợi ý theo khung giờ rảnh
+                                    </strong>
+                                    <br />
+                                    Tự rải tối đa 8 buổi học (mặc định 19:00, né giờ bận trên lịch) vào danh sách Nhiệm vụ theo ngày.
+                                </span>
+                            </label>
+                        )}
+
                         <DialogFooter>
                             <Button
                                 type="button"
@@ -1568,6 +1634,45 @@ export const StudyPlanPage: React.FC = () => {
                                 />
                             </div>
                         </div>
+
+                        {aiGoalId && (
+                            <div
+                                className={`p-3 rounded-lg border text-xs space-y-1.5 ${
+                                    aiContextPreview?.hasPersonalizationData
+                                        ? "bg-blue-50/70 border-blue-200 text-slate-700"
+                                        : "bg-amber-50/70 border-amber-200 text-amber-950"
+                                }`}
+                            >
+                                {isLoadingAiContext ? (
+                                    <p className="flex items-center gap-1.5 text-slate-600">
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                                        <span>Đang kiểm tra dữ liệu lịch học & tiến độ...</span>
+                                    </p>
+                                ) : aiContextPreview ? (
+                                    <>
+                                        <p className="font-semibold">
+                                            AI sẽ tối ưu lộ trình dựa trên:
+                                        </p>
+                                        <ul className="space-y-0.5 pl-4 list-disc">
+                                            <li>
+                                                <strong>{aiContextPreview.busyEventCount}</strong> sự kiện bận trên lịch
+                                            </li>
+                                            <li>
+                                                <strong>{aiContextPreview.dueAssignmentCount}</strong> bài tập sắp đến hạn
+                                            </li>
+                                            <li>
+                                                <strong>{aiContextPreview.weakTopicCount}</strong> chủ đề cần cải thiện (quiz)
+                                            </li>
+                                        </ul>
+                                        {!aiContextPreview.hasPersonalizationData && (
+                                            <p className="pt-1 text-[11px] leading-relaxed">
+                                                Chưa có bài tập sắp hạn hoặc chủ đề yếu. Bạn có thể dùng lịch tự sinh khi tạo mục tiêu cho nhanh, hoặc vẫn gọi AI để chia nhỏ nội dung buổi học.
+                                            </p>
+                                        )}
+                                    </>
+                                ) : null}
+                            </div>
+                        )}
 
                         <DialogFooter>
                             <Button

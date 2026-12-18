@@ -172,6 +172,7 @@ export interface Goal {
     freeTime: GoalFreeTimeConfig | null;
     createdAt: string;
     updatedAt: string;
+    generatedTasksCount?: number | null;
 }
 
 export interface CreateGoalRequest {
@@ -180,6 +181,7 @@ export interface CreateGoalRequest {
     dueDate?: string | null;
     priority?: GoalPriority;
     freeTime?: GoalFreeTimeConfig | null;
+    autoGenerateTasks?: boolean;
 }
 
 export interface UpdateGoalRequest {
@@ -225,6 +227,17 @@ export interface GenerateStudyPlanRequest {
     goalId: number;
     fromDate?: string;
     toDate?: string;
+}
+
+export interface StudyPlanContextPreview {
+    goalId: number;
+    goalTitle: string;
+    fromDate: string;
+    toDate: string;
+    busyEventCount: number;
+    dueAssignmentCount: number;
+    weakTopicCount: number;
+    hasPersonalizationData: boolean;
 }
 
 export interface StudyPlanItem {
