@@ -312,11 +312,11 @@ export const ClassTestTakePage: React.FC = () => {
             {/* Questions List */}
             <div className="space-y-5">
                 {attemptData.questions.map((q, idx) => {
-                    const isSelected = !!selectedAnswers[q.questionId];
+                    const isSelected = !!selectedAnswers[q.id];
 
                     return (
                         <Card
-                            key={q.questionId}
+                            key={q.id}
                             className={`border-slate-200 shadow-sm transition-all ${
                                 isSelected ? "border-primary/40 bg-white" : "border-slate-200 bg-slate-50/30"
                             }`}
@@ -334,12 +334,12 @@ export const ClassTestTakePage: React.FC = () => {
                                 {/* Options */}
                                 <div className="space-y-2.5 pl-10">
                                     {q.options.map((opt) => {
-                                        const checked = selectedAnswers[q.questionId]?.includes(opt.id);
+                                        const checked = selectedAnswers[q.id]?.includes(opt.id);
 
                                         return (
                                             <div
                                                 key={opt.id}
-                                                onClick={() => handleSelectOption(q.questionId, opt.id)}
+                                                onClick={() => handleSelectOption(q.id, opt.id)}
                                                 className={`p-3.5 rounded-xl border text-sm cursor-pointer transition-all flex items-center gap-3 ${
                                                     checked
                                                         ? "border-primary bg-primary/5 text-primary font-semibold shadow-sm"
