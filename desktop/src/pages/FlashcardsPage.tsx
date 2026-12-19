@@ -128,7 +128,6 @@ export const FlashcardsPage: React.FC = () => {
             const res = await learningService.getCourses(0, 50);
             setCourses(res.items);
             if (res.items.length > 0) {
-                setManualCourseId(res.items[0].id);
                 setAiCourseId(res.items[0].id);
             }
         } catch {
@@ -161,18 +160,19 @@ export const FlashcardsPage: React.FC = () => {
 
     const handleCreateManualDeck = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!manualDeckTitle.trim() || !manualCourseId) return;
+        if (!manualDeckTitle.trim()) return;
 
         try {
             setIsManualSubmitting(true);
             const created = await flashcardService.createDeck({
-                courseId: manualCourseId,
+                courseId: manualCourseId || undefined,
                 title: manualDeckTitle.trim()
             });
             setDecks((prev) => [created, ...prev]);
             toast.success("Tạo bộ thẻ thành công!");
             setIsManualModalOpen(false);
             setManualDeckTitle("");
+            setManualCourseId(0);
         } catch (err: unknown) {
             toast.error(getFriendlyErrorMessage(err, "Tạo bộ thẻ thất bại."));
         } finally {
@@ -693,14 +693,14 @@ export const FlashcardsPage: React.FC = () => {
                         <form onSubmit={handleCreateManualDeck} className="p-5 space-y-4">
                             <div>
                                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1.5">
-                                    Chọn môn học <span className="text-rose-500">*</span>
+                                    Chọn môn học <span className="text-slate-400 font-normal normal-case">(không bắt buộc)</span>
                                 </label>
                                 <select
                                     value={manualCourseId}
                                     onChange={(e) => setManualCourseId(Number(e.target.value))}
-                                    required
                                     className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary"
                                 >
+                                    <option value={0}>-- Không chọn môn học (Chung) --</option>
                                     {courses.map((c) => (
                                         <option key={c.id} value={c.id}>
                                             {c.name}

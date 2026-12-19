@@ -444,7 +444,7 @@ export interface FlashcardDeckSummary {
 }
 
 export interface CreateFlashcardDeckRequest {
-    courseId: number;
+    courseId?: number | null;
     title: string;
 }
 
