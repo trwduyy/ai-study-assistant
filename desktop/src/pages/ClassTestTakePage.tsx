@@ -121,7 +121,8 @@ export const ClassTestTakePage: React.FC = () => {
                 attemptData.attemptId,
                 {
                     answers: formattedAnswers,
-                    durationSeconds: elapsedSeconds
+                    durationSeconds: elapsedSeconds,
+                    version: attemptData.version ?? 0
                 },
                 idempotencyKeyRef.current
             );
