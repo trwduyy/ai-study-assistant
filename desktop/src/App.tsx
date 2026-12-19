@@ -104,14 +104,7 @@ const App: React.FC = () => {
                                 />
                                 <Route path="assignments" element={<AssignmentsListPage />} />
                                 <Route path="assignments/:assignmentId" element={<AssignmentDetailPage />} />
-                                <Route
-                                    path="tests"
-                                    element={
-                                        <ProtectedRoute allowedRoles={["TEACHER", "ADMIN"]}>
-                                            <TestsListPage />
-                                        </ProtectedRoute>
-                                    }
-                                />
+                                <Route path="tests" element={<TestsListPage />} />
                                 <Route path="tests/:testId/take" element={<ClassTestTakePage />} />
                                 <Route
                                     path="tests/:testId/results"

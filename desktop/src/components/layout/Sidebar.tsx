@@ -46,6 +46,7 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
         { path: "/classes", label: "Lớp học", icon: Users },
         { path: "/calendar", label: "Lịch học", icon: CalendarDays },
         { path: "/assignments", label: "Bài tập", icon: ClipboardList },
+        { path: "/tests", label: "Bài kiểm tra", icon: FileText },
         { path: "/messages", label: "Tin nhắn", icon: MessageSquare },
         { path: "/study-plan", label: "Kế hoạch học tập", icon: ClipboardCheck },
         { path: "/ai-materials", label: "Tài liệu AI", icon: BrainCircuit },
