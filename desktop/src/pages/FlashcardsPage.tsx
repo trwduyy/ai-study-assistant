@@ -507,7 +507,15 @@ export const FlashcardsPage: React.FC = () => {
                             return (
                                 <li
                                     key={deck.id}
-                                    onClick={() => handleOpenDeckCards(deck.id)}
+                                    onClick={() => {
+                                        if (hasDueCards) {
+                                            navigate(`/flashcards/${deck.id}/review`);
+                                        } else if (!isEmpty) {
+                                            navigate(`/flashcards/${deck.id}/review?mode=practice`);
+                                        } else {
+                                            void handleOpenDeckCards(deck.id);
+                                        }
+                                    }}
                                     className={cn(
                                         "group border-l-4 px-4 sm:px-5 py-3.5 sm:py-4 transition-colors cursor-pointer",
                                         rowAccent
