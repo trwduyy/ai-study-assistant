@@ -31,6 +31,8 @@ public class ClassTestResponse {
     private Integer durationMinutes;
     private Integer maxAttempts;
     private Boolean shuffleQuestions;
+    private Boolean showScore;
+    private Boolean showAnswers;
     private Long myAttemptsUsed;
     private Instant createdAt;
     private Instant updatedAt;

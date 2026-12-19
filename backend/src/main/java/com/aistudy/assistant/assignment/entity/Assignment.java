@@ -80,6 +80,14 @@ public class Assignment extends BaseVersionedEntity {
     @Column(name = "max_submissions", nullable = false)
     private Integer maxSubmissions = 1;
 
+    @Builder.Default
+    @Column(name = "show_score", nullable = false)
+    private Boolean showScore = Boolean.TRUE;
+
+    @Builder.Default
+    @Column(name = "show_answers", nullable = false)
+    private Boolean showAnswers = Boolean.FALSE;
+
     @PrePersist
     protected void ensureDefaults() {
         if (this.assignmentType == null) {
@@ -96,6 +104,12 @@ public class Assignment extends BaseVersionedEntity {
         }
         if (this.maxSubmissions == null) {
             this.maxSubmissions = 1;
+        }
+        if (this.showScore == null) {
+            this.showScore = Boolean.TRUE;
+        }
+        if (this.showAnswers == null) {
+            this.showAnswers = Boolean.FALSE;
         }
     }
 }

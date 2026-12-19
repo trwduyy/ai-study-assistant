@@ -178,38 +178,51 @@ export const ClassTestTakePage: React.FC = () => {
                     </div>
 
                     <CardContent className="p-8 space-y-6">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                                <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">
-                                    Điểm số đạt được
-                                </p>
-                                <p className="text-3xl font-extrabold text-primary mt-1">
-                                    {submitResult.score} <span className="text-sm font-normal text-slate-400">/ {submitResult.maxScore}</span>
-                                </p>
-                            </div>
+                        {typeof submitResult.score === "number" && typeof submitResult.correctCount === "number" ? (
+                            <>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                                        <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">
+                                            Điểm số đạt được
+                                        </p>
+                                        <p className="text-3xl font-extrabold text-primary mt-1">
+                                            {submitResult.score} <span className="text-sm font-normal text-slate-400">/ {submitResult.maxScore}</span>
+                                        </p>
+                                    </div>
 
-                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                                <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">
-                                    Số câu trả lời đúng
-                                </p>
-                                <p className="text-3xl font-extrabold text-emerald-600 mt-1">
-                                    {submitResult.correctCount} <span className="text-sm font-normal text-slate-400">/ {submitResult.totalQuestions}</span>
-                                </p>
-                            </div>
-                        </div>
+                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                                        <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">
+                                            Số câu trả lời đúng
+                                        </p>
+                                        <p className="text-3xl font-extrabold text-emerald-600 mt-1">
+                                            {submitResult.correctCount} <span className="text-sm font-normal text-slate-400">/ {submitResult.totalQuestions}</span>
+                                        </p>
+                                    </div>
+                                </div>
 
-                        <div className="space-y-1.5">
-                            <div className="flex justify-between text-xs text-slate-600">
-                                <span>Tỷ lệ chính xác</span>
-                                <span className="font-bold">{percentage}%</span>
+                                <div className="space-y-1.5">
+                                    <div className="flex justify-between text-xs text-slate-600">
+                                        <span>Tỷ lệ chính xác</span>
+                                        <span className="font-bold">{percentage}%</span>
+                                    </div>
+                                    <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                        <div
+                                            className="h-full bg-primary rounded-full transition-all duration-500"
+                                            style={{ width: `${percentage}%` }}
+                                        />
+                                    </div>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="p-5 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-1">
+                                <p className="text-sm font-semibold text-amber-900">
+                                    Bài làm của bạn đã được ghi nhận thành công.
+                                </p>
+                                <p className="text-xs text-amber-700">
+                                    Giảng viên hiện đang tạm ẩn điểm số cho bài kiểm tra này.
+                                </p>
                             </div>
-                            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div
-                                    className="h-full bg-primary rounded-full transition-all duration-500"
-                                    style={{ width: `${percentage}%` }}
-                                />
-                            </div>
-                        </div>
+                        )}
 
                         <div className="pt-4 flex justify-center gap-3">
                             <Button

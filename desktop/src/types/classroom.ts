@@ -164,6 +164,8 @@ export interface Assignment {
     dueAt: string;
     allowLate: boolean;
     maxSubmissions: number;
+    showScore?: boolean;
+    showAnswers?: boolean;
     attachments: AssignmentAttachment[];
     version: number;
     createdAt: string;
@@ -198,6 +200,8 @@ export interface CreateAssignmentRequest {
     dueAt: string;
     allowLate: boolean;
     maxSubmissions?: number;
+    showScore?: boolean;
+    showAnswers?: boolean;
 }
 
 export interface UpdateAssignmentRequest {
@@ -208,6 +212,8 @@ export interface UpdateAssignmentRequest {
     dueAt: string;
     allowLate: boolean;
     maxSubmissions?: number;
+    showScore?: boolean;
+    showAnswers?: boolean;
     version?: number;
 }
 
@@ -313,9 +319,9 @@ export interface SubmitAssignmentQuizResultResponse {
     submissionId: number;
     attemptId: number;
     assignmentId: number;
-    score: number;
+    score: number | null;
     maxScore: number;
-    correctCount: number;
+    correctCount: number | null;
     totalQuestions: number;
     late: boolean;
     submittedAt: string;
@@ -341,6 +347,8 @@ export interface ClassTest {
     durationMinutes: number;
     maxAttempts: number;
     shuffleQuestions: boolean;
+    showScore?: boolean;
+    showAnswers?: boolean;
     createdAt: string;
     updatedAt: string;
 }
@@ -356,6 +364,8 @@ export interface CreateClassTestRequest {
     durationMinutes: number;
     maxAttempts: number;
     shuffleQuestions?: boolean;
+    showScore?: boolean;
+    showAnswers?: boolean;
 }
 
 export interface UpdateClassTestRequest {
@@ -365,6 +375,8 @@ export interface UpdateClassTestRequest {
     durationMinutes: number;
     maxAttempts: number;
     shuffleQuestions?: boolean;
+    showScore?: boolean;
+    showAnswers?: boolean;
 }
 
 export interface StartClassTestAttemptResponse {
@@ -390,9 +402,9 @@ export interface ClassTestSubmitResultResponse {
     attemptId: number;
     testId: number;
     status: string;
-    score: number;
+    score: number | null;
     maxScore: number;
-    correctCount: number;
+    correctCount: number | null;
     totalQuestions: number;
     submittedAt: string;
 }

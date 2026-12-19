@@ -172,6 +172,8 @@ export const ClassDetailPage: React.FC = () => {
     const [assignOpenAt, setAssignOpenAt] = useState<string>("");
     const [assignDueAt, setAssignDueAt] = useState<string>("");
     const [assignAllowLate, setAssignAllowLate] = useState<boolean>(true);
+    const [assignShowScore, setAssignShowScore] = useState<boolean>(true);
+    const [assignShowAnswers, setAssignShowAnswers] = useState<boolean>(false);
     const [assignFiles, setAssignFiles] = useState<File[]>([]);
     const [isSavingAssignment, setIsSavingAssignment] = useState<boolean>(false);
 
@@ -191,6 +193,8 @@ export const ClassDetailPage: React.FC = () => {
     const [testDuration, setTestDuration] = useState<number>(15);
     const [testMaxAttempts, setTestMaxAttempts] = useState<number>(1);
     const [testShuffle, setTestShuffle] = useState<boolean>(true);
+    const [testShowScore, setTestShowScore] = useState<boolean>(true);
+    const [testShowAnswers, setTestShowAnswers] = useState<boolean>(false);
     const [essayTestInstructions, setEssayTestInstructions] = useState<string>("");
     const [essayTestMaxScore, setEssayTestMaxScore] = useState<number>(10);
     const [essayTestFiles, setEssayTestFiles] = useState<File[]>([]);
@@ -489,7 +493,9 @@ export const ClassDetailPage: React.FC = () => {
                     openAt: assignOpenAt ? new Date(assignOpenAt).toISOString() : nowIso,
                     dueAt: new Date(assignDueAt).toISOString(),
                     allowLate: assignAllowLate,
-                    maxSubmissions: 1
+                    maxSubmissions: 1,
+                    showScore: assignShowScore,
+                    showAnswers: assignShowAnswers
                 },
                 assignMode === "ESSAY" ? assignFiles : []
             );
@@ -502,6 +508,8 @@ export const ClassDetailPage: React.FC = () => {
             setAssignMaxScore(10);
             setAssignOpenAt("");
             setAssignDueAt("");
+            setAssignShowScore(true);
+            setAssignShowAnswers(false);
             setAssignFiles([]);
             void fetchAssignments();
         } catch (err: unknown) {
@@ -754,13 +762,17 @@ export const ClassDetailPage: React.FC = () => {
                     endAt: new Date(testEndAt).toISOString(),
                     durationMinutes: Number(testDuration) || 15,
                     maxAttempts: Number(testMaxAttempts) || 1,
-                    shuffleQuestions: testShuffle
+                    shuffleQuestions: testShuffle,
+                    showScore: testShowScore,
+                    showAnswers: testShowAnswers
                 });
                 toast.success("Tạo bài kiểm tra trắc nghiệm thành công!");
                 setIsCreateTestOpen(false);
                 setTestTitle("");
                 setTestStartAt("");
                 setTestEndAt("");
+                setTestShowScore(true);
+                setTestShowAnswers(false);
                 void fetchTests();
             } else {
                 await testService.createTest(
@@ -774,7 +786,9 @@ export const ClassDetailPage: React.FC = () => {
                         endAt: new Date(testEndAt).toISOString(),
                         durationMinutes: Number(testDuration) || 60,
                         maxAttempts: 1,
-                        shuffleQuestions: false
+                        shuffleQuestions: false,
+                        showScore: testShowScore,
+                        showAnswers: testShowAnswers
                     },
                     essayTestFiles
                 );
@@ -786,6 +800,8 @@ export const ClassDetailPage: React.FC = () => {
                 setEssayTestInstructions("");
                 setEssayTestMaxScore(10);
                 setEssayTestFiles([]);
+                setTestShowScore(true);
+                setTestShowAnswers(false);
                 void fetchTests();
             }
         } catch (err: unknown) {
@@ -2435,16 +2451,38 @@ export const ClassDetailPage: React.FC = () => {
                         </div>
                         )}
 
-                        <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
-                            <input
-                                type="checkbox"
-                                checked={assignAllowLate}
-                                onChange={(e) => setAssignAllowLate(e.target.checked)}
-                                className="rounded text-primary focus:ring-primary h-4 w-4"
-                                disabled={isSavingAssignment}
-                            />
-                            <span>Cho phép sinh viên nộp muộn sau thời hạn</span>
-                        </label>
+                        <div className="space-y-2 pt-1">
+                            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={assignAllowLate}
+                                    onChange={(e) => setAssignAllowLate(e.target.checked)}
+                                    className="rounded text-primary focus:ring-primary h-4 w-4"
+                                    disabled={isSavingAssignment}
+                                />
+                                <span>Cho phép sinh viên nộp muộn sau thời hạn</span>
+                            </label>
+                            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={assignShowScore}
+                                    onChange={(e) => setAssignShowScore(e.target.checked)}
+                                    className="rounded text-primary focus:ring-primary h-4 w-4"
+                                    disabled={isSavingAssignment}
+                                />
+                                <span>Hiển thị điểm cho học sinh</span>
+                            </label>
+                            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={assignShowAnswers}
+                                    onChange={(e) => setAssignShowAnswers(e.target.checked)}
+                                    className="rounded text-primary focus:ring-primary h-4 w-4"
+                                    disabled={isSavingAssignment}
+                                />
+                                <span>Hiển thị đáp án & chi tiết đúng/sai cho học sinh sau khi nộp</span>
+                            </label>
+                        </div>
 
                         <DialogFooter className="pt-2">
                             <Button
@@ -2815,6 +2853,32 @@ export const ClassDetailPage: React.FC = () => {
                         </label>
                         </>
                         )}
+
+                        <div className="space-y-2 pt-1 border-t border-slate-100">
+                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                Tùy chọn hiển thị cho học sinh
+                            </p>
+                            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={testShowScore}
+                                    onChange={(e) => setTestShowScore(e.target.checked)}
+                                    className="rounded text-primary focus:ring-primary h-4 w-4"
+                                    disabled={isSavingTest}
+                                />
+                                <span>Hiển thị điểm cho học sinh sau khi nộp</span>
+                            </label>
+                            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={testShowAnswers}
+                                    onChange={(e) => setTestShowAnswers(e.target.checked)}
+                                    className="rounded text-primary focus:ring-primary h-4 w-4"
+                                    disabled={isSavingTest}
+                                />
+                                <span>Hiển thị đáp án & chi tiết đúng/sai cho học sinh</span>
+                            </label>
+                        </div>
 
                         <DialogFooter className="pt-2">
                             <Button

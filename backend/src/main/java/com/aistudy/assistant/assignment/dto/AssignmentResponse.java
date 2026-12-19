@@ -33,6 +33,8 @@ public class AssignmentResponse {
     private Instant dueAt;
     private Boolean allowLate;
     private Integer maxSubmissions;
+    private Boolean showScore;
+    private Boolean showAnswers;
     private List<AssignmentAttachmentDto> attachments;
     private Long mySubmissionId;
     private SubmissionStatus mySubmissionStatus;

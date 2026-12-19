@@ -172,6 +172,8 @@ public class ClassTestServiceImpl implements ClassTestService {
                             .dueAt(request.getEndAt())
                             .allowLate(Boolean.FALSE)
                             .maxSubmissions(1)
+                            .showScore(request.getShowScore() == null ? Boolean.TRUE : request.getShowScore())
+                            .showAnswers(Boolean.TRUE.equals(request.getShowAnswers()))
                             .build());
 
                     if (!storedFiles.isEmpty()) {
@@ -200,6 +202,8 @@ public class ClassTestServiceImpl implements ClassTestService {
                         .durationMinutes(request.getDurationMinutes())
                         .maxAttempts(request.getMaxAttempts() != null ? request.getMaxAttempts() : 1)
                         .shuffleQuestions(testType == ClassTestType.QUIZ && Boolean.TRUE.equals(request.getShuffleQuestions()))
+                        .showScore(request.getShowScore() == null ? Boolean.TRUE : request.getShowScore())
+                        .showAnswers(Boolean.TRUE.equals(request.getShowAnswers()))
                         .build();
 
                 ClassTest persisted = classTestRepository.save(classTest);
@@ -264,6 +268,21 @@ public class ClassTestServiceImpl implements ClassTestService {
         }
         if (request.getShuffleQuestions() != null) {
             test.setShuffleQuestions(request.getShuffleQuestions());
+        }
+        if (request.getShowScore() != null) {
+            test.setShowScore(request.getShowScore());
+        }
+        if (request.getShowAnswers() != null) {
+            test.setShowAnswers(request.getShowAnswers());
+        }
+        if (test.getAssignment() != null) {
+            if (request.getShowScore() != null) {
+                test.getAssignment().setShowScore(request.getShowScore());
+            }
+            if (request.getShowAnswers() != null) {
+                test.getAssignment().setShowAnswers(request.getShowAnswers());
+            }
+            assignmentRepository.save(test.getAssignment());
         }
 
         ClassTest saved = classTestRepository.save(test);
@@ -397,7 +416,7 @@ public class ClassTestServiceImpl implements ClassTestService {
         }
         if (attempt.getStatus() == AttemptStatus.SUBMITTED) {
             if (normalizedKey.equals(attempt.getIdempotencyKey())) {
-                return toSubmitResult(attempt, testId);
+                return toSubmitResult(attempt, testId, test.getShowScore() == null || Boolean.TRUE.equals(test.getShowScore()));
             }
             throw new AppException(ErrorCode.QUIZ_ALREADY_SUBMITTED);
         }
@@ -489,7 +508,7 @@ public class ClassTestServiceImpl implements ClassTestService {
         attempt.setIdempotencyKey(normalizedKey);
         QuizAttempt saved = quizAttemptRepository.saveAndFlush(attempt);
 
-        ClassTestSubmitResultResponse response = toSubmitResult(saved, testId);
+        ClassTestSubmitResultResponse response = toSubmitResult(saved, testId, Boolean.TRUE.equals(test.getShowScore() == null ? Boolean.TRUE : test.getShowScore()));
         idempotencyService.saveResponse(
                 currentUserId,
                 normalizedKey,
@@ -548,14 +567,18 @@ public class ClassTestServiceImpl implements ClassTestService {
     }
 
     private ClassTestSubmitResultResponse toSubmitResult(QuizAttempt attempt, Long testId) {
+        return toSubmitResult(attempt, testId, true);
+    }
+
+    private ClassTestSubmitResultResponse toSubmitResult(QuizAttempt attempt, Long testId, boolean showScore) {
         return new ClassTestSubmitResultResponse(
                 attempt.getId(),
                 testId,
                 attempt.getQuiz().getId(),
                 attempt.getStatus(),
-                attempt.getScore().doubleValue(),
+                showScore ? attempt.getScore().doubleValue() : null,
                 attempt.getMaxScore().doubleValue(),
-                attempt.getCorrectCount(),
+                showScore ? attempt.getCorrectCount() : null,
                 attempt.getTotalQuestions(),
                 attempt.getDurationSeconds(),
                 attempt.getSubmittedAt()

@@ -132,6 +132,8 @@ public class AssignmentServiceImpl implements AssignmentService {
                         .dueAt(request.getDueAt())
                         .allowLate(Boolean.TRUE.equals(request.getAllowLate()))
                         .maxSubmissions(request.getMaxSubmissions() != null ? request.getMaxSubmissions() : 1)
+                        .showScore(request.getShowScore() == null ? Boolean.TRUE : request.getShowScore())
+                        .showAnswers(Boolean.TRUE.equals(request.getShowAnswers()))
                         .build();
 
                 Assignment saved = assignmentRepository.save(assignment);
@@ -244,6 +246,12 @@ public class AssignmentServiceImpl implements AssignmentService {
         }
         if (request.getMaxSubmissions() != null) {
             assignment.setMaxSubmissions(request.getMaxSubmissions());
+        }
+        if (request.getShowScore() != null) {
+            assignment.setShowScore(request.getShowScore());
+        }
+        if (request.getShowAnswers() != null) {
+            assignment.setShowAnswers(request.getShowAnswers());
         }
 
         Assignment updated = assignmentRepository.saveAndFlush(assignment);

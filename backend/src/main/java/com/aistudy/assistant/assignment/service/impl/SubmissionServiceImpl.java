@@ -301,7 +301,14 @@ public class SubmissionServiceImpl implements SubmissionService {
 
         Submission submission = submissionOpt.get();
         List<SubmissionFile> files = submissionFileRepository.findBySubmissionIdOrderByIdAsc(submission.getId());
-        return assignmentMapper.toSubmissionResponse(submission, files);
+        SubmissionResponse response = assignmentMapper.toSubmissionResponse(submission, files);
+        ClassMember member = classMemberRepository
+                .findByClassroomIdAndUserId(assignment.getClassroom().getId(), currentUserId)
+                .orElse(null);
+        boolean isClassTeacher = member != null
+                && (member.getClassRole() == ClassRole.OWNER_TEACHER || member.getClassRole() == ClassRole.CO_TEACHER);
+        applyVisibilityAndQuizReview(response, submission, isClassTeacher);
+        return response;
     }
 
     @Override
@@ -322,7 +329,7 @@ public class SubmissionServiceImpl implements SubmissionService {
 
         List<SubmissionFile> files = submissionFileRepository.findBySubmissionIdOrderByIdAsc(submission.getId());
         SubmissionResponse response = assignmentMapper.toSubmissionResponse(submission, files);
-        enrichWithQuizReview(response, submission);
+        applyVisibilityAndQuizReview(response, submission, isClassTeacher);
         return response;
     }
 
@@ -587,14 +594,32 @@ public class SubmissionServiceImpl implements SubmissionService {
         return "application/octet-stream";
     }
 
-    private void enrichWithQuizReview(SubmissionResponse response, Submission submission) {
+    private void applyVisibilityAndQuizReview(SubmissionResponse response, Submission submission, boolean isTeacher) {
+        Assignment assignment = submission.getAssignment();
+        boolean showScore = isTeacher || assignment.getShowScore() == null || Boolean.TRUE.equals(assignment.getShowScore());
+        boolean showAnswers = isTeacher || Boolean.TRUE.equals(assignment.getShowAnswers());
+
+        if (!showScore) {
+            response.setScore(null);
+            if (submission.getQuizAttempt() != null) {
+                response.setTextAnswer("Đã nộp bài tập Quiz (Giảng viên đang tạm ẩn điểm).");
+                response.setFeedback(null);
+            }
+        }
+
+        if (showAnswers) {
+            enrichWithQuizReview(response, submission, showScore);
+        }
+    }
+
+    private void enrichWithQuizReview(SubmissionResponse response, Submission submission, boolean includeScoreStats) {
         QuizAttempt attempt = submission.getQuizAttempt();
         if (attempt == null || attempt.getQuiz() == null) {
             return;
         }
         List<Question> questions = questionRepository.findByQuizIdWithDetails(attempt.getQuiz().getId());
         if (questions.isEmpty()) {
-            response.setQuizCorrectCount(attempt.getCorrectCount());
+            response.setQuizCorrectCount(includeScoreStats ? attempt.getCorrectCount() : null);
             response.setQuizTotalQuestions(attempt.getTotalQuestions());
             response.setQuizDurationSeconds(attempt.getDurationSeconds());
             response.setQuizAnswers(List.of());
@@ -639,7 +664,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             ));
         }
 
-        response.setQuizCorrectCount(attempt.getCorrectCount());
+        response.setQuizCorrectCount(includeScoreStats ? attempt.getCorrectCount() : null);
         response.setQuizTotalQuestions(attempt.getTotalQuestions());
         response.setQuizDurationSeconds(attempt.getDurationSeconds());
         response.setQuizAnswers(reviewQuestions);
