@@ -1,6 +1,7 @@
 package com.aistudy.assistant.assignment.dto;
 
 import com.aistudy.assistant.assignment.entity.SubmissionStatus;
+import com.aistudy.assistant.learning.dto.ReviewQuestionDto;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -33,5 +34,9 @@ public class SubmissionResponse {
     private Long gradedBy;
     private Instant gradedAt;
     private List<SubmissionFileDto> files;
+    private Integer quizCorrectCount;
+    private Integer quizTotalQuestions;
+    private Integer quizDurationSeconds;
+    private List<ReviewQuestionDto> quizAnswers;
     private Integer version;
 }

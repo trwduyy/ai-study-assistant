@@ -1096,6 +1096,112 @@ export const AssignmentDetailPage: React.FC = () => {
                                 </div>
                             </div>
 
+                            {selectedSubmissionDetail.quizAnswers && selectedSubmissionDetail.quizAnswers.length > 0 && (
+                                <div className="space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                            Chi tiết bài làm Quiz ({selectedSubmissionDetail.quizAnswers.length} câu)
+                                        </h4>
+                                        <div className="flex items-center gap-2 text-xs">
+                                            {typeof selectedSubmissionDetail.quizCorrectCount === "number" &&
+                                                typeof selectedSubmissionDetail.quizTotalQuestions === "number" && (
+                                                    <Badge variant="success" className="text-[11px] font-semibold">
+                                                        Đúng {selectedSubmissionDetail.quizCorrectCount}/{selectedSubmissionDetail.quizTotalQuestions} câu
+                                                    </Badge>
+                                                )}
+                                            {typeof selectedSubmissionDetail.quizDurationSeconds === "number" && (
+                                                <Badge variant="outline" className="text-[11px] text-slate-600">
+                                                    Thời gian: {Math.floor(selectedSubmissionDetail.quizDurationSeconds / 60)}p {selectedSubmissionDetail.quizDurationSeconds % 60}s
+                                                </Badge>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-3">
+                                        {selectedSubmissionDetail.quizAnswers.map((q, idx) => {
+                                            const selectedSet = new Set(q.selectedOptionIds || []);
+                                            const isUnanswered = selectedSet.size === 0;
+                                            return (
+                                                <div
+                                                    key={q.questionId}
+                                                    className={`p-4 rounded-xl border space-y-2.5 ${
+                                                        q.correct
+                                                            ? "border-emerald-200 bg-emerald-50/25"
+                                                            : isUnanswered
+                                                            ? "border-slate-200 bg-slate-50/50"
+                                                            : "border-rose-200 bg-rose-50/25"
+                                                    }`}
+                                                >
+                                                    <div className="flex items-start justify-between gap-3">
+                                                        <p className="text-sm font-semibold text-slate-900 min-w-0 flex-1">
+                                                            Câu {idx + 1}: {q.content}
+                                                        </p>
+                                                        <Badge
+                                                            variant={q.correct ? "success" : isUnanswered ? "outline" : "danger"}
+                                                            className="text-[11px] font-semibold shrink-0 whitespace-nowrap"
+                                                        >
+                                                            {q.correct ? "Đúng" : isUnanswered ? "Bỏ trống" : "Sai"}
+                                                        </Badge>
+                                                    </div>
+
+                                                    <div className="space-y-1.5">
+                                                        {q.options.map((opt) => {
+                                                            const isSelected = selectedSet.has(opt.id);
+                                                            const isCorrectOpt = opt.correct;
+                                                            let styleClass = "border-slate-200 bg-white text-slate-700";
+                                                            let tag: React.ReactNode = null;
+
+                                                            if (isSelected && isCorrectOpt) {
+                                                                styleClass = "border-emerald-400 bg-emerald-50 text-emerald-900 font-medium";
+                                                                tag = (
+                                                                    <span className="text-[11px] font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
+                                                                        ✓ Học sinh chọn • Đúng
+                                                                    </span>
+                                                                );
+                                                            } else if (isSelected && !isCorrectOpt) {
+                                                                styleClass = "border-rose-400 bg-rose-50 text-rose-900 font-medium";
+                                                                tag = (
+                                                                    <span className="text-[11px] font-semibold text-rose-700 shrink-0 whitespace-nowrap">
+                                                                        ✗ Học sinh chọn
+                                                                    </span>
+                                                                );
+                                                            } else if (!isSelected && isCorrectOpt) {
+                                                                styleClass = "border-emerald-300 bg-emerald-50/60 border-dashed text-emerald-900";
+                                                                tag = (
+                                                                    <span className="text-[11px] font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
+                                                                        Đáp án đúng
+                                                                    </span>
+                                                                );
+                                                            }
+
+                                                            return (
+                                                                <div
+                                                                    key={opt.id}
+                                                                    className={`flex items-start justify-between gap-2 px-3 py-2 rounded-lg border text-xs ${styleClass}`}
+                                                                >
+                                                                    <span className="min-w-0 flex-1">
+                                                                        <strong className="mr-1.5">{opt.label}.</strong>
+                                                                        {opt.content}
+                                                                    </span>
+                                                                    {tag}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+
+                                                    {q.explanation && (
+                                                        <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-200/70 text-xs text-sky-900">
+                                                            <strong className="mr-1">Giải thích:</strong>
+                                                            {q.explanation}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="space-y-2">
                                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                                     Tệp đính kèm đã nộp ({selectedSubmissionDetail.files?.length || 0})

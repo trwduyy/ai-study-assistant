@@ -18,10 +18,10 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
 
     Optional<Submission> findByAssignmentIdAndStudentId(Long assignmentId, Long studentId);
 
-    @EntityGraph(attributePaths = {"assignment", "assignment.classroom", "student", "gradedBy"})
+    @EntityGraph(attributePaths = {"assignment", "assignment.classroom", "student", "gradedBy", "quizAttempt", "quizAttempt.quiz"})
     Optional<Submission> findWithDetailsById(Long id);
 
-    @EntityGraph(attributePaths = {"assignment", "assignment.classroom", "student", "gradedBy"})
+    @EntityGraph(attributePaths = {"assignment", "assignment.classroom", "student", "gradedBy", "quizAttempt", "quizAttempt.quiz"})
     Optional<Submission> findWithDetailsByAssignmentIdAndStudentId(Long assignmentId, Long studentId);
 
     @Query(

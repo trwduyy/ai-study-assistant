@@ -217,6 +217,25 @@ export interface SubmissionFile {
     sizeBytes: number;
 }
 
+export interface SubmissionQuizReviewOption {
+    id: number;
+    label: string;
+    content: string;
+    correct: boolean;
+}
+
+export interface SubmissionQuizReviewQuestion {
+    questionId: number;
+    position: number;
+    content: string;
+    type: string;
+    options: SubmissionQuizReviewOption[];
+    selectedOptionIds: number[];
+    correct: boolean;
+    explanation?: string | null;
+    sourceChunkId?: number | null;
+}
+
 export interface Submission {
     id: number;
     assignmentId: number;
@@ -232,6 +251,10 @@ export interface Submission {
     gradedBy: number | null;
     gradedAt: string | null;
     files: SubmissionFile[];
+    quizCorrectCount?: number | null;
+    quizTotalQuestions?: number | null;
+    quizDurationSeconds?: number | null;
+    quizAnswers?: SubmissionQuizReviewQuestion[] | null;
     version: number;
 }
 
