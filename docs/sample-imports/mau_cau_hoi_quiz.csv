@@ -1,0 +1,6 @@
+﻿question,option_a,option_b,option_c,option_d,correct,explanation
+"Mô hình thác nước (Waterfall) phù hợp nhất với loại dự án nào?","Yêu cầu thay đổi liên tục","Yêu cầu rõ ràng và ít thay đổi ngay từ đầu","Dự án nghiên cứu chưa rõ mục tiêu","Dự án không có thời hạn","B","Waterfall đi tuần tự từng pha nên phù hợp khi yêu cầu đã rõ ràng."
+"WBS là viết tắt của cụm từ nào trong quản trị dự án?","Work Breakdown Structure","Weekly Budget Summary","Web Backend Service","Workflow Build System","A","WBS giúp phân rã phạm vi dự án thành các gói công việc nhỏ dễ quản lý."
+"Những yếu tố nào nằm trong tam giác ràng buộc dự án truyền thống? (chọn nhiều)","Phạm vi (Scope)","Thời gian (Time)","Chi phí (Cost)","Màu sắc giao diện","A,B,C","Tam giác quản lý dự án truyền thống gồm Phạm vi, Thời gian và Chi phí."
+"Đường găng (Critical Path) trên sơ đồ mạng PERT/CPM là gì?","Đường có ít công việc nhất","Đường ngắn nhất từ đầu đến cuối dự án","Đường dài nhất quyết định thời gian hoàn thành dự án","Đường có chi phí cao nhất","C","Mọi sự chậm trễ trên đường găng sẽ làm chậm toàn bộ tiến độ dự án."
+"Trong Scrum, vai trò nào chịu trách nhiệm tối đa hóa giá trị sản phẩm và quản lý Product Backlog?","Scrum Master","Product Owner","Developer","QA Tester","B","Product Owner chịu trách nhiệm sắp xếp thứ tự ưu tiên trong Product Backlog."

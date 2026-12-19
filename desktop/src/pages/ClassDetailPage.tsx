@@ -199,6 +199,7 @@ export const ClassDetailPage: React.FC = () => {
     const [essayTestMaxScore, setEssayTestMaxScore] = useState<number>(10);
     const [essayTestFiles, setEssayTestFiles] = useState<File[]>([]);
     const [isSavingTest, setIsSavingTest] = useState<boolean>(false);
+    const [isImportingQuiz, setIsImportingQuiz] = useState<boolean>(false);
     const [isQuickQuizOpen, setIsQuickQuizOpen] = useState<boolean>(false);
     const [quickQuizTitle, setQuickQuizTitle] = useState<string>("");
     const [quickQuizTopic, setQuickQuizTopic] = useState<string>("");
@@ -465,6 +466,56 @@ export const ClassDetailPage: React.FC = () => {
         }
         if (availableQuizzes.length === 0) {
             await fetchAvailableQuizzes();
+        }
+    };
+
+    const handleDownloadQuizTemplate = () => {
+        const header = "question,option_a,option_b,option_c,option_d,correct,explanation";
+        const rows = [
+            '"Mô hình thác nước (Waterfall) phù hợp nhất với loại dự án nào?","Yêu cầu thay đổi liên tục","Yêu cầu rõ ràng và ít thay đổi ngay từ đầu","Dự án nghiên cứu chưa rõ mục tiêu","Dự án không có thời hạn","B","Waterfall đi tuần tự từng pha nên phù hợp khi yêu cầu đã rõ ràng."',
+            '"WBS là viết tắt của cụm từ nào?","Work Breakdown Structure","Weekly Budget Summary","Web Backend Service","Workflow Build System","A","WBS giúp phân rã phạm vi dự án thành các gói công việc nhỏ."',
+            '"Những yếu tố nào nằm trong tam giác ràng buộc dự án? (chọn nhiều)","Phạm vi (Scope)","Thời gian (Time)","Chi phí (Cost)","Màu sắc giao diện","A,B,C","Tam giác quản lý dự án truyền thống gồm Phạm vi, Thời gian và Chi phí."'
+        ];
+        const csvContent = "\uFEFF" + [header, ...rows].join("\r\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "mau_cau_hoi_quiz.csv";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+    };
+
+    const handleImportQuizFile = async (
+        e: React.ChangeEvent<HTMLInputElement>,
+        target: "assignment" | "test"
+    ) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+
+        try {
+            setIsImportingQuiz(true);
+            const fallbackTitle = target === "assignment" ? assignTitle : testTitle;
+            const imported = await quizService.importQuizFromFile(
+                file,
+                fallbackTitle.trim() || undefined
+            );
+            setAvailableQuizzes((prev) => [imported, ...prev]);
+            if (target === "assignment") {
+                setSelectedAssignQuizId(imported.id);
+                if (!assignTitle.trim()) setAssignTitle(imported.title);
+            } else {
+                setSelectedQuizId(imported.id);
+                if (!testTitle.trim()) setTestTitle(imported.title);
+            }
+            toast.success(`Đã import bộ câu hỏi "${imported.title}" (${imported.questionCount} câu)!`);
+        } catch (err: unknown) {
+            toast.error(getFriendlyErrorMessage(err, "Import tệp câu hỏi Quiz thất bại."));
+        } finally {
+            setIsImportingQuiz(false);
         }
     };
 
@@ -2254,6 +2305,27 @@ export const ClassDetailPage: React.FC = () => {
                                         </>
                                     )}
                                 </select>
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-teal-200 bg-teal-50/40 px-3 py-2">
+                                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer">
+                                        <UploadCloud className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{isImportingQuiz ? "Đang import tệp..." : "Import câu hỏi từ Excel / CSV"}</span>
+                                        <input
+                                            type="file"
+                                            accept=".xlsx,.xls,.csv"
+                                            className="hidden"
+                                            disabled={isImportingQuiz || isSavingAssignment}
+                                            onChange={(e) => void handleImportQuizFile(e, "assignment")}
+                                        />
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={handleDownloadQuizTemplate}
+                                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-primary hover:underline"
+                                    >
+                                        <Download className="w-3 h-3 shrink-0" />
+                                        <span>Tải file mẫu (.csv)</span>
+                                    </button>
+                                </div>
                                 {!isLoadingQuizzes && availableQuizzes.length === 0 && !isQuickQuizOpen && (
                                     <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
                                         <span className="min-w-0 flex-1">
@@ -2595,6 +2667,27 @@ export const ClassDetailPage: React.FC = () => {
                                     </>
                                 )}
                             </select>
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-teal-200 bg-teal-50/40 px-3 py-2">
+                                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer">
+                                    <UploadCloud className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{isImportingQuiz ? "Đang import tệp..." : "Import câu hỏi từ Excel / CSV"}</span>
+                                    <input
+                                        type="file"
+                                        accept=".xlsx,.xls,.csv"
+                                        className="hidden"
+                                        disabled={isImportingQuiz || isSavingTest}
+                                        onChange={(e) => void handleImportQuizFile(e, "test")}
+                                    />
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadQuizTemplate}
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-primary hover:underline"
+                                >
+                                    <Download className="w-3 h-3 shrink-0" />
+                                    <span>Tải file mẫu (.csv)</span>
+                                </button>
+                            </div>
                             {!isLoadingQuizzes && availableQuizzes.length === 0 && !isQuickQuizOpen && (
                                 <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
                                     <span>
