@@ -12,7 +12,8 @@ import {
     FileQuestion,
     Play,
     Lock,
-    Timer
+    Timer,
+    CheckCircle2
 } from "lucide-react";
 import { classroomService } from "../services/classroomService";
 import { testService } from "../services/testService";
@@ -181,13 +182,20 @@ export const TestsListPage: React.FC = () => {
         }
     ];
 
-    const handleRowClick = (test: EnrichedTest, phase: Exclude<TestStatusFilter, "ALL">) => {
+    const handleRowClick = (
+        test: EnrichedTest,
+        phase: Exclude<TestStatusFilter, "ALL">,
+        isOutOfAttempts: boolean
+    ) => {
         if (isTeacher) {
             navigate(`/tests/${test.id}/results`);
             return;
         }
         if (test.testType === "ESSAY" && test.assignmentId) {
             navigate(`/assignments/${test.assignmentId}`);
+            return;
+        }
+        if (isOutOfAttempts) {
             return;
         }
         if (phase === "OPEN") {
@@ -316,17 +324,23 @@ export const TestsListPage: React.FC = () => {
                             const isOpening = phase === "OPEN";
                             const isUpcoming = phase === "UPCOMING";
                             const isEssay = test.testType === "ESSAY";
+                            const attemptsUsed = test.myAttemptsUsed ?? 0;
+                            const isOutOfAttempts = !isTeacher && !isEssay && attemptsUsed >= test.maxAttempts;
                             const classBadgeClass = getClassBadgeStyle(test.className);
                             const isClickable =
-                                isTeacher || (isEssay && Boolean(test.assignmentId)) || isOpening;
+                                isTeacher || (isEssay && Boolean(test.assignmentId)) || (isOpening && !isOutOfAttempts);
 
-                            const rowAccent = isOpening
+                            const rowAccent = isOutOfAttempts
+                                ? "border-l-slate-300 hover:bg-slate-50/70"
+                                : isOpening
                                 ? "border-l-emerald-500 hover:bg-emerald-50/40"
                                 : isUpcoming
                                 ? "border-l-amber-500 hover:bg-amber-50/40"
                                 : "border-l-slate-300 hover:bg-slate-50/80";
 
-                            const iconBg = isOpening
+                            const iconBg = isOutOfAttempts
+                                ? "from-slate-400 to-slate-500 shadow-slate-400/20"
+                                : isOpening
                                 ? "from-emerald-400 to-teal-500 shadow-emerald-500/25"
                                 : isUpcoming
                                 ? "from-amber-400 to-orange-500 shadow-amber-500/25"
@@ -335,7 +349,7 @@ export const TestsListPage: React.FC = () => {
                             return (
                                 <li
                                     key={test.id}
-                                    onClick={() => handleRowClick(test, phase)}
+                                    onClick={() => handleRowClick(test, phase, isOutOfAttempts)}
                                     className={cn(
                                         "group border-l-4 px-4 sm:px-5 py-3.5 sm:py-4 transition-colors",
                                         rowAccent,
@@ -380,8 +394,17 @@ export const TestsListPage: React.FC = () => {
                                                             Trắc nghiệm
                                                         </span>
                                                     )}
-                                                    <span className="text-[11px] text-slate-400 whitespace-nowrap">
-                                                        • Tối đa {test.maxAttempts} lần
+                                                    <span
+                                                        className={cn(
+                                                            "text-[11px] whitespace-nowrap",
+                                                            isOutOfAttempts
+                                                                ? "text-rose-500 font-semibold"
+                                                                : "text-slate-400"
+                                                        )}
+                                                    >
+                                                        {!isTeacher && !isEssay
+                                                            ? `• Đã làm ${attemptsUsed}/${test.maxAttempts} lần`
+                                                            : `• Tối đa ${test.maxAttempts} lần`}
                                                     </span>
                                                 </div>
                                             </div>
@@ -427,19 +450,29 @@ export const TestsListPage: React.FC = () => {
 
                                         {/* Status */}
                                         <div className="flex flex-wrap items-center gap-1.5">
-                                            <Badge
-                                                variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
-                                                className={cn(
-                                                    "text-[11px] font-semibold shrink-0",
-                                                    isOpening
-                                                        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                                                        : isUpcoming
-                                                        ? "bg-amber-100 text-amber-800 border-amber-200"
-                                                        : "bg-slate-100 text-slate-600 border-slate-200"
-                                                )}
-                                            >
-                                                {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
-                                            </Badge>
+                                            {isOutOfAttempts ? (
+                                                <Badge
+                                                    variant="danger"
+                                                    className="text-[11px] font-semibold bg-rose-100 text-rose-700 border-rose-200 shrink-0"
+                                                >
+                                                    <CheckCircle2 className="w-3 h-3 mr-1 shrink-0" />
+                                                    Hết lượt
+                                                </Badge>
+                                            ) : (
+                                                <Badge
+                                                    variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
+                                                    className={cn(
+                                                        "text-[11px] font-semibold shrink-0",
+                                                        isOpening
+                                                            ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                                            : isUpcoming
+                                                            ? "bg-amber-100 text-amber-800 border-amber-200"
+                                                            : "bg-slate-100 text-slate-600 border-slate-200"
+                                                    )}
+                                                >
+                                                    {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
+                                                </Badge>
+                                            )}
                                             <span className="lg:hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[11px] font-semibold whitespace-nowrap">
                                                 <Timer className="w-3 h-3 shrink-0" />
                                                 {test.durationMinutes} phút
@@ -472,6 +505,11 @@ export const TestsListPage: React.FC = () => {
                                                     <span>Xem đề</span>
                                                     <ArrowRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
                                                 </button>
+                                            ) : isOutOfAttempts ? (
+                                                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-rose-50 text-rose-600 border border-rose-200 shrink-0">
+                                                    <Lock className="w-3 h-3 shrink-0" />
+                                                    <span>Hết lượt làm</span>
+                                                </span>
                                             ) : isOpening ? (
                                                 <button
                                                     type="button"

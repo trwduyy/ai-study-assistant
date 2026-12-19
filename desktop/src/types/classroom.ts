@@ -349,6 +349,7 @@ export interface ClassTest {
     shuffleQuestions: boolean;
     showScore?: boolean;
     showAnswers?: boolean;
+    myAttemptsUsed?: number;
     createdAt: string;
     updatedAt: string;
 }
