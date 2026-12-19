@@ -273,7 +273,8 @@ export interface StartAssignmentQuizResponse {
     startedAt: string;
     version: number;
     questions: Array<{
-        questionId: number;
+        id: number;
+        topicId?: number | null;
         position: number;
         content: string;
         type: string;

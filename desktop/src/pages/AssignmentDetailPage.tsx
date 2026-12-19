@@ -697,10 +697,10 @@ export const AssignmentDetailPage: React.FC = () => {
 
                                             <div className="space-y-4">
                                                 {quizAttempt.questions.map((q, idx) => {
-                                                    const selected = quizAnswers[q.questionId] || [];
+                                                    const selected = quizAnswers[q.id] || [];
                                                     return (
                                                         <div
-                                                            key={q.questionId}
+                                                            key={q.id}
                                                             className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
                                                         >
                                                             <p className="text-sm font-semibold text-slate-900">
@@ -720,10 +720,10 @@ export const AssignmentDetailPage: React.FC = () => {
                                                                         >
                                                                             <input
                                                                                 type="radio"
-                                                                                name={`quiz-q-${q.questionId}`}
+                                                                                name={`quiz-q-${q.id}`}
                                                                                 checked={isChecked}
                                                                                 onChange={() =>
-                                                                                    handleSelectQuizOption(q.questionId, opt.id)
+                                                                                    handleSelectQuizOption(q.id, opt.id)
                                                                                 }
                                                                                 disabled={isSubmitting}
                                                                                 className="mt-0.5 text-teal-700 focus:ring-teal-700 shrink-0"
