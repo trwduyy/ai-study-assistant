@@ -13,7 +13,8 @@ import {
     Play,
     Lock,
     Timer,
-    CheckCircle2
+    CheckCircle2,
+    Eye
 } from "lucide-react";
 import { classroomService } from "../services/classroomService";
 import { testService } from "../services/testService";
@@ -25,6 +26,7 @@ import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
 import { PageHeader } from "../components/common/PageHeader";
+import { QuizPreviewModal } from "../components/quiz/QuizPreviewModal";
 import { formatDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { cn } from "../lib/utils";
@@ -65,6 +67,7 @@ export const TestsListPage: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState<string>("");
     const [statusFilter, setStatusFilter] = useState<TestStatusFilter>("ALL");
     const [classFilter, setClassFilter] = useState<string>("ALL");
+    const [previewQuiz, setPreviewQuiz] = useState<{ id: number; title: string } | null>(null);
 
     const fetchAllClassTests = async () => {
         try {
@@ -480,19 +483,34 @@ export const TestsListPage: React.FC = () => {
                                         </div>
 
                                         {/* Action */}
-                                        <div className="flex items-center justify-end pt-1 lg:pt-0 border-t border-slate-100 lg:border-t-0">
+                                        <div className="flex items-center justify-end gap-1.5 pt-1 lg:pt-0 border-t border-slate-100 lg:border-t-0">
                                             {isTeacher ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        navigate(`/tests/${test.id}/results`);
-                                                    }}
-                                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all shrink-0"
-                                                >
-                                                    <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                                                    <span>Bảng điểm</span>
-                                                </button>
+                                                <>
+                                                    {!isEssay && test.quizId && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setPreviewQuiz({ id: test.quizId!, title: test.title });
+                                                            }}
+                                                            title="Xem đề Quiz"
+                                                            className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-violet-700 bg-violet-50 border border-violet-200/80 hover:bg-violet-600 hover:text-white hover:border-violet-600 transition-all shrink-0"
+                                                        >
+                                                            <Eye className="w-3.5 h-3.5 shrink-0" />
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            navigate(`/tests/${test.id}/results`);
+                                                        }}
+                                                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all shrink-0"
+                                                    >
+                                                        <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>Bảng điểm</span>
+                                                    </button>
+                                                </>
                                             ) : isEssay && test.assignmentId ? (
                                                 <button
                                                     type="button"
@@ -536,6 +554,14 @@ export const TestsListPage: React.FC = () => {
                     </ul>
                 </div>
             )}
+            <QuizPreviewModal
+                open={Boolean(previewQuiz)}
+                onOpenChange={(open) => {
+                    if (!open) setPreviewQuiz(null);
+                }}
+                quizId={previewQuiz?.id ?? null}
+                fallbackTitle={previewQuiz?.title}
+            />
         </div>
     );
 };

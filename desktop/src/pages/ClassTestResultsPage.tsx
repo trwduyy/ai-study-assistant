@@ -9,7 +9,8 @@ import {
     TrendingUp,
     TrendingDown,
     Clock,
-    CheckCircle2
+    CheckCircle2,
+    Eye
 } from "lucide-react";
 import testService from "../services/testService";
 import { ClassTestResultsResponse, StudentTestResult } from "../types";
@@ -20,6 +21,7 @@ import { Badge } from "../components/ui/badge";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { EmptyState } from "../components/common/EmptyState";
+import { QuizPreviewModal } from "../components/quiz/QuizPreviewModal";
 import { formatDateTime } from "../utils/dateFormat";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
 import { formatScore } from "../utils/displayLabels";
@@ -33,6 +35,7 @@ export const ClassTestResultsPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState<string>("");
+    const [isQuizPreviewOpen, setIsQuizPreviewOpen] = useState<boolean>(false);
 
     const fetchResults = async () => {
         if (!numericTestId) return;
@@ -112,6 +115,18 @@ export const ClassTestResultsPage: React.FC = () => {
                             {results.title}
                         </h1>
                     </div>
+                    {results.quizId && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsQuizPreviewOpen(true)}
+                            className="gap-1.5 text-xs font-semibold border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-600 hover:text-white hover:border-violet-600 transition-colors shrink-0"
+                        >
+                            <Eye className="w-4 h-4 shrink-0" />
+                            <span>Xem đề Quiz</span>
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -269,6 +284,12 @@ export const ClassTestResultsPage: React.FC = () => {
                     </Card>
                 )}
             </div>
+            <QuizPreviewModal
+                open={isQuizPreviewOpen}
+                onOpenChange={setIsQuizPreviewOpen}
+                quizId={results.quizId ?? null}
+                fallbackTitle={results.title}
+            />
         </div>
     );
 };

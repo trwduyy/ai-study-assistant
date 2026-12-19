@@ -556,6 +556,7 @@ public class ClassTestServiceImpl implements ClassTestService {
         return new ClassTestResultsResponse(
                 test.getId(),
                 classId,
+                test.getQuiz() != null ? test.getQuiz().getId() : null,
                 test.getTitle(),
                 totalStudents,
                 submittedCount,

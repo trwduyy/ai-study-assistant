@@ -45,6 +45,7 @@ import {
 } from "../components/ui/dialog";
 import { LoadingState } from "../components/common/LoadingState";
 import { ErrorBanner } from "../components/common/ErrorBanner";
+import { QuizPreviewModal } from "../components/quiz/QuizPreviewModal";
 import { formatDateTime, formatShortDateTime } from "../utils/dateFormat";
 import { formatFileSize } from "../utils/displayLabels";
 import { getFriendlyErrorMessage } from "../utils/errorMessages";
@@ -63,6 +64,7 @@ export const AssignmentDetailPage: React.FC = () => {
     const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<number | null>(null);
     const [downloadingSubmissionFileId, setDownloadingSubmissionFileId] = useState<number | null>(null);
     const [isInstructionsCollapsed, setIsInstructionsCollapsed] = useState<boolean>(() => isTeacher);
+    const [isQuizPreviewOpen, setIsQuizPreviewOpen] = useState<boolean>(false);
 
     // Student View State
     const [mySubmission, setMySubmission] = useState<Submission | null>(null);
@@ -435,6 +437,18 @@ export const AssignmentDetailPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                        {isTeacher && assignment.assignmentType === "QUIZ" && assignment.quizId && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setIsQuizPreviewOpen(true)}
+                                className="gap-1.5 text-xs font-semibold border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-600 hover:text-white hover:border-violet-600 transition-colors"
+                            >
+                                <Eye className="w-4 h-4 shrink-0" />
+                                <span>Xem đề Quiz</span>
+                            </Button>
+                        )}
                         <div className="text-right bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
                             <p className="text-[11px] text-slate-500">Điểm tối đa</p>
                             <p className="text-lg font-bold text-slate-900">{assignment.maxScore}</p>
@@ -1495,6 +1509,12 @@ export const AssignmentDetailPage: React.FC = () => {
                     </form>
                 </DialogContent>
             </Dialog>
+            <QuizPreviewModal
+                open={isQuizPreviewOpen}
+                onOpenChange={setIsQuizPreviewOpen}
+                quizId={assignment.quizId ?? null}
+                fallbackTitle={assignment.quizTitle || assignment.title}
+            />
         </div>
     );
 };

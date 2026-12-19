@@ -422,6 +422,7 @@ export interface StudentTestResult {
 
 export interface ClassTestResultsResponse {
     testId: number;
+    quizId?: number | null;
     title: string;
     totalStudents: number;
     submittedCount: number;
