@@ -1,4 +1,6 @@
-# AI Study Assistant – Project Specification v1
+# AI Study Assistant (StudyNest) – Project Specification v1
+
+> **Cập nhật hiện trạng (StudyNest V2 Modular Monolith):** Tài liệu đặc tả gốc (v1) được cập nhật đồng bộ với mã nguồn hiện tại: **10 module nghiệp vụ + `common` + `config`**, **26 controller** (**195 REST** — gồm 1 endpoint đăng ký công khai đã vô hiệu hóa — + **1 STOMP** = **196 mapping**), **53 bảng MySQL/Flyway** (`V1–V6`, `V10–V16`), **31 màn hình hoạt động** (32 file `.tsx` trong `pages/`, gồm `RegisterPage.tsx` redirect về `/login`) và **50 file test tự động**.
 
 ## 1. Project Overview
 
@@ -60,54 +62,55 @@ Mục tiêu là xây dựng ứng dụng Desktop hỗ trợ chu trình học t�
 
 ## 5. Actors
 
-- **Student/Learner (primary):** đăng nhập, quản lý khóa học/tài liệu, chat AI, làm quiz, flashcards, planner, xem tiến độ.
+- **Student/Learner:** đăng nhập, quản lý khóa học/tài liệu (gồm đồng bộ từ lớp học), chat AI (Hybrid RAG + SSE), làm quiz, flashcards (SM-2), study plan, tham gia lớp học, nộp bài tập, làm bài kiểm tra định thời, quản lý lịch & task, chat thời gian thực, xem tiến độ.
 
-- **AI Provider/Model:** xử lý ngôn ngữ, tóm tắt, giải thích, sinh quiz/flashcards/kế hoạch.
+- **Teacher/Lecturer:** tạo/quản lý lớp, duyệt yêu cầu tham gia, đồng giảng dạy, đăng bảng tin & tài liệu lớp, tạo quiz từ tài liệu lớp hoặc import CSV/Excel, giao bài tập (`ESSAY`/`QUIZ`), tổ chức bài kiểm tra định thời (`QUIZ`/`ESSAY`), chấm/trả/mở lại bài nộp, tạo sự kiện lớp & Google Meet, theo dõi dashboard & thống kê lớp.
 
-- **File Processing Engine:** trích xuất, chuẩn hóa, chia nhỏ văn bản PDF/DOCX/TXT.
+- **Administrator:** quản trị tài khoản (tạo/sửa/đặt lại mật khẩu/đổi vai trò/khóa-mở khóa; tự đăng ký công khai đã vô hiệu hóa), import Excel 2 bước (SV/GV/TKB phát hiện trùng giờ), quản trị lớp toàn hệ thống, xử lý báo cáo phản hồi, cấu hình hệ thống & hạn mức AI, tra cứu nhật ký kiểm toán.
 
-- **Local Operating System:** quản lý file, lưu trữ cục bộ và runtime Desktop.
+- **AI Provider/Model (Google Gemini API):** xử lý ngôn ngữ, tóm tắt (Map-Reduce tài liệu dài), giải thích, hỏi đáp Hybrid RAG, sinh quiz/flashcards/kế hoạch, và vector embedding.
 
-- **Future actors:** Lecturer/Teacher (chia sẻ tài liệu/quiz, theo dõi người học), Administrator (quản trị người dùng/cấu hình/hạn mức AI).
+- **File Processing Engine:** trích xuất, chuẩn hóa, chia nhỏ văn bản PDF/DOCX/TXT (Apache PDFBox, Apache POI).
 
-MVP chỉ cần Student và các hệ thống hỗ trợ; Teacher/Admin là hướng phát triển sau.
+- **Google Calendar & Meet (OAuth 2.0 / API v3):** đồng bộ lịch cá nhân chỉ đọc (giữ chỉnh sửa cục bộ); hỗ trợ giảng viên/admin cấp thêm quyền `mode=meet` để tự động tạo/cập nhật/hủy phòng họp Google Meet cho sự kiện lớp.
+
+- **Email SMTP Service:** gửi thông báo và nhắc hạn qua Transactional Outbox.
+
+- **Local Operating System:** quản lý file, `safeStorage` OS keychain và runtime Desktop.
+
+*Cả 3 vai trò `Student`, `Teacher` và `Administrator` đều đã được triển khai đầy đủ trong hệ thống hiện tại.*
 
 ## 6. Architecture & Technology Stack
 
-Kiến trúc đề xuất: **Desktop Client → Backend API → Business Services → Database / AI / File Processing**.
+Kiến trúc triển khai thực tế: **Desktop Client (Electron) → Backend API / SSE / WebSocket STOMP (Spring Boot Modular Monolith) → Business Services → MySQL (Flyway) / File Storage / Google Gemini / Google Calendar & Meet / SMTP**.
 
-| Layer | Technology | Responsibilities |
+| Layer | Technology (phiên bản hiện hành) | Responsibilities |
 | :--- | :--- | :--- |
-| Desktop | Electron | Runtime và đóng gói cross-platform |
-| Frontend | React + TypeScript | UI, điều hướng, gọi REST API, hiển thị AI |
-| Backend | Java + Spring Boot | Auth, business logic, API, quản lý module |
-| Database | MySQL | User, course, material, quiz, history, progress |
-| AI | Gemini API hoặc provider tương đương | Summary, explain, chat, quiz, flashcards |
-| Parsing | Apache PDFBox, Apache POI | Trích xuất PDF/DOCX |
-| AI/RAG (later) | Embeddings + vector store | Retrieval, semantic search, document-grounded Q & A |
-| ML | Python + scikit-learn | Topic classification / phân tích điểm yếu |
-| Testing | JUnit, Mockito, frontend testing tools | Unit/integration testing |
-| DevOps | Git, GitHub, Docker | Version control, CI/CD, container hóa (nếu phù hợp) |
+| Desktop | Electron `45.4.1` + `electron-builder` `26.18.0` | Runtime đa nền tảng, IPC bảo mật, `safeStorage` vault, đóng gói NSIS/AppImage/dmg |
+| Frontend | React `18.3.1` + TypeScript `5.4.5` + Vite `5.2.11` + Tailwind CSS `3.4.3` + Radix UI / `shadcn/ui` | 31 màn hình hoạt động (`HashRouter`), Axios interceptor, `@stomp/stompjs`, Recharts, `react-markdown`, `sonner` |
+| Backend | Java `17` + Spring Boot `3.2.5` + Spring Security + JJWT `0.12.5` | Stateless JWT + Refresh Token rotation, RBAC, REST, SSE, STOMP, Springdoc OpenAPI `2.5.0` |
+| Database | MySQL `8.0` (`InnoDB`, `utf8mb4_unicode_ci`, UTC) + Flyway | **53 bảng** quản lý phiên bản schema (`V1–V6`, `V10–V16`), `ddl-auto: validate` |
+| AI / Hybrid RAG | Google Gemini API (`gemini-4-hydrogen` mặc định) + `text-embedding-004` | Summary (Map-Reduce), explain, grounded chat SSE, quiz/flashcard/study plan; vector embedding lưu dạng JSON trong MySQL (`0.75 * cosine + 0.25 * keyword` + fallback từ khóa + cache LRU/TTL) |
+| Parsing & Import | Apache PDFBox `2.0.31`, Apache POI `5.2.5`, iCal4j `3.2.19`, OpenCSV `5.9` | Trích xuất PDF/DOCX, import lịch `.ics`/`.csv`, import Excel SV/GV/TKB & quiz CSV/XLSX |
+| Analytics | Java rule-based (`AnalyticsService`) | Điểm TB, xu hướng điểm, lỗi sai thường gặp, chủ đề gợi ý ôn tập kèm lý do & mức chắc chắn *(không tách service Python/scikit-learn)* |
+| Testing | JUnit 5, Mockito, Spring Security Test | **50 file `*Test.java`** bao phủ toàn bộ 11 package chính |
+| DevOps | Git, GitHub, Docker Compose, Maven Wrapper | MySQL 8.0 container (cổng `3307`), `start-demo.ps1` |
 
-**AI API key phải nằm ở Backend, không nhúng vào Desktop client.** Có thể tách Python FastAPI AI service ở giai đoạn nâng cao.
+**AI API key, OAuth secret và SMTP credentials chỉ nằm ở Backend, không nhúng vào Desktop client.**
 
-## 7. Main Modules
+## 7. Main Modules (`com.aistudy.assistant` — 10 module nghiệp vụ + `common` + `config`)
 
-1. Authentication & User Management.
-
-1. Course Management.
-
-1. Material Management: upload, validation, categorization, extraction, storage.
-
-1. AI Learning: summarization, explain, document Q&A, quiz generation, flashcards, study plan.
-
-1. Quiz & Learning Evaluation.
-
-1. Flashcards.
-
-1. Study Planner.
-
-1. Learning Analytics.
+1. `identity`: xác thực JWT/refresh rotation, khóa tạm 5 lần/15 phút, hồ sơ (`user_code`, `administrative_class`, `must_change_password`), quản trị người dùng (tắt tự đăng ký công khai).
+2. `learning`: khóa học, chương, chủ đề, tài liệu (đồng bộ lớp học `classroom-sync`), trích xuất văn bản, upload ảnh, quiz (import CSV/Excel, xem trước), flashcard (`courseId` tùy chọn, SM-2), analytics & dashboard sinh viên.
+3. `ai`: hàng đợi `ai_jobs`, tóm tắt Map-Reduce, giải thích nhanh, Hybrid RAG Grounded Chat (SSE), sinh quiz/flashcard/study plan (live preview), báo cáo AI sai.
+4. `classroom`: lớp học, mã lớp 8 ký tự, yêu cầu tham gia, thành viên, đồng giảng dạy, bảng tin, tài liệu lớp, tạo quiz AI từ tài liệu lớp.
+5. `assignment`: bài tập (`ESSAY`/`QUIZ`), bài kiểm tra định thời (`QUIZ`/`ESSAY`), `showScore`/`showAnswers`, nộp bài/chấm/trả/mở lại, dashboard giảng viên.
+6. `schedule`: lịch tổng hợp, sự kiện cá nhân, import `.ics`/`.csv`, đồng bộ Google Calendar chỉ đọc (`locally_modified` + `reset-google`), mục tiêu, task (`TODO`/`DONE`/`MISSED`), duyệt kế hoạch AI.
+7. `meeting`: sự kiện lớp (`CLASS`/`TEST`/`MEETING`), dán link thủ công hoặc tự tạo/cập nhật/hủy Google Meet (`mode=meet`).
+8. `chat`: chat 1-1 (`DIRECT`), phòng lớp (`CLASSROOM`) và lớp hành chính (`ADMIN_CLASS`, tự đồng bộ) qua WebSocket STOMP + REST fallback, cursor pagination, đọc theo mốc.
+9. `notification`: Transactional Outbox (`IN_APP`, `EMAIL`), worker quét 5s, 19 loại sự kiện format (16 loại setting mặc định), nhắc hạn bài tập/sự kiện/nhiệm vụ.
+10. `admin`: quản trị lớp học toàn trường, import Excel 2 bước (SV/GV/TKB trùng giờ), báo cáo phản hồi (`POST /reports`), cấu hình hệ thống & hạn mức AI, nhật ký audit (`audit_logs`).
+11. Hạ tầng dùng chung: `common` (`ApiResponse<T>`, `ErrorCode`, `GlobalExceptionHandler`, `TraceIdFilter`, `WebSocketConfig`, `IdempotencyService`, `TokenEncryptionService` AES-256-GCM) và `config` (`OpenApiConfig`).
 
 ## 8. AI Models & Use Cases
 
@@ -171,15 +174,15 @@ Question → Embed query → Retrieve relevant chunks → Build contextual promp
 
 Flashcards nâng cao, RAG, study planner, AI recommendations và custom model training để phase 2/3 nếu thời gian cho phép.
 
-## 11. Roadmap
+## 11. Roadmap (Trạng thái hiện tại)
 
-- **Phase 1 – MVP:** user/course/material, file extraction, summary, explain/chat, quiz generation, quiz-taking/scoring, basic analytics, Desktop packaging.
+- **Phase 1 – MVP (Đã hoàn thành):** user/course/material, trích xuất PDF/DOCX/TXT, AI summary (Map-Reduce), explain/chat, quiz generation/taking/scoring, analytics cơ bản, đóng gói Desktop.
 
-- **Phase 2 – AI enhancement:** document Q&A, RAG, embeddings, semantic search, flashcards, study planner, AI recommendations.
+- **Phase 2 – Classroom & AI Enhancement (Đã hoàn thành):** Teacher/Admin, lớp học, bài tập (`ESSAY`/`QUIZ`), bài kiểm tra định thời (`QUIZ`/`ESSAY`), `showScore`/`showAnswers`, Hybrid RAG + SSE streaming, embeddings (`text-embedding-004`), flashcards SM-2, study planner, classroom material sync, quiz CSV/Excel import.
 
-- **Phase 3 – ML experiment:** dataset, topic classifier, weakness analysis, model evaluation; fine-tuning nếu khả thi.
+- **Phase 3 – Calendar, Meet, Chat & Notifications (Đã hoàn thành):** import `.ics`/`.csv`, Google Calendar chỉ đọc (`locally_modified` + `reset-google`), Google Meet tự động (`mode=meet`), chat STOMP (`DIRECT`/`CLASSROOM`/`ADMIN_CLASS`), Transactional Outbox notifications & schedulers.
 
-- **Phase 4 – Product expansion:** cloud sync, web/mobile, study groups, lecturer features, model selection, local model support.
+- **Phase 4 – School Operations & Hardening (Đã hoàn thành phần cốt lõi):** tắt tự đăng ký công khai, Admin Import Excel 2 bước (SV/GV/TKB phát hiện trùng giờ), audit logs, quota AI, 50 test tự động, AES-256-GCM, Electron `safeStorage`. *(Còn mở: Redis/RabbitMQ broker, S3/MinIO, Vector DB chuyên dụng, 2FA/MFA, OCR tài liệu scan, custom ML/fine-tuning, mobile app, Playwright E2E, CI/CD.)*
 
 ## 12. Risks & Notes
 
@@ -427,11 +430,11 @@ Bộ màu khởi đầu, cần kiểm tra độ tương phản và tinh chỉnh 
 
 - Bố cục chính: thanh điều hướng trái, thanh tiêu đề, vùng nội dung; menu thay đổi theo vai trò.
 
-- Student: Tổng quan, Lớp học, Lịch học, Bài tập, Tin nhắn, Kế hoạch học, Tài liệu AI, Hồ sơ.
+- Student: Tổng quan, Lớp học, Lịch học, Bài tập, Bài kiểm tra, Tin nhắn, Kế hoạch học tập, Tài liệu AI, Flashcards, Hồ sơ.
 
-- Teacher: Tổng quan, Lớp của tôi, Bài tập, Bài kiểm tra, Lịch, Cuộc họp, Tin nhắn, Thống kê lớp.
+- Teacher: Tổng quan, Lớp của tôi, Bài tập, Bài kiểm tra, Lịch học, Cuộc họp, Tin nhắn, Thống kê lớp, Hồ sơ.
 
-- Admin: Người dùng, Vai trò, Lớp học, Báo cáo và cấu hình.
+- Admin: Tổng quan, Người dùng, Lớp học, Báo cáo & Nhật ký, Cấu hình, Hồ sơ.
 
 ## 16.4 UI copy rules
 
@@ -495,7 +498,7 @@ Các nguồn tham khảo phù hợp với React + TypeScript + Desktop app. Nên
 
 - Dùng DTO cho request/response; không trả Entity trực tiếp; validate dữ liệu đầu vào; chuẩn hóa lỗi bằng global exception handler.
 
-- Phân chia module theo nghiệp vụ: identity, classroom, assignment, schedule, meeting, chat, notification, learning, AI.
+- Phân chia module theo nghiệp vụ: `identity`, `learning`, `ai`, `classroom`, `assignment`, `schedule`, `meeting`, `chat`, `notification`, `admin` (cùng hạ tầng `common` và `config`).
 
 - Dùng transaction đúng ranh giới nghiệp vụ; không giữ transaction mở trong lúc gọi AI hoặc dịch vụ ngoài.
 
@@ -557,7 +560,7 @@ Các nguồn tham khảo phù hợp với React + TypeScript + Desktop app. Nên
 
 - Các bảng gợi ý: Conversation, ConversationMember, Message, MessageReadState, Attachment.
 
-- Phòng lớp có loại CLASSROOM; chat riêng có loại DIRECT.
+- Phòng lớp có loại `CLASSROOM`; nhóm lớp hành chính (tự đồng bộ từ `users.administrative_class`) có loại `ADMIN_CLASS`; chat riêng có loại `DIRECT`.
 
 - Mỗi tin nhắn có ID, conversation ID, sender ID, nội dung, thời điểm tạo, trạng thái và khóa chống gửi trùng.
 
@@ -613,23 +616,25 @@ Dùng transactional outbox: ghi sự kiện cần phát cùng transaction với 
 
 **Khuyến nghị:** nếu nhóm nhỏ, hãy hoàn thành Phase 1 và một luồng end-to-end của Phase 2 trước. Chat real-time, Google OAuth và AI nâng cao nên triển khai sau khi mô hình lớp học, quyền truy cập và dữ liệu đã ổn định.
 
-## *23. Open Decisions*
+## *23. Decisions Finalized (Cập nhật đồng bộ hiện trạng)*
 
-- *Google Calendar/Meet: hỗ trợ tài khoản tổ chức và tài khoản Google cá nhân; tài khoản cá nhân chỉ được kết nối khi quản trị viên Học viện cho phép. Google Calendar chỉ dùng để đọc/đồng bộ dữ liệu lịch vào ứng dụng, không ghi hoặc chỉnh sửa dữ liệu trên Google Calendar.*
+- *Tự đăng ký & quản lý tài khoản: Đã **vô hiệu hóa đăng ký tự do công khai** (`POST /api/v1/auth/register` trả `403 REGISTRATION_DISABLED`, UI `/register` redirect về `/login`). Tài khoản do Quản trị viên tạo hoặc import Excel hàng loạt (`user_code`, `administrative_class`, `must_change_password`).*
 
-- *Phạm vi áp dụng: phục vụ hoạt động học tập và giảng dạy tại Học viện Kỹ thuật Mật mã; cần xem xét chính sách quản trị, quyền truy cập và bảo mật dữ liệu của Học viện.*
+- *Google Calendar / Meet (D-06 kiểm soát): hỗ trợ tài khoản tổ chức (`@actvn.edu.vn`) và tài khoản Google cá nhân (khi Admin bật `GOOGLE_ALLOW_PERSONAL_ACCOUNTS`). Đồng bộ lịch cá nhân là **chỉ đọc** (hỗ trợ chỉnh sửa/xóa cục bộ qua `locally_modified` và reset về Google, không ghi ngược task/sự kiện cá nhân). Riêng giảng viên/admin có thể tùy chọn cấp thêm quyền `calendar.events` (`mode=meet`) để tự động tạo/cập nhật/hủy phòng **Google Meet** cho sự kiện lớp học (vẫn giữ tùy chọn dán link thủ công).*
+
+- *Phạm vi áp dụng: phục vụ hoạt động học tập và giảng dạy theo mô hình nhà trường (Học viện Kỹ thuật Mật mã).*
 
 - *Tham gia lớp: sinh viên gửi yêu cầu bằng mã lớp; giảng viên phải duyệt trước khi trở thành thành viên.*
 
-- *Bài tập: bài trắc nghiệm làm trực tiếp trên ứng dụng và bài nộp bằng file đều chỉ cho phép nộp một lần theo mặc định.*
+- *Bài tập & Kiểm tra: hỗ trợ cả hai loại `ESSAY` (nộp tệp) và `QUIZ` (tự chấm), mặc định nộp 1 lần (cho phép giảng viên mở lại quyền nộp `reopen`), kèm cờ kiểm soát hiển thị `showScore` và `showAnswers`.*
 
-- *Thông báo: gửi cả trong ứng dụng và email.*
+- *Thông báo: gửi cả trong ứng dụng (WebSocket STOMP) và email (SMTP) qua Transactional Outbox.*
 
-- *Import lịch: hỗ trợ .ics và CSV theo mẫu.*
+- *Import dữ liệu: người dùng import lịch từ `.ics` và `.csv`; Quản trị viên import hàng loạt SV, GV và TKB từ `.xlsx` (2 bước xem trước → xác nhận, phát hiện trùng giờ); Giảng viên/Admin import câu hỏi Quiz từ `.csv`/`.xlsx`.*
 
 - *Nền tảng: chỉ phát triển ứng dụng Desktop; không cần Web Portal riêng cho giảng viên.*
 
-- *Calendar & task: bổ sung lịch cá nhân dạng ngày/tuần/tháng và task theo ngày, cho phép tạo, cập nhật, hoàn thành, ưu tiên và nhắc task trong ứng dụng. Có thể đọc lịch Google Calendar khi người dùng kết nối và được cấp phép; dữ liệu Google là nguồn đọc, thao tác tạo/sửa task cá nhân trong app không ghi ngược lên Google Calendar.*
+- *Flashcards & Study Plan: bộ thẻ flashcard cho phép `courseId` tùy chọn, ôn tập SM-2 4 mức (`FORGOT`, `HARD`, `OK`, `EASY`); task hằng ngày có trạng thái `TODO`/`DONE`/`MISSED` và hiển thị trực tiếp trên lịch học.*
 
 ## *24. Reference Links*
 
@@ -663,23 +668,25 @@ Dùng transactional outbox: ghi sự kiện cần phát cùng transaction với 
 
 Trạng thái yêu cầu tham gia: `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`. Cần ràng buộc dữ liệu để không tạo nhiều yêu cầu đang chờ cho cùng một sinh viên trong cùng một lớp.
 
-## 25.2 Suggested REST APIs
+## 25.2 Implemented REST APIs (khớp mã nguồn hiện tại)
 
-- `POST /api/v1/classrooms` – giảng viên tạo lớp.
+- `POST /api/v1/classes` – giảng viên/admin tạo lớp.
 
-- `POST /api/v1/classrooms/join-requests` – sinh viên gửi mã lớp và tạo yêu cầu tham gia.
+- `POST /api/v1/classes/join-requests` – sinh viên gửi mã lớp `{ "code": "..." }` tạo yêu cầu tham gia.
 
-- `GET /api/v1/classrooms/{classroomId}/join-requests?status=PENDING` – giảng viên xem yêu cầu.
+- `GET /api/v1/classes/join-requests/me` & `GET /api/v1/classes/join-requests/{reqId}` – xem yêu cầu của tôi / chi tiết.
 
-- `PATCH /api/v1/classrooms/{classroomId}/join-requests/{requestId}/approve` – duyệt yêu cầu.
+- `GET /api/v1/classes/{id}/join-requests?status=PENDING` – giảng viên xem yêu cầu.
 
-- `PATCH /api/v1/classrooms/{classroomId}/join-requests/{requestId}/reject` – từ chối yêu cầu.
+- `PUT /api/v1/classes/{id}/join-requests/{reqId}` – duyệt (`APPROVED`) hoặc từ chối (`REJECTED`).
 
-- `GET /api/v1/classrooms/{classroomId}/members` – xem danh sách thành viên.
+- `GET /api/v1/classes/{id}/members` – xem danh sách thành viên (sắp xếp ưu tiên theo vai trò).
 
-- `DELETE /api/v1/classrooms/{classroomId}/members/{studentId}` – gỡ sinh viên khỏi lớp.
+- `POST /api/v1/classes/{id}/co-teachers` – thêm giảng viên đồng giảng dạy.
 
-- Có thể bổ sung API quản lý mã tham gia để vô hiệu hóa hoặc tạo lại mã.
+- `DELETE /api/v1/classes/{id}/members/{userId}` – gỡ thành viên khỏi lớp.
+
+- `POST /api/v1/classes/{id}/leave` – thành viên tự rời lớp.
 
 ## 25.3 Backend implementation notes
 

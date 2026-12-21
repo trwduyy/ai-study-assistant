@@ -25,7 +25,7 @@ Tài liệu hợp đồng API chi tiết cho **Đợt 3** (Mục 5.10 — Chat t
 ## 2. Chat thời gian thực (Mục 5.10, FR-18)
 
 ### 2.1 `GET /api/v1/conversations` — Danh sách cuộc trò chuyện (`All`)
-Trả về các phòng chat `CLASSROOM` và hội thoại `DIRECT` mà người dùng hiện tại đang tham gia (`left_at IS NULL`), kèm số tin nhắn chưa đọc và tin nhắn cuối cùng.
+Trả về các phòng chat `CLASSROOM`, **`ADMIN_CLASS`** (nhóm chat theo lớp hành chính, tự đồng bộ từ `users.administrative_class` — Flyway `V15`) và hội thoại `DIRECT` mà người dùng hiện tại đang tham gia (`left_at IS NULL`), kèm số tin nhắn chưa đọc và tin nhắn cuối cùng.
 
 - **Response `200 OK`:**
 ```json
@@ -49,6 +49,26 @@ Trả về các phòng chat `CLASSROOM` và hội thoại `DIRECT` mà người 
         }
     ],
     "traceId": "d3a1b2c4e5f60001"
+}
+```
+
+### 2.1b `GET /api/v1/conversations/{id}/members` — Danh sách thành viên đang hoạt động (`TV`)
+Trả về mảng `ConversationMemberResponse` của các thành viên có `left_at IS NULL` trong cuộc trò chuyện.
+
+- **Response `200 OK`:**
+```json
+{
+    "success": true,
+    "data": [
+        {
+            "userId": 2,
+            "fullName": "TS. Trần Văn B",
+            "email": "gv01@actvn.edu.vn",
+            "userCode": "GV001",
+            "role": "TEACHER"
+        }
+    ],
+    "traceId": "d3a1b2c4e5f60006"
 }
 ```
 
@@ -214,7 +234,10 @@ Phân trang cursor (`id < cursor`), sắp xếp `id DESC`. Tham số `unread=tru
 ```
 
 ### 3.5 `GET /api/v1/notifications/settings` — Xem cấu hình thông báo (`All`)
-Trả về cấu hình bật/tắt `inAppEnabled` và `emailEnabled` theo từng loại sự kiện (`CLASS_JOIN_REQUEST_CREATED`, `CLASS_JOIN_REQUEST_APPROVED`, `CLASS_JOIN_REQUEST_REJECTED`, `CLASS_CO_TEACHER_ADDED`, `ASSIGNMENT_CREATED`, `ASSIGNMENT_SUBMITTED`, `ASSIGNMENT_GRADED`, `ASSIGNMENT_REOPENED`, `ASSIGNMENT_DUE_SOON`, `CLASS_TEST_CREATED`).
+Trả về cấu hình bật/tắt `inAppEnabled` và `emailEnabled` theo **16 loại sự kiện mặc định** (`NotificationServiceImpl.DEFAULT_EVENT_TYPES`):
+`CLASS_JOIN_REQUEST_CREATED`, `CLASS_JOIN_REQUEST_APPROVED`, `CLASS_JOIN_REQUEST_REJECTED`, `CLASS_CO_TEACHER_ADDED`, `CLASS_POST_CREATED`, `ASSIGNMENT_CREATED`, `ASSIGNMENT_SUBMITTED`, `ASSIGNMENT_GRADED`, `ASSIGNMENT_REOPENED`, `ASSIGNMENT_DUE_SOON`, `CLASS_TEST_CREATED`, `CLASS_EVENT_CREATED`, `CLASS_EVENT_UPDATED`, `CLASS_EVENT_CANCELLED`, `EVENT_REMINDER_30M`, `TASK_REMINDER`.
+
+*(Lưu ý: `NotificationWorker` định dạng **19 loại sự kiện** — gồm thêm 3 loại quản trị lớp do Admin thực hiện: `CLASS_OWNER_ASSIGNED`, `CLASS_MEMBER_REMOVED`, `ADMIN_CLASSROOM_STATUS_UPDATED`.)*
 
 - **Response `200 OK`:**
 ```json

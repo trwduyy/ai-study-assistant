@@ -1,0 +1,44 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//StudyNest KMA//CNPM CT8B Test Calendar//VI
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Lich On Thi CNPM - CT8B
+X-WR-TIMEZONE:Asia/Ho_Chi_Minh
+BEGIN:VEVENT
+UID:cnpm-ct8b-conflict-001@studynest.local
+DTSTAMP:20261221T070000Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261224T140000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261224T153000
+SUMMARY:Hội thảo câu lạc bộ (TRÙNG GIỜ LỚP THỨ 5)
+DESCRIPTION:Cố tình trùng giờ với ca thực hành Công nghệ phần mềm - L01 Thứ 5 (13:30-16:00) để test cảnh báo trùng lịch
+LOCATION:Hội trường H1
+END:VEVENT
+BEGIN:VEVENT
+UID:cnpm-ct8b-study-002@studynest.local
+DTSTAMP:20261221T070000Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261225T190000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261225T210000
+SUMMARY:Tổng hợp tóm tắt AI Chương 1 & 2
+DESCRIPTION:Dùng AI Study Assistant tóm tắt mức Vừa và Chi tiết cho PDF Chương 1 & DOCX Chương 2
+LOCATION:Online
+END:VEVENT
+BEGIN:VEVENT
+UID:cnpm-ct8b-study-003@studynest.local
+DTSTAMP:20261221T070000Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261229T190000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261229T203000
+SUMMARY:Ôn tập nguyên lý SOLID & Design Patterns
+DESCRIPTION:Chuẩn bị cho bài kiểm tra định thời 15 phút trên lớp
+LOCATION:Nhà
+END:VEVENT
+BEGIN:VEVENT
+UID:cnpm-ct8b-study-004@studynest.local
+DTSTAMP:20261221T070000Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20270102T083000
+DTEND;TZID=Asia/Ho_Chi_Minh:20270102T103000
+SUMMARY:Chốt slide báo cáo giữa kỳ CNPM
+DESCRIPTION:Rà soát đặc tả Use Case và kế hoạch kiểm thử với TS. Lê Đức Thuận
+LOCATION:Phòng nhóm online
+END:VEVENT
+END:VCALENDAR

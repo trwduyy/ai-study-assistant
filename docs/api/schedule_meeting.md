@@ -1,6 +1,6 @@
-# AI Study Assistant — API Contract Đợt 4: Lịch, Sự kiện lớp & Google Calendar (V2)
+# AI Study Assistant (StudyNest) — API Contract Đợt 4: Lịch, Sự kiện lớp & Google Calendar / Meet (V2)
 
-Tài liệu hợp đồng API chi tiết cho **Đợt 4** (Mục 5.9 — Sự kiện lớp/họp `meeting`, Lịch tổng hợp, Sự kiện cá nhân, Import `.ics`/CSV và Đồng bộ Google Calendar chỉ đọc `schedule`, `FR-15`, `FR-16`).
+Tài liệu hợp đồng API chi tiết cho **Đợt 4** (Mục 5.9 — Sự kiện lớp/họp `meeting`, Lịch tổng hợp, Sự kiện cá nhân, Import `.ics`/CSV và Tích hợp Google Calendar & Meet `schedule`, `FR-15`, `FR-16`).
 
 ---
 
@@ -20,14 +20,14 @@ Tài liệu hợp đồng API chi tiết cho **Đợt 4** (Mục 5.9 — Sự ki
 - **Phân quyền cứng:**
     - Sự kiện lớp học (`classId != null`) chỉ do giảng viên lớp tạo/sửa/hủy qua `/classes/{id}/events` và `/events/{id}`.
     - Sinh viên không được phép sửa hoặc xóa sự kiện lớp học; cố tình gọi `/personal-events/{id}` lên sự kiện lớp trả `403 FORBIDDEN`.
-    - Google Calendar tuân thủ **chỉ đọc** (D-06): không ghi ngược lên Google, link Meet của lớp do giảng viên dán thủ công.
+    - Google Calendar tuân thủ **D-06 kiểm soát**: lịch cá nhân/task chỉ đồng bộ **chỉ đọc** từ Google (sửa/xóa cục bộ gắn `locally_modified = true` ở `V14` để lần sync sau không ghi đè; có API reset về Google); riêng giảng viên/admin có thể tùy chọn cấp thêm quyền `calendar.events` (`mode=meet`) để tự động tạo/cập nhật/hủy phòng **Google Meet** cho sự kiện lớp học.
 
 ---
 
 ## 2. Module Meeting — Sự kiện lớp học & Cuộc họp (Đợt 4A)
 
 ### 2.1 `POST /api/v1/classes/{id}/events` — Tạo sự kiện lớp học (`T`)
-Chỉ giảng viên `ACTIVE` của lớp (`OWNER_TEACHER` hoặc `CO_TEACHER`) được phép tạo sự kiện loại `CLASS`, `TEST` hoặc `MEETING`. Hỗ trợ dán `meetingUrl` thủ công (`http://` hoặc `https://`). Trong cùng transaction sẽ ghi `notification_outbox` (`CLASS_EVENT_CREATED`) tới toàn bộ sinh viên `ACTIVE` trong lớp.
+Chỉ giảng viên `ACTIVE` của lớp (`OWNER_TEACHER` hoặc `CO_TEACHER`) được phép tạo sự kiện loại `CLASS`, `TEST` hoặc `MEETING`. Hỗ trợ header **`Idempotency-Key`** chống tạo trùng (TTL 24 giờ), dán `meetingUrl` thủ công (`http://` hoặc `https://`), **hoặc** bật `autoCreateGoogleMeet: true` (không được truyền đồng thời cả hai) khi đã kết nối Google với quyền `mode=meet`. Trong cùng transaction sẽ ghi `notification_outbox` (`CLASS_EVENT_CREATED`) tới toàn bộ sinh viên `ACTIVE` trong lớp.
 
 - **Request:**
 ```json
@@ -38,7 +38,8 @@ Chỉ giảng viên `ACTIVE` của lớp (`OWNER_TEACHER` hoặc `CO_TEACHER`) �
     "startAt": "2026-11-26T12:30:00Z",
     "endAt": "2026-11-26T14:00:00Z",
     "timezone": "Asia/Ho_Chi_Minh",
-    "meetingUrl": "https://meet.google.com/abc-defg-hij"
+    "meetingUrl": "https://meet.google.com/abc-defg-hij",
+    "autoCreateGoogleMeet": false
 }
 ```
 - **Response `201 Created`:**
@@ -61,12 +62,13 @@ Chỉ giảng viên `ACTIVE` của lớp (`OWNER_TEACHER` hoặc `CO_TEACHER`) �
         "source": "MANUAL",
         "version": 0,
         "createdAt": "2026-11-25T11:00:00Z",
-        "updatedAt": "2026-11-25T11:00:00Z"
+        "updatedAt": "2026-11-25T11:00:00Z",
+        "googleMeetGenerated": false
     },
     "traceId": "e4a1b2c3d4f50001"
 }
 ```
-- **Lỗi thường gặp:** `400 VALIDATION_ERROR` (`endAt <= startAt`, `type = PERSONAL`, `meetingUrl` hoặc `timezone` không hợp lệ), `403 FORBIDDEN` / `403 NOT_CLASS_MEMBER`, `404 CLASS_NOT_FOUND`.
+- **Lỗi thường gặp:** `400 VALIDATION_ERROR` (`endAt <= startAt`, `type = PERSONAL`, xung đột `autoCreateGoogleMeet` và `meetingUrl`, `meetingUrl` hoặc `timezone` không hợp lệ), `403 FORBIDDEN` / `403 NOT_CLASS_MEMBER`, `404 CLASS_NOT_FOUND`, `422 GOOGLE_MEET_NOT_CONNECTED`, `422 GOOGLE_MEET_PERMISSION_REQUIRED`.
 
 ### 2.2 `GET /api/v1/classes/{id}/events` — Danh sách sự kiện của lớp (`TV`)
 Trả về các sự kiện chưa bị hủy của lớp (hỗ trợ lọc `?from=&to=` và phân trang `?page=0&size=20&sort=startAt,asc`).
@@ -171,7 +173,9 @@ Tham số `view` hỗ trợ `DAY`, `WEEK`, `MONTH` (mặc định `WEEK` nếu k
             "readOnly": true,
             "version": 0,
             "createdAt": "2026-11-25T11:00:00Z",
-            "updatedAt": "2026-11-25T11:00:00Z"
+            "updatedAt": "2026-11-25T11:00:00Z",
+            "googleMeetGenerated": false,
+            "locallyModified": false
         },
         {
             "id": 1005,
@@ -192,7 +196,9 @@ Tham số `view` hỗ trợ `DAY`, `WEEK`, `MONTH` (mặc định `WEEK` nếu k
             "readOnly": false,
             "version": 0,
             "createdAt": "2026-11-25T11:20:00Z",
-            "updatedAt": "2026-11-25T11:20:00Z"
+            "updatedAt": "2026-11-25T11:20:00Z",
+            "googleMeetGenerated": false,
+            "locallyModified": false
         }
     ],
     "traceId": "s4a1b2c3d4f50001"
@@ -249,7 +255,7 @@ Trả về các sự kiện cá nhân (`type = PERSONAL`, `classId == null`, `st
 - **Response `201 Created`:** Trả về object `PersonalEventResponse` vừa tạo.
 
 ### 3.4 `PUT /api/v1/personal-events/{id}` — Sửa sự kiện cá nhân (`S (chủ)`)
-Chỉ chủ sở hữu được sửa sự kiện cá nhân (`classId == null` và `source != GOOGLE`), kiểm tra `version`. Nếu cố tình thao tác lên sự kiện lớp học (`classId != null`) hoặc sự kiện của người khác trả `403 FORBIDDEN`.
+Chỉ chủ sở hữu được sửa sự kiện cá nhân (`classId == null`), kiểm tra `version`. Nếu sửa sự kiện đã đồng bộ từ Google (`source = GOOGLE`), hệ thống đánh dấu `locallyModified = true` (`V14`) để các lần đồng bộ sau không ghi đè thay đổi cục bộ. Nếu cố tình thao tác lên sự kiện lớp học (`classId != null`) hoặc sự kiện của người khác trả `403 FORBIDDEN`.
 
 - **Request:**
 ```json
@@ -263,10 +269,10 @@ Chỉ chủ sở hữu được sửa sự kiện cá nhân (`classId == null` v
     "version": 0
 }
 ```
-- **Response `200 OK`:** Trả về object `PersonalEventResponse` với `version` mới (`1`).
+- **Response `200 OK`:** Trả về object `PersonalEventResponse` với `version` mới (`1`) và `locallyModified`.
 
-### 3.5 `DELETE /api/v1/personal-events/{id}` — Xóa (hủy) sự kiện cá nhân (`S (chủ)`)
-Chuyển trạng thái sang `CANCELLED`. Nếu `classId != null` trả `403 FORBIDDEN`.
+### 3.5 `DELETE /api/v1/personal-events/{id}` — Xóa (hủy) sự kiện cá nhân cục bộ (`S (chủ)`)
+Chuyển trạng thái sang `CANCELLED` (và đặt `locallyModified = true` nếu nguồn `GOOGLE`). Nếu `classId != null` trả `403 FORBIDDEN`.
 
 - **Response `200 OK`:**
 ```json
@@ -276,6 +282,11 @@ Chuyển trạng thái sang `CANCELLED`. Nếu `classId != null` trả `403 FORB
     "traceId": "s4a1b2c3d4f50005"
 }
 ```
+
+### 3.6 `POST /api/v1/personal-events/{id}/reset-google` — Khôi phục đồng bộ Google (`S (chủ)`)
+Bỏ đánh dấu chỉnh sửa cục bộ (`locallyModified = false`) để sự kiện Google Calendar được đồng bộ lại ở lần sync tiếp theo. Trả về `PersonalEventResponse`.
+
+*(Ghi chú tự động nhắc lịch: `EventReminderScheduler` chạy mỗi **10 phút** tạo `EVENT_REMINDER_30M` cho sự kiện `CLASS`/`TEST`/`MEETING` sắp diễn ra; `TaskReminderScheduler` chạy mỗi **10 phút** tạo `TASK_REMINDER` và đánh dấu `MISSED` cho task `TODO` quá ngày UTC.)*
 
 ---
 
@@ -353,17 +364,19 @@ Request `multipart/form-data` gồm `file` (`.ics` hoặc `.csv`, tối đa 5MB)
 
 ---
 
-## 5. Tích hợp Google Calendar chỉ đọc (Đợt 4B — Mục 5.9, FR-16, D-06)
+## 5. Tích hợp Google Calendar & Meet (Đợt 4B — Mục 5.9, FR-16, D-06 kiểm soát)
 
-### 5.1 `GET /api/v1/integrations/google/authorize` — Bắt đầu OAuth (`All`)
-Kiểm tra chính sách `system_settings` (tài khoản cá nhân cần Admin cho phép nếu áp dụng), sinh URL ủy quyền Google với scope chỉ đọc (`https://www.googleapis.com/auth/calendar.readonly`).
+### 5.1 `GET /api/v1/integrations/google/authorize?mode=read&includeMeetWrite=false` — Bắt đầu OAuth (`All`)
+Kiểm tra chính sách `system_settings` (`GOOGLE_ALLOW_PERSONAL_ACCOUNTS` — tài khoản ngoài `@actvn.edu.vn` cần Admin cho phép).
+- Mặc định `mode=read`: yêu cầu scope chỉ đọc `https://www.googleapis.com/auth/calendar.readonly`.
+- Riêng `TEACHER`/`ADMIN` có thể truyền `mode=meet` (hoặc `includeMeetWrite=true`) để cấp thêm quyền tạo/cập nhật/hủy phòng Google Meet cho sự kiện lớp học (`calendar.events`).
 
 - **Response `200 OK`:**
 ```json
 {
     "success": true,
     "data": {
-        "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=...&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.readonly&access_type=offline&state=...",
+        "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=...&scope=...&access_type=offline&state=...",
         "scopes": [
             "https://www.googleapis.com/auth/calendar.readonly"
         ]
@@ -372,25 +385,32 @@ Kiểm tra chính sách `system_settings` (tài khoản cá nhân cần Admin ch
 }
 ```
 
-### 5.2 `GET /api/v1/integrations/google/callback?code=&state=` — Nhận mã OAuth (`All`)
-Đổi `code` lấy `refresh_token`, mã hóa AES-GCM và lưu vào `external_accounts` (`provider = GOOGLE`).
-
-- **Response `200 OK`:**
+### 5.1b `GET /api/v1/integrations/google/status` — Kiểm tra trạng thái kết nối (`All`)
+Trả về `GoogleConnectionResponse` gồm `googleEmail` (từ cột `external_email` ở `V13`), cờ `canCreateGoogleMeet` và danh sách `scopes`.
 ```json
 {
     "success": true,
     "data": {
         "provider": "GOOGLE",
         "connected": true,
+        "googleEmail": "gv01@actvn.edu.vn",
+        "canCreateGoogleMeet": true,
+        "scopes": [
+            "https://www.googleapis.com/auth/calendar.readonly",
+            "https://www.googleapis.com/auth/calendar.events"
+        ],
         "connectedAt": "2026-11-25T11:30:00Z",
-        "lastSyncedAt": null
+        "lastSyncedAt": "2026-11-25T11:32:00Z"
     },
-    "traceId": "g4b1b2c3d4f50002"
+    "traceId": "g4b1b2c3d4f50005"
 }
 ```
 
+### 5.2 `GET /api/v1/integrations/google/callback?code=&state=&error=&format=` — Nhận mã OAuth (`Pub / state đã ký`)
+Đổi `code` lấy `refresh_token`, lấy email Google chính, mã hóa AES-256-GCM và lưu vào `external_accounts` (`provider = GOOGLE`, `external_email`). Trả trang **HTML thân thiện** khi mở từ trình duyệt (theo header `Accept` hoặc `format=html`) hoặc **JSON `ApiResponse<GoogleConnectionResponse>`** cho API client.
+
 ### 5.3 `POST /api/v1/integrations/google/sync` — Đồng bộ đọc lịch Google (`All`)
-Chạy gọi Google Calendar API **ngoài transaction**, sau đó upsert các sự kiện với `source = GOOGLE` và `external_id` vào bảng `events` (`owner_id = currentUserId`). Không ghi ngược lên Google.
+Chạy gọi Google Calendar API **ngoài transaction**, sau đó upsert các sự kiện với `source = GOOGLE` và `external_id` vào bảng `events` (`owner_id = currentUserId`). Bỏ qua các sự kiện lớp đã gắn `external_id` và giữ nguyên các sự kiện cá nhân đã được chỉnh sửa/ẩn cục bộ (`locally_modified = true`). Không ghi ngược sự kiện cá nhân lên Google.
 
 - **Request (tùy chọn):**
 ```json

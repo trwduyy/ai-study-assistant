@@ -1,0 +1,44 @@
+TRƯỜNG HỌC VIỆN KỸ THUẬT MẬT MÃ
+MÔN HỌC: CÔNG NGHỆ PHẦN MỀM — LỚP CT8B
+GIẢNG VIÊN: TS. LÊ ĐỨC THUẬN
+
+CHƯƠNG 3: KIẾN TRÚC PHẦN MỀM, NGUYÊN LÝ THIẾT KẾ VÀ SOLID
+
+1. Khái niệm Kiến trúc phần mềm
+Kiến trúc phần mềm (Software Architecture) là tập hợp các quyết định thiết kế cấp cao về cấu trúc hệ thống, bao gồm các thành phần (components), mối quan hệ giữa chúng, giao thức giao tiếp và các ràng buộc chất lượng (hiệu năng, bảo mật, khả năng mở rộng, khả năng bảo trì).
+
+2. Một số phong cách kiến trúc phổ biến
+- Kiến trúc phân lớp (Layered Architecture): Chia hệ thống thành Presentation (Giao diện), Business Logic (Nghiệp vụ), Data Access (Truy cập dữ liệu) và Database. Ưu điểm: rõ trách nhiệm, dễ kiểm thử đơn vị. Nhược điểm: có thể phát sinh lớp trung gian thừa khi quy mô nhỏ.
+- Kiến trúc MVC (Model - View - Controller): Tách biệt dữ liệu/nghiệp vụ (Model), hiển thị (View) và điều phối yêu cầu (Controller).
+- Modular Monolith (Nguyên khối phân mảnh theo nghiệp vụ): Toàn bộ hệ thống triển khai chung một đơn vị Backend nhưng chia package/module độc lập theo ranh giới nghiệp vụ (ví dụ: identity, learning, ai, classroom, assignment, schedule, chat, notification, admin). Dễ phát triển, quản lý transaction nhất quán, thuận lợi tách microservice khi cần.
+- Microservices: Tách thành nhiều dịch vụ triển khai độc lập, giao tiếp qua HTTP/gRPC hoặc Message Broker. Đổi lại độ phức tạp vận hành, theo dõi phân tán và tính nhất quán dữ liệu cao hơn.
+
+3. Độ kết dính (Cohesion) và Độ phụ thuộc (Coupling)
+- Cohesion (Tính kết dính cao - High Cohesion): Mọi hàm/dữ liệu bên trong một module đều tập trung giải quyết đúng một nhiệm vụ nghiệp vụ duy nhất. Thiết kế tốt luôn hướng tới High Cohesion.
+- Coupling (Độ phụ thuộc thấp - Low Coupling): Các module ít phụ thuộc trực tiếp vào chi tiết triển khai nội bộ của nhau; nên giao tiếp qua interface/contract rõ ràng. Thiết kế tốt luôn hướng tới Low Coupling.
+
+4. Năm nguyên lý thiết kế hướng đối tượng SOLID
+- S — Single Responsibility Principle (SRP - Đơn trách nhiệm): Một lớp chỉ nên có duy nhất một lý do để thay đổi. Ví dụ: tách riêng SubmissionService (xử lý nghiệp vụ nộp bài) và FileStorageService (lưu trữ tệp vật lý).
+- O — Open/Closed Principle (OCP - Đóng/Mở): Thực thể phần mềm nên mở cho việc mở rộng (extension) nhưng đóng với việc sửa đổi mã nguồn đang chạy ổn định (modification). Ví dụ: dùng interface ChunkRetrieverService để thay đổi chiến lược tìm kiếm (keyword → hybrid semantic) mà không sửa service hỏi đáp.
+- L — Liskov Substitution Principle (LSP - Thay thế Liskov): Đối tượng của lớp con phải có thể thay thế cho lớp cha mà không làm sai lệch tính đúng đắn của chương trình.
+- I — Interface Segregation Principle (ISP - Phân tách giao diện): Không nên ép client phụ thuộc vào các phương thức interface mà nó không sử dụng. Thay vì 1 interface khổng lồ, nên tách thành nhiều interface nhỏ theo mục đích.
+- D — Dependency Inversion Principle (DIP - Đảo ngược phụ thuộc): Module cấp cao không nên phụ thuộc trực tiếp vào module cấp thấp; cả hai đều nên phụ thuộc vào abstraction (interface). Ví dụ: Service phụ thuộc EmailService interface thay vì phụ thuộc cứng vào lớp JavaMailSender cụ thể.
+
+5. Các mẫu thiết kế (Design Patterns) thường dùng
+- Singleton (Nhóm khởi tạo - Creational): Đảm bảo một lớp chỉ có duy nhất một thể hiện (instance) và cung cấp điểm truy cập toàn cục. Trong Spring, các @Service/@Component mặc định có scope singleton.
+- Factory Method (Nhóm khởi tạo - Creational): Giao việc khởi tạo đối tượng cho phương thức/lớp con mà không ràng buộc mã gọi vào lớp cụ thể.
+- Strategy (Nhóm hành vi - Behavioral): Đóng gói các thuật toán tương đương thành từng lớp riêng để hoán đổi linh hoạt tại thời điểm chạy (ví dụ: chiến lược chọn mô hình fast/reasoning hoặc định dạng thông báo IN_APP/EMAIL).
+- Observer (Nhóm hành vi - Behavioral): Khi trạng thái đối tượng nguồn thay đổi, tự động phát thông báo tới các đối tượng đăng ký lắng nghe (ví dụ: Spring ApplicationEventPublisher phát ClassroomCreatedEvent → tự tạo phòng chat lớp).
+- Repository (Kiến trúc dữ liệu): Trừu tượng hóa tầng truy cập dữ liệu, giúp tầng nghiệp vụ thao tác với CSDL như tập hợp đối tượng trong bộ nhớ (ví dụ: Spring Data JPA Repository).
+
+6. Mẫu thiết kế độ tin cậy trong hệ thống thực tế
+- Transactional Outbox: Ghi sự kiện cần gửi (thông báo/email) cùng transaction với dữ liệu nghiệp vụ vào bảng outbox; worker chạy nền quét và gửi kèm khóa chống trùng lặp.
+- Idempotency Key: Dùng khóa duy nhất do client gửi lên cho thao tác nhạy cảm (nộp bài, nộp quiz, gửi tin nhắn) để retry khi rớt mạng không tạo dữ liệu trùng.
+- Optimistic Locking (@Version): Kiểm tra số phiên bản khi cập nhật để ngăn ghi đè đồng thời mà không giữ khóa lâu trong CSDL.
+
+7. Tài liệu trích dẫn gợi ý
+Câu hỏi kiểm thử Grounded Chat:
+- "So sánh High Cohesion và Low Coupling?"
+- "Cho biết 5 nguyên lý SOLID là gì và ví dụ áp dụng SRP?"
+- "Transactional Outbox giúp giải quyết vấn đề gì?"
+- Câu hỏi ngoài tài liệu để kiểm tra grounded=false: "Thời tiết Hà Nội cuối tuần này bao nhiêu độ?"

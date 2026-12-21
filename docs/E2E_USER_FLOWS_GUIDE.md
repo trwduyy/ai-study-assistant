@@ -18,7 +18,7 @@ Tài liệu này mô tả chi tiết các kịch bản kiểm thử thủ công 
    docker compose up -d
    docker compose ps
    ```
-   - MySQL chạy ở cổng `3307` (`utf8mb4_unicode_ci`, múi giờ `UTC`). Schema và bảng `system_settings` được Flyway tự động migrate (`V1` → `V6`) khi Backend khởi động.
+   - MySQL chạy ở cổng `3307` (`utf8mb4_unicode_ci`, múi giờ `UTC`). Schema gồm **53 bảng** và bảng `system_settings` được Flyway tự động migrate (`V1–V6`, `V10–V16`) khi Backend khởi động. *(Có thể chạy nhanh bản demo đã build bằng `.\start-demo.ps1` ở thư mục gốc.)*
 3. **Khởi động Backend (Spring Boot 3.2.5 / Java 17):**
    ```powershell
    cd backend
@@ -56,24 +56,21 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 
 ### 0.3. Tài khoản Seed & Cách tạo nhanh 4 tài khoản test
 
-- **Trạng thái Seed trong mã nguồn:** Các migration Flyway (`V1`–`V6`) **không tạo sẵn tài khoản mẫu** (chỉ seed 3 tham số trong `system_settings`: `AI_DAILY_QUOTA_PER_USER=50`, `MAX_UPLOAD_FILE_SIZE_MB=20`, `GOOGLE_ALLOW_PERSONAL_ACCOUNTS=false`).
+- **Trạng thái Seed & Tự đăng ký trong mã nguồn hiện tại:**
+  - Các migration Flyway (`V1–V6`, `V10–V16`) **không tạo sẵn tài khoản mẫu** (chỉ seed 3 tham số trong `system_settings`: `AI_DAILY_QUOTA_PER_USER=50`, `MAX_UPLOAD_FILE_SIZE_MB=20`, `GOOGLE_ALLOW_PERSONAL_ACCOUNTS=false`).
+  - **Tự đăng ký công khai đã bị vô hiệu hóa:** route `#/register` tự chuyển hướng về `#/login` kèm thông báo *"Hệ thống không cho phép tự đăng ký. Tài khoản do Quản trị viên cấp."*, và `POST /api/v1/auth/register` luôn trả `403 REGISTRATION_DISABLED`.
 - **Cách tạo nhanh 4 tài khoản test:**
-  1. Trên màn hình `/register` (**Tạo tài khoản**), đăng ký 4 tài khoản (mặc định đều có role `STUDENT`, trạng thái `ACTIVE`):
-     - `admin@actvn.edu.vn` (Mật khẩu gợi ý: `Test@123456`)
-     - `teacher@actvn.edu.vn` (Mật khẩu gợi ý: `Test@123456`)
-     - `student.a@actvn.edu.vn` (Mật khẩu gợi ý: `Test@123456`)
-     - `student.b@gmail.com` (dùng email cá nhân để tiện test thêm luồng Google Calendar ở Phần 1 & 7)
-  2. Cập nhật quyền `ADMIN` và `TEACHER` trực tiếp trong MySQL (chỉ cần làm 1 lần đầu; sau này `ADMIN` có thể tự đổi role user khác trên UI):
-     ```powershell
-     docker exec -it ai_study_assistant_mysql mysql -u root -p
-     ```
+  1. Khởi tạo **1 tài khoản `ADMIN` ban đầu** trực tiếp trong MySQL (dùng mật khẩu đã băm **BCrypt** — ví dụ sinh hash BCrypt bằng công cụ/script ngoài hoặc test helper, rồi `INSERT INTO users (...)`):
      ```sql
      USE ai_study_assistant;
-     UPDATE users SET role = 'ADMIN'   WHERE email = 'admin@actvn.edu.vn';
-     UPDATE users SET role = 'TEACHER' WHERE email = 'teacher@actvn.edu.vn';
-     SELECT id, email, role, status FROM users;
+     INSERT INTO users (email, password_hash, full_name, user_code, role, status, must_change_password, version, created_at, updated_at)
+     VALUES ('admin@actvn.edu.vn', '<BCRYPT_HASH>', 'Quản trị viên hệ thống', 'AD001', 'ADMIN', 'ACTIVE', FALSE, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
      ```
-  3. Đăng nhập lại ở cả 4 cửa sổ tương ứng. Kiểm tra góc trên phải (`Header`) hiện trạng thái **`Đã kết nối trực tiếp`** (WebSocket STOMP kết nối thành công).
+  2. Đăng nhập bằng `ADMIN` ở Phiên 1 → vào **Người dùng** (`/admin/users`) để **Tạo người dùng** (`POST /api/v1/users`) hoặc **Import Excel** hàng loạt từ `docs/sample-imports/` (`mau_sinh_vien_CT8A_CT8B.xlsx`, `mau_giang_vien.xlsx`) cho 3 tài khoản còn lại:
+     - `teacher@actvn.edu.vn` (`TEACHER`)
+     - `student.a@actvn.edu.vn` (`STUDENT`)
+     - `student.b@gmail.com` (`STUDENT`, dùng email cá nhân để tiện test chính sách Google Calendar ở Phần 1 & 7)
+  3. Đăng nhập lại ở cả 4 cửa sổ tương ứng. Kiểm tra góc trên phải (`Header`) hiện trạng thái **`Đã kết nối trực tiếp`** (WebSocket STOMP kết nối thành công). *(Các tài khoản import Excel có `must_change_password = true` và tự động được đồng bộ vào nhóm chat lớp hành chính `ADMIN_CLASS` nếu có `administrative_class`.)*
 
 ---
 
@@ -87,7 +84,7 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 | :--- | :--- | :--- | :--- |
 | 1 | **`ADMIN`:** Tại Sidebar chọn **Người dùng** (`/admin/users`). Tìm `student.b@gmail.com` ở ô *Tìm theo tên hoặc email...* → bấm **Tìm kiếm**. | `GET /api/v1/users?keyword=student.b@gmail.com` | Hiển thị dòng `student.b@gmail.com` với badge vai trò **Sinh viên** và trạng thái **Đang hoạt động**. |
 | 2 | **`ADMIN`:** Bấm nút **Đổi vai trò** trên dòng user đó → tại dialog *Xác nhận đổi vai trò tài khoản*, chọn **Giảng viên (TEACHER)** → bấm **Xác nhận đổi vai trò**. | `PUT /api/v1/users/{id}/role` (`{ "role": "TEACHER", "version": ... }`); cập nhật `users.role = 'TEACHER'`; ghi audit log `USER_ROLE_UPDATED`. | Bảng tại `/admin/users` cập nhật badge thành **Giảng viên**. |
-| 3 | **`STUDENT B`:** Trên phiên của `STUDENT B`, mở menu tài khoản ở Header → đăng xuất và đăng nhập lại (để cấp JWT mới chứa `TEACHER`). | `POST /api/v1/auth/logout` → `POST /api/v1/auth/login` trả về `accessToken` và `user.role = "TEACHER"`. | Sidebar chuyển nhóm từ *Không gian học tập* sang *Không gian giảng dạy* với đầy đủ menu: **Tổng quan**, **Lớp của tôi**, **Bài tập**, **Bài kiểm tra**, **Lịch**, **Cuộc họp**, **Tin nhắn**, **Thống kê lớp**, **Hồ sơ**; vào `/dashboard` thấy **Bảng điều khiển Giảng viên**. *(Sau bước test này có thể đổi `student.b@gmail.com` về lại **Sinh viên (STUDENT)** để dùng cho các phần sau).* |
+| 3 | **`STUDENT B`:** Trên phiên của `STUDENT B`, mở menu tài khoản ở Header → đăng xuất và đăng nhập lại (để cấp JWT mới chứa `TEACHER`). | `POST /api/v1/auth/logout` → `POST /api/v1/auth/login` trả về `accessToken` và `user.role = "TEACHER"`. | Sidebar chuyển nhóm từ *Không gian học tập* sang *Không gian giảng dạy* với đầy đủ menu: **Tổng quan**, **Lớp của tôi**, **Bài tập**, **Bài kiểm tra**, **Lịch học**, **Cuộc họp**, **Tin nhắn**, **Thống kê lớp**, **Hồ sơ**; vào `/dashboard` thấy **Bảng điều khiển Giảng viên**. *(Sau bước test này có thể đổi `student.b@gmail.com` về lại **Sinh viên (STUDENT)** để dùng cho các phần sau).* |
 
 - **Nhánh lỗi / Edge-case:**
   - `ADMIN` bấm **Đổi vai trò** trên chính dòng của mình (`(Bạn)`): nút trên UI bị vô hiệu hóa; nếu gọi trực tiếp API `PUT /api/v1/users/{myId}/role` sẽ trả `400 BAD_REQUEST`.
@@ -124,6 +121,7 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 
 - **Nhánh lỗi / Edge-case:**
   - `ADMIN` đổi lại về **Đang mở (OPEN) — Cho phép tham gia & hoạt động** ⇒ `STUDENT B` gửi mã xin vào lớp thành công (`201 Created`).
+  - Tại `/admin/classes`, `ADMIN` còn có thể tạo lớp mới (`POST /api/v1/admin/classes`), mở chi tiết (`AdminClassDetailModal`), sửa thông tin, chuyển chủ nhiệm (`PUT /owner`), thêm đồng giảng dạy (`POST /co-teachers`) và gỡ thành viên (`DELETE /members/{userId}`).
 
 ---
 
@@ -224,7 +222,10 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 | 2 | **`STUDENT A`:** Mở bài tập (`/assignments/:assignmentId`) → tải thử file đề bài → nhập *Câu trả lời văn bản* và/hoặc chọn *Tệp đính kèm bài làm* → bấm **Xác nhận nộp bài**. | `POST /api/v1/assignments/{id}/submissions` (kèm header `Idempotency-Key`) → `201 Created` (`late = false`, `status = SUBMITTED`); enqueue `ASSIGNMENT_SUBMITTED` cho `TEACHER`. | `STUDENT A` thấy card *Bài làm của bạn đã được ghi nhận* kèm badge **Đúng hạn**; form nộp bị ẩn. `TEACHER` nhận thông báo chuông và khi bấm **Xem bài nộp & Chấm điểm** thấy bài của `STUDENT A` với trạng thái **Đã nộp**, tải được file bài làm về. |
 | 3 | **`STUDENT A`:** Thử gửi lại API `POST /api/v1/assignments/{id}/submissions` với một `Idempotency-Key` khác (hoặc qua Swagger/DevTools). | Backend kiểm tra đã tồn tại bài nộp chưa mở lại → trả **`409 ASSIGNMENT_ALREADY_SUBMITTED`**. | Hệ thống từ chối nộp lần 2 (mã `409`). |
 | 4 | **`TEACHER`:** Tại `/assignments/:assignmentId`, bấm **Chấm điểm** trên dòng `STUDENT A` → nhập *Điểm số* (vd `8.75`), *Lời nhận xét & Góp ý*, chọn *Trạng thái trả kết quả* = **Trả bài ngay (Sinh viên thấy điểm & nhận xét)** (`RETURNED`) → bấm **Xác nhận chấm**. | `PUT /api/v1/submissions/{id}/grade` (`200 OK`); enqueue `ASSIGNMENT_GRADED` tới `STUDENT A`. | `STUDENT A` nhận thông báo chuông; tại `/assignments/:assignmentId` hiện khung **Kết quả chấm bài của Giảng viên** với badge **Điểm: 8.75 / 10** và **Lời nhận xét**. |
-| 5 | **`TEACHER`:** Bấm **Mở lại** trên dòng `STUDENT A` → nhập *Lý do mở lại* → bấm **Xác nhận mở lại nộp**. | `PUT /api/v1/submissions/{id}/reopen` xóa `score`, `gradedAt`, `idempotencyKey`, đặt `status = RETURNED`; enqueue `ASSIGNMENT_REOPENED`. | `STUDENT A` nhận thông báo *Mở lại quyền nộp bài*. *(Lưu ý thực tế mã nguồn: backend trả `status: "RETURNED"` kèm `score: null, gradedAt: null`, trong khi `AssignmentDetailPage.tsx` đang kiểm tra `mySubmission.status !== "REOPENED"` nên giao diện chi tiết bài tập vẫn có thể giữ trạng thái đã ghi nhận cũ cho tới khi UI đồng bộ điều kiện này; ở API `POST /assignments/{id}/submissions` vẫn cho phép nộp bản mới `201 Created`).* |
+| 5 | **`TEACHER`:** Bấm **Mở lại** trên dòng `STUDENT A` → nhập *Lý do mở lại* → bấm **Xác nhận mở lại nộp**. | `PUT /api/v1/submissions/{id}/reopen` xóa `score`, `gradedAt`, `idempotencyKey`, đặt `status = RETURNED` kèm cờ `reopened = true`; enqueue `ASSIGNMENT_REOPENED`. | `STUDENT A` nhận thông báo *Mở lại quyền nộp bài*; `AssignmentDetailPage.tsx` kiểm tra `mySubmission.reopened || mySubmission.status === "REOPENED"`, hiển thị banner mở lại và cho phép nộp bản mới (`201 Created`). |
+
+- **Ghi chú loại bài tập & tùy chọn hiển thị (`V10`, `V16`):**
+  - Ngoài bài tập tự luận nộp tệp (`ESSAY`), giảng viên có thể tạo bài tập **`QUIZ`** tự chấm (`/assignments/{id}/quiz/start`, `.../submit`) và bật/tắt `showScore`, `showAnswers` để kiểm soát sinh viên xem điểm / đáp án từng câu.
 
 - **Nhánh lỗi / Edge-case (Quá hạn nộp — bật vs tắt cho phép nộp muộn):**
   - **Bài tập quá hạn & TẮT *Cho phép nộp muộn*:** Bên `STUDENT A`, giao diện hiện cảnh báo *"Bài tập đã đóng nộp do đã quá hạn."* / *"Bài tập đã chính thức đóng nộp..."*; gửi API `POST /api/v1/assignments/{id}/submissions` trả **`422 ASSIGNMENT_CLOSED`**.
@@ -243,7 +244,11 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 | 1 | **`TEACHER`:** Vào chi tiết lớp → tab **Bài kiểm tra** → bấm **Tạo bài kiểm tra định thời**. Chọn *Chọn bộ câu hỏi Quiz \**, nhập *Tiêu đề bài kiểm tra \**, đặt *Thời gian mở \** (hiện tại hoặc vừa qua 1 phút) và *Thời gian đóng \** (sau 30 phút), *Thời lượng (phút)* = `5`, *Số lần làm tối đa* = `1`, tick **Tự động xáo trộn thứ tự câu hỏi cho từng sinh viên** → bấm **Xác nhận tạo bài kiểm tra**. | `POST /api/v1/classes/{id}/tests` (`201 Created`); enqueue `CLASS_TEST_CREATED` tới sinh viên trong lớp. | `STUDENT A` nhận thông báo chuông; trong lớp tab **Bài kiểm tra** hiện card với badge **Đang diễn ra** và nút **Bắt đầu làm bài**. |
 | 2 | **`STUDENT A`:** Bấm **Bắt đầu làm bài** (mở `/tests/:testId/take`). Kiểm tra Network tab của request khởi tạo lượt làm bài và nội dung câu hỏi. | `POST /api/v1/tests/{id}/attempts` (`201 Created`) tính `deadlineAt = min(now + duration, endAt)`, xáo trộn thứ tự câu hỏi nếu bật `shuffleQuestions`; response **không** trả trường `isCorrect` / `explanation`. | Giao diện hiện badge **Bài kiểm tra định thời**, đồng hồ đếm ngược `MM:SS` (khi `<= 120s` đổi đỏ nhấp nháy kèm banner cảnh báo hết giờ) và tiến độ câu đã chọn. |
 | 3 | **`STUDENT A`:** Chọn đủ đáp án các câu → bấm **Nộp bài thi** (hoặc **Hoàn thành & Nộp bài thi**) → xác nhận. | `POST /api/v1/tests/{id}/attempts/{attemptId}/submit` (kèm `Idempotency-Key`) chấm điểm thang `10.00` trên server. | Màn hình chuyển sang **Hoàn thành bài kiểm tra!** hiển thị *Điểm số đạt được*, *Số câu trả lời đúng*, *Tỷ lệ chính xác*. |
-| 4 | **`TEACHER`:** Mở tab **Bài kiểm tra** (hoặc Sidebar → **Bài kiểm tra** `/tests`) → bấm **Xem bảng điểm lớp** / **Xem bảng điểm** (`/tests/:testId/results`). | `GET /api/v1/tests/{id}/results` tổng hợp `submittedCount`, `averageScore`, `highestScore`, `lowestScore`, `studentResults`. | Thấy 4 thẻ KPI (*Tỷ lệ đã nộp*, *Điểm trung bình*, *Điểm cao nhất*, *Điểm thấp nhất*) và dòng điểm của `STUDENT A` trong *Danh sách điểm sinh viên*. |
+| 4 | **`TEACHER`:** Mở tab **Bài kiểm tra** (hoặc Sidebar → **Bài kiểm tra** `/tests`) → bấm **Xem bảng điểm lớp** / **Xem bảng điểm** (`/tests/:testId/results`). | `GET /api/v1/tests/{id}/results` tổng hợp `submittedCount`, `averageScore`, `highestScore`, `lowestScore`, `studentResults` (kèm `quizId` để xem trước đề qua `QuizPreviewModal`). | Thấy 4 thẻ KPI (*Tỷ lệ đã nộp*, *Điểm trung bình*, *Điểm cao nhất*, *Điểm thấp nhất*), dòng điểm của `STUDENT A` trong *Danh sách điểm sinh viên* và nút xem trước đề Quiz. |
+
+- **Ghi chú bổ sung (`V11`, `V16`, `/tests`):**
+  - Hỗ trợ cả bài kiểm tra **`QUIZ`** (JSON) và **`ESSAY`** (multipart kèm tệp đề bài), kèm cờ `showScore`/`showAnswers`.
+  - Trang `/tests` hiển thị danh sách hàng ngang có bộ lọc, số lượt làm còn lại và **khóa bài `QUIZ` khi sinh viên hết lượt**. Request nộp bài kiểm tra gửi kèm trường `version`.
 
 - **Nhánh lỗi / Edge-case:**
   - **Vào làm ngoài khung giờ** (tạo 1 bài test có *Thời gian mở* ở tương lai → badge **Sắp mở**, hoặc đã quá *Thời gian đóng* → badge **Đã kết thúc**): nếu gọi `POST /api/v1/tests/{id}/attempts` trả **`422 TEST_WINDOW_CLOSED`**; màn hình làm bài hiện *"Không thể làm bài kiểm tra"*.
@@ -261,7 +266,7 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 
 | Bước | Vai trò & Thao tác cụ thể (Menu → Nút bấm) | Hệ thống xử lý (API / WebSocket / DB) | Kết quả phải thấy ở vai trò đối ứng (Tiêu chí PASS) |
 | :--- | :--- | :--- | :--- |
-| 1 | **`TEACHER`:** Vào Sidebar → **Lịch** (`/calendar`) bấm **Tạo sự kiện lớp** (hoặc vào **Cuộc họp** `/meetings` bấm **Tạo cuộc họp Meet mới**). Chọn *Lớp học phần*, *Loại sự kiện* = **Cuộc họp (Google Meet)**, nhập *Tiêu đề*, *Bắt đầu*, *Kết thúc*, dán link `https://meet.google.com/abc-defg-hij` vào *Dán link Google Meet (thủ công)* → bấm **Lưu sự kiện lớp** / **Tạo cuộc họp**. | `POST /api/v1/classes/{id}/events` (`201 Created`); enqueue `CLASS_EVENT_CREATED` tới thành viên lớp qua WS. | `STUDENT A` nhận thông báo chuông (*"Lịch học / Cuộc họp mới"*). Trên **Tổng quan** (`/dashboard` mục *Lịch sắp tới 7 ngày*) và Sidebar → **Lịch học** (`/calendar` chuyển qua lại 3 chế độ **Ngày** / **Tuần** / **Tháng**), `STUDENT A` thấy sự kiện mới với badge **Cuộc họp** & **Sắp diễn ra**. |
+| 1 | **`TEACHER`:** Vào Sidebar → **Lịch học** (`/calendar`) bấm **Tạo sự kiện lớp** (hoặc vào **Cuộc họp** `/meetings` bấm **Tạo cuộc họp Meet mới**). Chọn *Lớp học phần*, *Loại sự kiện* = **Cuộc họp (Google Meet)**, nhập *Tiêu đề*, *Bắt đầu*, *Kết thúc*, dán link `https://meet.google.com/abc-defg-hij` thủ công **hoặc** bật tự động tạo Google Meet (nếu đã kết nối Google với `mode=meet`) → bấm **Lưu sự kiện lớp** / **Tạo cuộc họp**. | `POST /api/v1/classes/{id}/events` (`201 Created`, hỗ trợ `Idempotency-Key`); enqueue `CLASS_EVENT_CREATED` tới thành viên lớp qua WS. | `STUDENT A` nhận thông báo chuông (*"Sự kiện mới trong lớp"*). Trên **Tổng quan** (`/dashboard` mục *Lịch sắp tới 7 ngày*) và Sidebar → **Lịch học** (`/calendar` chuyển qua lại 3 chế độ **Ngày** / **Tuần** / **Tháng**), `STUDENT A` thấy sự kiện mới với badge **Cuộc họp** & **Sắp diễn ra**. |
 | 2 | **`STUDENT A`:** Bấm vào sự kiện vừa thấy trên **Lịch học** để mở chi tiết, kiểm tra quyền sửa/xóa, sau đó bấm **Mở link Google Meet** (hoặc **Mở Google Meet** / **Mở Meet**). | UI nhận `readOnly = true` (ẩn các nút sửa/xóa); `openExternalBrowserUrl` gọi Electron IPC (`shell.openExternal`) hoặc `window.open` trên web. | Hộp thoại hiện cảnh báo **Chỉ đọc:** *"Sự kiện lớp học do giảng viên quản lý."*, không có nút sửa/hủy. Bấm nút mở Meet mở đúng link trong trình duyệt mặc định. |
 | 3 | **`TEACHER`:** Mở lại sự kiện trên `/calendar` → bấm **Chỉnh sửa** → đổi giờ *Bắt đầu* / *Kết thúc* → bấm **Lưu sự kiện lớp**. | `PUT /api/v1/events/{id}` (kiểm tra `version`/`If-Match`); enqueue `CLASS_EVENT_UPDATED`. | `STUDENT A` nhận thông báo *"Cập nhật lịch học / Cuộc họp"*; tải lại **Lịch học** thấy khung giờ mới. |
 | 4 | **`TEACHER`:** Mở lại sự kiện → bấm **Hủy sự kiện lớp** (hoặc bấm **Hủy lịch** trên `/meetings`). | `DELETE /api/v1/events/{id}` đặt `status = CANCELLED`; enqueue `CLASS_EVENT_CANCELLED`. | `STUDENT A` nhận thông báo *"Hủy lịch học / Cuộc họp"*; sự kiện đổi trạng thái **Đã hủy** / biến mất khỏi lịch sắp tới. |
@@ -274,8 +279,8 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 
 ## Phần 6: Luồng Real-time Chat & Thông báo (`Teacher ↔ Student` & `Student ↔ Student`)
 
-### `FLOW-12`: Chat phòng lớp, Chat 1-1, Trạng thái chưa đọc & Đánh dấu đã đọc
-- **Mục tiêu:** Kiểm tra gửi/nhận tin nhắn tức thì qua WebSocket STOMP, bộ đếm chưa đọc và cơ chế đánh dấu đã đọc tự động.
+### `FLOW-12`: Chat phòng lớp, Lớp hành chính, Chat 1-1, Trạng thái chưa đọc & Đánh dấu đã đọc
+- **Mục tiêu:** Kiểm tra gửi/nhận tin nhắn tức thì qua WebSocket STOMP trên cả 3 loại hội thoại (`CLASSROOM`, `ADMIN_CLASS` tự đồng bộ từ `users.administrative_class`, `DIRECT`), danh sách thành viên (`GET /conversations/{id}/members`), bộ đếm chưa đọc và cơ chế đánh dấu đã đọc tự động.
 - **Điều kiện chuẩn bị:** Phiên 2 (`TEACHER`), Phiên 3 (`STUDENT A`), Phiên 4 (`STUDENT B` — nếu muốn test 1-1 giữa 2 sinh viên). Đều đã kết nối WebSocket (`Đã kết nối trực tiếp`).
 
 | Bước | Vai trò & Thao tác cụ thể (Menu → Nút bấm) | Hệ thống xử lý (API / WebSocket / DB) | Kết quả phải thấy ở vai trò đối ứng (Tiêu chí PASS) |
@@ -308,46 +313,60 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 
 | Bước | Vai trò & Thao tác cụ thể (Menu → Nút bấm) | Hệ thống xử lý (API / WebSocket / DB) | Kết quả phải thấy ở vai trò đối ứng (Tiêu chí PASS) |
 | :--- | :--- | :--- | :--- |
-| 1 | **`STUDENT A`:** Vào Sidebar → **Tài liệu AI** (`/ai-materials` hoặc `/courses`) → bấm **Tạo khóa học mới** → nhập tên môn học, mô tả → bấm **Tạo khóa học** → bấm **Chi tiết** (`/courses/:courseId`). | `POST /api/v1/courses` (`201 Created`). | Mở trang chi tiết khóa học. |
+| 1 | **`STUDENT A`:** Vào Sidebar → **Tài liệu AI** (`/ai-materials`; đường dẫn cũ `/courses` tự redirect) → bấm **Tạo khóa học mới** → nhập tên môn học, mô tả → bấm **Tạo khóa học** → bấm **Chi tiết** (`/ai-materials/:courseId`). | `POST /api/v1/courses` (`201 Created`). | Mở trang chi tiết khóa học (có `CourseAiTabs`: tóm tắt, chat, giải thích nhanh; và hỗ trợ đồng bộ tài liệu từ lớp học qua `GET /materials/classroom-sync/preview`, `POST /materials/classroom-sync`). |
 | 2 | **`STUDENT A`:** Tại khung *Chương & Chủ đề*, bấm **Thêm chương** → lưu chương; sau đó bấm biểu tượng thêm chủ đề con trên chương vừa tạo → **Lưu chủ đề**. | `POST /api/v1/courses/{id}/chapters`, `POST /api/v1/chapters/{id}/topics`. | Cây *Chương & Chủ đề* hiển thị đúng phân cấp. |
 | 3 | **`STUDENT A`:** Bấm **Tải tài liệu** → chọn file PDF/DOCX có chữ, chọn *Loại tài liệu* (vd *Giáo trình*), gắn vào chủ đề vừa tạo → bấm **Tải lên ngay**. Làm tương tự với file PDF scan/rỗng. | `POST /api/v1/courses/{id}/materials` (`201 Created`); backend trích xuất text bất đồng bộ; UI tự poll `GET /api/v1/courses/{id}/materials` mỗi 3 giây khi còn trạng thái `EXTRACTING`. | File có chữ chuyển **Đang trích xuất** → **Sẵn sàng** (`EXTRACTED`) kèm nút **Học với AI**. File PDF scan/rỗng chuyển thành **Lỗi trích xuất** (`FAILED`) kèm nút **Thử lại** (`reextract`). |
 
 ---
 
-### `FLOW-15`: Tóm tắt AI (Async Job) & Hỏi đáp Grounded RAG (Trích nguồn trang + Câu ngoài tài liệu)
-- **Mục tiêu:** Kiểm tra cơ chế hàng đợi `ai_jobs` không treo giao diện và tính trung thực bám sát tài liệu của RAG.
+### `FLOW-15`: Tóm tắt AI (Async Job) & Hỏi đáp Grounded Hybrid RAG (SSE Streaming + Trích nguồn trang)
+- **Mục tiêu:** Kiểm tra cơ chế hàng đợi `ai_jobs` không treo giao diện và tính trung thực bám sát tài liệu của **Hybrid RAG** (`0.75 * semanticCosine + 0.25 * keywordScore`).
 - **Điều kiện chuẩn bị:** Tài liệu vừa upload ở `FLOW-14` đã đạt trạng thái **Sẵn sàng** (`EXTRACTED`).
 
 | Bước | Vai trò & Thao tác cụ thể (Menu → Nút bấm) | Hệ thống xử lý (API / WebSocket / DB) | Kết quả phải thấy ở vai trò đối ứng (Tiêu chí PASS) |
 | :--- | :--- | :--- | :--- |
-| 1 | **`STUDENT A`:** Bấm **Học với AI** (`/materials/:materialId`). Mở tab **AI Tóm tắt** → chọn mức **Ngắn gọn** / **Vừa phải** / **Chi tiết** → bấm **Tạo tóm tắt bằng AI**. | `POST /api/v1/ai/summaries` (`202 Accepted`) trả `jobId`; `useAiJob` theo dõi qua `/user/queue/ai-jobs` + poll `GET /api/v1/ai/jobs/{jobId}` mỗi 2s. | UI hiện trạng thái *"Đang xếp hàng chờ xử lý..."* → *"AI đang xử lý nội dung..."* (có nút **Hủy** hoạt động không treo UI) → hiển thị bản tóm tắt và lưu vào *Lịch sử các bản tóm tắt*. |
-| 2 | **`STUDENT A`:** Chuyển sang tab **Hỏi đáp Grounded** → bấm `+` tạo phiên mới → đặt 1 câu hỏi có nội dung **nằm trong tài liệu** (tắt tùy chọn *Mở rộng kiến thức ngoài*). | `POST /api/v1/ai/chats/{chatId}/messages` truy xuất chunk liên quan và sinh câu trả lời kèm danh sách `sources`. | Câu trả lời hiển thị mục **Nguồn trích dẫn:** kèm badge `{tên file} (Trang X)`. |
+| 1 | **`STUDENT A`:** Bấm **Học với AI** (`/materials/:materialId`). Mở tab **AI Tóm tắt** → chọn mức **Ngắn gọn** / **Vừa phải** / **Chi tiết** → bấm **Tạo tóm tắt bằng AI**. | `POST /api/v1/ai/summaries` (`202 Accepted`) trả `jobId`; `useAiJob` theo dõi qua `/user/queue/ai-jobs` + poll `GET /api/v1/ai/jobs/{jobId}` mỗi 2s. *(Tài liệu `> 80.000` ký tự tự chạy Map-Reduce song song).* | UI hiện trạng thái *"Đang xếp hàng chờ xử lý..."* → *"AI đang xử lý nội dung..."* (có nút **Hủy** hoạt động không treo UI) → hiển thị bản tóm tắt và lưu vào *Lịch sử các bản tóm tắt*. |
+| 2 | **`STUDENT A`:** Chuyển sang tab **Hỏi đáp Grounded** → bấm `+` tạo phiên mới → đặt 1 câu hỏi có nội dung **nằm trong tài liệu** (tắt tùy chọn *Mở rộng kiến thức ngoài*). | `POST /api/v1/ai/chats/{chatId}/messages/stream` (SSE streaming; có REST thường dự phòng) truy xuất chunk liên quan và sinh câu trả lời theo luồng kèm danh sách `sources`. | Câu trả lời xuất hiện theo luồng kèm mục **Nguồn trích dẫn:** và badge `{tên file} (Trang X)`. |
 | 3 | **`STUDENT A`:** Đặt 1 câu hỏi **hoàn toàn ngoài tài liệu** (vd *"Giá vàng hôm nay là bao nhiêu?"*) khi vẫn **tắt** *Mở rộng kiến thức ngoài*. | Backend không tìm thấy ngữ cảnh phù hợp → trả `grounded = false`, `sources = []`, nội dung cố định: `"Tài liệu hiện tại chưa có thông tin để kết luận"`. | Giao diện hiện banner cảnh báo màu vàng *"Tài liệu hiện tại chưa có thông tin rõ ràng về câu hỏi này."* cùng đúng câu trả lời **`"Tài liệu hiện tại chưa có thông tin để kết luận"`** (có thể bật thử *Mở rộng kiến thức ngoài* ở tab **Giải thích nhanh** để kiểm tra nhãn **Kiến thức mở rộng**). |
 
 ---
 
-### `FLOW-16`: Tự sinh Quiz, Làm bài & Ôn tập Flashcards 4 mức SM-2
-- **Mục tiêu:** Kiểm tra sinh Quiz & Flashcard bằng AI, tự động lưu nháp Quiz, chấm điểm và thuật toán lặp lại ngắt quãng SM-2 4 mức.
+### `FLOW-16`: Tự sinh / Import Quiz, Làm bài & Ôn tập Flashcards 4 mức SM-2
+- **Mục tiêu:** Kiểm tra sinh Quiz & Flashcard bằng AI (có live preview), import câu hỏi Quiz CSV/Excel (`TEACHER`/`ADMIN`), tự động lưu nháp Quiz, chấm điểm và thuật toán lặp lại ngắt quãng SM-2 4 mức.
 - **Điều kiện chuẩn bị:** Có ít nhất 1 tài liệu `EXTRACTED`.
 
 | Bước | Vai trò & Thao tác cụ thể (Menu → Nút bấm) | Hệ thống xử lý (API / WebSocket / DB) | Kết quả phải thấy ở vai trò đối ứng (Tiêu chí PASS) |
 | :--- | :--- | :--- | :--- |
-| 1 | **`STUDENT A`:** Tại `/courses/:courseId`, bấm **Tạo Quiz bằng AI** → điền tiêu đề, số câu (`5 câu`), độ khó (**Vừa**), chọn tài liệu nguồn → bấm **Tạo Quiz ngay**. Chờ job hoàn tất rồi bấm **Làm bài** (`/quizzes/:quizId/take`). | `POST /api/v1/ai/quizzes` (`202 Accepted`) → `POST /api/v1/quizzes/{id}/attempts`; mỗi lần chọn đáp án gọi `PUT /api/v1/quizzes/{id}/attempts/{attemptId}` lưu nháp. | Chọn đáp án thấy hiện *"Đang lưu nháp..."*; bấm **Nộp bài ngay** (`POST .../submit` có `Idempotency-Key`) → chuyển sang `/attempts/:attemptId` hiện điểm số, badge **Đạt yêu cầu** / **Cần ôn tập thêm** và **Chi tiết đáp án & Lời giải thích**. |
-| 2 | **`STUDENT A`:** Vào Sidebar → **Flashcards** (`/flashcards`) → bấm **Tạo thẻ bằng AI** → chọn môn học, số thẻ (`5 thẻ`), tài liệu nguồn → bấm **Sinh bộ thẻ ngay**. | `POST /api/v1/ai/flashcards` (`202 Accepted`). | Xuất hiện bộ thẻ mới với số *Cần ôn hôm nay* = `5 thẻ`. |
-| 3 | **`STUDENT A`:** Bấm **Ôn tập ngay** (`/flashcards/:deckId/review`). Nhấn `Space` hoặc bấm **Lật thẻ xem đáp án (Space)** để xem mặt sau, lần lượt đánh giá các thẻ bằng 4 nút/phím tắt `1`–`4`: **1: Quên**, **2: Khó**, **3: Tạm**, **4: Dễ**. | `POST /api/v1/flashcards/{id}/reviews` tính `intervalDays`, `easeFactor`, `nextReviewAt` theo SM-2 (`Quên`: +10 phút, `Khó`: +1 ngày, `Tạm`: +1/6 ngày, `Dễ`: +4/10 ngày). | Thẻ đánh giá **1: Quên** được hẹn ôn lại sớm (+10 phút); hoàn tất hết bộ thẻ hiện màn hình **Hoàn thành mục tiêu ôn tập!** và quay về `/flashcards` nút chuyển thành **Đã ôn xong hôm nay**. |
+| 1 | **`STUDENT A`:** Tại `/ai-materials/:courseId`, bấm **Tạo Quiz bằng AI** → điền tiêu đề, số câu (`5 câu`), độ khó (**Vừa**), chọn tài liệu nguồn → bấm **Tạo Quiz ngay**. Chờ job hoàn tất rồi bấm **Làm bài** (`/quizzes/:quizId/take`). *(Với `TEACHER`/`ADMIN`: có thể import từ `docs/sample-imports/mau_cau_hoi_quiz.csv` qua `POST /api/v1/quizzes/import` và xem trước qua `QuizPreviewModal`.)* | `POST /api/v1/ai/quizzes` (`202 Accepted`) → `POST /api/v1/quizzes/{id}/attempts`; mỗi lần chọn đáp án gọi `PUT /api/v1/quizzes/{id}/attempts/{attemptId}` lưu nháp. | Chọn đáp án thấy hiện *"Đang lưu nháp..."*; bấm **Nộp bài ngay** (`POST .../submit` có `Idempotency-Key`) → chuyển sang `/attempts/:attemptId` hiện điểm số, badge **Đạt yêu cầu** / **Cần ôn tập thêm** và **Chi tiết đáp án & Lời giải thích**. |
+| 2 | **`STUDENT A`:** Vào Sidebar → **Flashcards** (`/flashcards`) → bấm **Tạo thẻ bằng AI** → chọn khóa học (**tùy chọn**), số thẻ (`5 thẻ`), tài liệu nguồn → bấm **Sinh bộ thẻ ngay**. | `POST /api/v1/ai/flashcards` (`202 Accepted`, live preview tăng dần). | Xuất hiện dòng bộ thẻ mới (layout hàng ngang) với số *Cần ôn hôm nay* = `5 thẻ`. |
+| 3 | **`STUDENT A`:** Bấm vào dòng bộ thẻ (mở thẳng `/flashcards/:deckId/review`). Nhấn `Space` hoặc bấm **Lật thẻ xem đáp án (Space)** để xem mặt sau, lần lượt đánh giá các thẻ bằng 4 nút/phím tắt `1`–`4`: **1: Quên**, **2: Khó**, **3: Tạm**, **4: Dễ**. | `POST /api/v1/flashcards/{id}/reviews` tính `intervalDays`, `easeFactor`, `nextReviewAt` theo SM-2 (`Quên`: +10 phút, `Khó`: +1 ngày, `Tạm`: +1/6 ngày, `Dễ`: +4/10 ngày). | Thẻ đánh giá **1: Quên** được hẹn ôn lại sớm (+10 phút); hoàn tất hết bộ thẻ hiện màn hình **Hoàn thành mục tiêu ôn tập!** và quay về `/flashcards` nút chuyển thành **Đã ôn xong hôm nay**. |
 
 ---
 
 ### `FLOW-17`: Import lịch `.ics`/CSV trùng giờ, Google Calendar & Lộ trình AI → Nhiệm vụ ngày
-- **Mục tiêu:** Kiểm tra xem trước phát hiện trùng giờ khi import lịch, đồng bộ Google Calendar chỉ đọc, và vòng đời *Mục tiêu → Lộ trình AI đề xuất → Duyệt từng mục → Nhiệm vụ theo ngày*.
+- **Mục tiêu:** Kiểm tra xem trước phát hiện trùng giờ khi import lịch, đồng bộ Google Calendar cá nhân chỉ đọc (có sửa/xóa cục bộ `locally_modified` & reset về Google), và vòng đời *Mục tiêu → Lộ trình AI đề xuất → Duyệt từng mục → Nhiệm vụ theo ngày*.
 - **Điều kiện chuẩn bị:** Phiên 3 (`STUDENT A`) đã có ít nhất 1 sự kiện cá nhân hoặc sự kiện lớp vào khung giờ `09:00 - 11:00` ngày mai để test trùng lịch.
 
 | Bước | Vai trò & Thao tác cụ thể (Menu → Nút bấm) | Hệ thống xử lý (API / WebSocket / DB) | Kết quả phải thấy ở vai trò đối ứng (Tiêu chí PASS) |
 | :--- | :--- | :--- | :--- |
 | 1 | **`STUDENT A`:** Vào **Lịch học** (`/calendar`) → bấm **Nhập .ics / CSV** → bấm **Tải tệp CSV mẫu** (`calendar-template.csv`). Sửa tệp mẫu thêm 1 dòng trùng giờ `09:00 - 11:00` ngày mai và 1 dòng không trùng → chọn tệp → bấm **Phân tích & Xem trước**. | `POST /api/v1/calendar/imports/preview` (`201 Created`, tối đa 5MB) phân tích và đánh dấu `hasConflict = true` + `conflictingEvents`. | Màn hình bước 2 hiển thị badge `{N} mục trùng giờ`, dòng trùng giờ có badge **Trùng giờ** kèm hộp *Trùng thời gian với: ...* và mặc định bỏ chọn dòng trùng. Tick/bỏ tick theo ý muốn → bấm **Xác nhận nhập** (`POST .../confirm`) thấy sự kiện đã chọn xuất hiện trên lịch. |
-| 2 | **`STUDENT A`:** Bấm **Google Calendar** → bấm **Kết nối Google Calendar** → cấp quyền `calendar.readonly` → bấm **Đồng bộ ngay**. | `GET /api/v1/integrations/google/authorize` → `callback` → `POST /api/v1/integrations/google/sync` (chỉ đọc). | Sự kiện từ Google Calendar hiện trên lịch kèm badge **Google**; mở chi tiết có nhãn **Chỉ đọc** (không sửa/xóa được trên app và không ghi ngược lên Google). |
-| 3 | **`STUDENT A`:** Vào Sidebar → **Kế hoạch học** (`/study-plan`) → tab **Mục tiêu học tập** → bấm **Tạo mục tiêu mới** (chọn môn, ngày rảnh `T2..CN`, số giờ rảnh/ngày) → bấm **Đề xuất lộ trình AI cho mục tiêu này** → chọn *Từ ngày* / *Đến ngày* → bấm **Tạo đề xuất lộ trình**. | `POST /api/v1/goals` → `POST /api/v1/ai/study-plans` (`202 Accepted`) chạy qua `useAiJob`. | Tự động chuyển sang tab **Lộ trình AI đề xuất**; khi xong hiển thị danh sách buổi học đề xuất kèm *Lý do sắp xếp lộ trình từ AI* (và cảnh báo **Trùng giờ lịch hiện có** nếu đụng lịch). |
-| 4 | **`STUDENT A`:** Trên các mục trạng thái **Chờ duyệt**, thực hiện thử cả 3 thao tác: bấm **Chấp nhận** ở mục 1, bấm **Chỉnh sửa & Chấp nhận** → sửa giờ/tiêu đề → **Lưu & Chấp nhận** ở mục 2, bấm **Bỏ qua** ở mục 3. Sau đó chuyển sang tab **Nhiệm vụ theo ngày**. | `PUT /api/v1/study-plans/{id}/items/{itemId}` (`ACCEPTED` / `EDITED` / `REJECTED`); chỉ các mục `ACCEPTED` và `EDITED` sinh bản ghi mới trong bảng `tasks`. | Hai mục được chấp nhận/chỉnh sửa tự động xuất hiện trong tab **Nhiệm vụ theo ngày** (và mục *Nhiệm vụ hôm nay* trên Dashboard nếu đúng ngày); mục bị **Bỏ qua** không sinh Task; có thể tick hoàn thành nhiệm vụ (`PUT /api/v1/tasks/{id}/complete`). |
+| 2 | **`STUDENT A`:** Bấm **Google Calendar** → bấm **Kết nối Google Calendar** → cấp quyền `calendar.readonly` (`mode=read`) → bấm **Đồng bộ ngay**. Thử sửa/xóa cục bộ 1 sự kiện Google, bấm đồng bộ lại, rồi thử khôi phục. | `GET /api/v1/integrations/google/authorize?mode=read` → `callback` → `POST /api/v1/integrations/google/sync`. Khi sửa/xóa cục bộ đặt `locally_modified = true`; khôi phục qua `POST /api/v1/personal-events/{id}/reset-google`. | Sự kiện từ Google Calendar hiện trên lịch kèm badge **Google**; chỉnh sửa cục bộ được giữ nguyên sau các lần sync sau và có thể reset để đồng bộ lại từ Google. *(Không ghi ngược sự kiện cá nhân lên Google).* |
+| 3 | **`STUDENT A`:** Vào Sidebar → **Kế hoạch học tập** (`/study-plan`) → tab **Mục tiêu học tập** → bấm **Tạo mục tiêu mới** (chọn môn, ngày rảnh `T2..CN`, số giờ rảnh/ngày) → bấm **Đề xuất lộ trình AI** (theo 1 mục tiêu hoặc tất cả mục tiêu đang hoạt động) → chọn *Từ ngày* / *Đến ngày* → bấm **Tạo đề xuất lộ trình**. | `POST /api/v1/goals` → `GET /api/v1/ai/study-plans/context-preview` → `POST /api/v1/ai/study-plans` (`202 Accepted`, hỗ trợ `includeAllGoals`) chạy qua `useAiJob`. | Tự động chuyển sang tab **Lộ trình AI đề xuất**; khi xong hiển thị danh sách buổi học đề xuất kèm *Lý do sắp xếp lộ trình từ AI* (và cảnh báo **Trùng giờ lịch hiện có** nếu đụng lịch). |
+| 4 | **`STUDENT A`:** Trên các mục trạng thái **Chờ duyệt**, thực hiện thử cả 3 thao tác: bấm **Chấp nhận** ở mục 1, bấm **Chỉnh sửa & Chấp nhận** → sửa giờ/tiêu đề → **Lưu & Chấp nhận** ở mục 2, bấm **Bỏ qua** ở mục 3. Sau đó chuyển sang tab **Nhiệm vụ theo ngày** và mở `/calendar`. | `PUT /api/v1/study-plans/{id}/items/{itemId}` (`ACCEPTED` / `EDITED` / `REJECTED`); chỉ các mục `ACCEPTED` và `EDITED` sinh bản ghi mới trong bảng `tasks`. | Hai mục được chấp nhận/chỉnh sửa tự động xuất hiện trong tab **Nhiệm vụ theo ngày**, trên **Lịch học** (`/calendar`) và mục *Nhiệm vụ hôm nay* trên Dashboard; mục bị **Bỏ qua** không sinh Task; có thể tick hoàn thành nhanh trên cả 3 màn hình (`PUT /api/v1/tasks/{id}/complete`). |
+
+---
+
+## Phần 8: Luồng Quản trị Import Excel Nhà trường (`ADMIN`)
+
+### `FLOW-18`: Import Excel 2 bước (Sinh viên, Giảng viên, Thời khóa biểu có trùng giờ)
+- **Mục tiêu:** Kiểm tra quy trình 2 bước **Preview → Confirm**, kiểm tra lỗi dòng, cảnh báo trùng giờ GV/SV và tự động đồng bộ nhóm chat lớp hành chính (`ADMIN_CLASS`).
+- **Điều kiện chuẩn bị:** Phiên 1 đăng nhập `ADMIN`; sử dụng các tệp mẫu trong `docs/sample-imports/`: `mau_sinh_vien_CT8A_CT8B.xlsx`, `mau_giang_vien.xlsx`, `mau_thoi_khoa_bieu.xlsx`, `mau_thoi_khoa_bieu_trung_gio.xlsx`.
+
+| Bước | Vai trò & Thao tác cụ thể (Menu → Nút bấm) | Hệ thống xử lý (API / WebSocket / DB) | Kết quả phải thấy (Tiêu chí PASS) |
+| :--- | :--- | :--- | :--- |
+| 1 | **`ADMIN`:** Vào **Người dùng** (`/admin/users`) → mở modal Import Excel (`UserExcelImportModal`) → tải lên `mau_sinh_vien_CT8A_CT8B.xlsx` và `mau_giang_vien.xlsx` → rà soát bảng xem trước → bấm **Xác nhận import**. | `POST /api/v1/admin/imports/{students\|teachers}/preview` → `POST .../confirm`; tạo `users` (`must_change_password = true`), tự đồng bộ phòng chat `ADMIN_CLASS` cho `CT8A`, `CT8B`, ghi `audit_logs`. | Tài khoản mới xuất hiện ở `/admin/users` với đúng mã SV/GV & lớp hành chính; sinh viên cùng lớp hành chính thấy ngay nhóm chat lớp hành chính trong `/messages`. |
+| 2 | **`ADMIN`:** Vào **Lớp học** (`/admin/classes`) → mở modal Import thời khóa biểu (`TimetableImportModal`) → thử tải lên `mau_thoi_khoa_bieu_trung_gio.xlsx`. | `POST /api/v1/admin/imports/timetable/preview` trả `hasConflict = true` kèm `teacherConflicts[]` / `studentConflicts[]`. | Giao diện hiển thị rõ cảnh báo trùng giờ giảng viên/sinh viên trước khi ghi CSDL. |
+| 3 | **`ADMIN`:** Tải lên `mau_thoi_khoa_bieu.xlsx` hợp lệ → bấm **Xác nhận import**. | `POST /api/v1/admin/imports/timetable/confirm` tạo lớp học, thêm thành viên và sinh chuỗi sự kiện `events`. | Các lớp học và lịch học xuất hiện ở `/admin/classes`, `/classes` và `/calendar` của giảng viên & sinh viên liên quan. |
 
 ---
 
@@ -372,4 +391,5 @@ Trong mã nguồn `desktop/src/services/tokenStorage.ts`, JWT (`asa_access_token
 | **Phần 7** | `FLOW-14` | Khóa học → Chương → Chủ đề → Upload PDF/DOCX (`EXTRACTED`) & PDF scan/rỗng (`FAILED`) | `[ ]` | |
 | **Phần 7** | `FLOW-15` | AI Tóm tắt (Async Job không treo UI) & Hỏi đáp Grounded có trích trang + câu ngoài tài liệu | `[ ]` | |
 | **Phần 7** | `FLOW-16` | Tự sinh Quiz + lưu nháp + chấm điểm; Flashcards + ôn 4 mức (*Quên/Khó/Tạm/Dễ*) tính lịch SM-2 | `[ ]` | |
-| **Phần 7** | `FLOW-17` | Import `.ics`/CSV cảnh báo trùng giờ, Google Calendar chỉ đọc, Lộ trình AI duyệt từng mục → Task ngày | `[ ]` | |
+| **Phần 7** | `FLOW-17` | Import `.ics`/CSV trùng giờ, Google Calendar (`locally_modified` + reset), Lộ trình AI duyệt từng mục → Task ngày & lịch | `[ ]` | |
+| **Phần 8** | `FLOW-18` | Admin Import Excel 2 bước (SV, GV, TKB phát hiện trùng giờ) & đồng bộ phòng chat lớp hành chính `ADMIN_CLASS` | `[ ]` | |
