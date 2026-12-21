@@ -567,10 +567,6 @@ public class ClassTestServiceImpl implements ClassTestService {
         );
     }
 
-    private ClassTestSubmitResultResponse toSubmitResult(QuizAttempt attempt, Long testId) {
-        return toSubmitResult(attempt, testId, true);
-    }
-
     private ClassTestSubmitResultResponse toSubmitResult(QuizAttempt attempt, Long testId, boolean showScore) {
         return new ClassTestSubmitResultResponse(
                 attempt.getId(),

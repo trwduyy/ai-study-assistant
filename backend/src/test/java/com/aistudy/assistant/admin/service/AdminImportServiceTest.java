@@ -6,8 +6,6 @@ import com.aistudy.assistant.admin.dto.StudentImportPreviewResponse;
 import com.aistudy.assistant.admin.dto.TeacherImportPreviewResponse;
 import com.aistudy.assistant.admin.dto.TimetableImportPreviewResponse;
 import com.aistudy.assistant.admin.entity.AdminImport;
-import com.aistudy.assistant.admin.entity.AdminImportStatus;
-import com.aistudy.assistant.admin.entity.AdminImportType;
 import com.aistudy.assistant.admin.repository.AdminImportRepository;
 import com.aistudy.assistant.admin.service.impl.AdminImportServiceImpl;
 import com.aistudy.assistant.classroom.entity.Classroom;
