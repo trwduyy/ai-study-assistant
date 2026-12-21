@@ -210,7 +210,7 @@ export const TestsListPage: React.FC = () => {
         <div className="space-y-5">
             <PageHeader
                 title="Bài kiểm tra"
-                description="Quản lý và theo dõi các bài kiểm tra định thời trong các lớp học phần."
+                description="Kiểm tra định thời bắt buộc khung giờ mở/đóng, giới hạn phút làm bài, không nhận nộp muộn và hỗ trợ trộn câu hỏi."
             />
 
             {/* Toolbar: Search + Class filter + Status tabs */}

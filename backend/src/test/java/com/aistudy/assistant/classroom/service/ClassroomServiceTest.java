@@ -34,11 +34,16 @@ import com.aistudy.assistant.identity.entity.UserRole;
 import com.aistudy.assistant.identity.entity.UserStatus;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.UserPrincipal;
+import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
+import com.aistudy.assistant.learning.entity.Course;
+import com.aistudy.assistant.learning.entity.QuizDifficulty;
 import com.aistudy.assistant.learning.repository.CourseRepository;
 import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
 import com.aistudy.assistant.learning.repository.MaterialRepository;
+import com.aistudy.assistant.learning.repository.QuizRepository;
 import com.aistudy.assistant.learning.service.FileProcessingService;
 import com.aistudy.assistant.learning.service.FileStorageService;
+import com.aistudy.assistant.learning.service.QuizImportService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -125,6 +130,9 @@ class ClassroomServiceTest {
     private CourseRepository courseRepository;
 
     @Mock
+    private QuizRepository quizRepository;
+
+    @Mock
     private MaterialRepository materialRepository;
 
     @Mock
@@ -132,6 +140,9 @@ class ClassroomServiceTest {
 
     @Mock
     private FileProcessingService fileProcessingService;
+
+    @Mock
+    private QuizImportService quizImportService;
 
     @Mock
     private AiJobService aiJobService;
@@ -175,9 +186,11 @@ class ClassroomServiceTest {
                 eventPublisher,
                 auditLogService,
                 courseRepository,
+                quizRepository,
                 materialRepository,
                 materialChunkRepository,
                 fileProcessingService,
+                quizImportService,
                 aiJobService
         );
 
@@ -738,6 +751,47 @@ class ClassroomServiceTest {
         assertEquals(3L, result.getTotalElements());
         assertEquals(List.of(ClassRole.OWNER_TEACHER, ClassRole.CO_TEACHER),
                 result.getContent().stream().map(ClassMemberResponse::getClassRole).toList());
+    }
+
+    @Test
+    @DisplayName("listClassQuizzes returns empty page when class has no backing course yet")
+    void listClassQuizzesReturnsEmptyWhenNoBackingCourse() {
+        authenticateAs(teacherUser);
+        when(classroomAccessService.requireClassroomExists(openClassroom.getId())).thenReturn(openClassroom);
+        when(courseRepository.findFirstByOwnerIdAndNameAndDeletedAtIsNull(teacherUser.getId(), openClassroom.getName()))
+                .thenReturn(Optional.empty());
+
+        Page<QuizSummaryResponse> result = classroomService.listClassQuizzes(
+                openClassroom.getId(),
+                PageRequest.of(0, 50)
+        );
+
+        assertTrue(result.isEmpty());
+        verify(quizRepository, never()).findProjectedByOwnerId(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("listClassQuizzes filters quizzes by the current class backing course")
+    void listClassQuizzesFiltersByBackingCourse() {
+        authenticateAs(teacherUser);
+        Course backingCourse = Course.builder().id(55L).owner(teacherUser).name(openClassroom.getName()).build();
+        QuizSummaryResponse quiz = new QuizSummaryResponse(
+                10L, 55L, "Quiz CNPM - Chương 1", QuizDifficulty.MEDIUM, 10,
+                "gemini", "v1", 1, Instant.now(), Instant.now()
+        );
+        Pageable pageable = PageRequest.of(0, 50);
+
+        when(classroomAccessService.requireClassroomExists(openClassroom.getId())).thenReturn(openClassroom);
+        when(courseRepository.findFirstByOwnerIdAndNameAndDeletedAtIsNull(teacherUser.getId(), openClassroom.getName()))
+                .thenReturn(Optional.of(backingCourse));
+        when(quizRepository.findProjectedByOwnerId(teacherUser.getId(), 55L, pageable))
+                .thenReturn(new PageImpl<>(List.of(quiz), pageable, 1));
+
+        Page<QuizSummaryResponse> result = classroomService.listClassQuizzes(openClassroom.getId(), pageable);
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals(55L, result.getContent().get(0).courseId());
+        verify(quizRepository).findProjectedByOwnerId(teacherUser.getId(), 55L, pageable);
     }
 
     private void authenticateAs(User user) {

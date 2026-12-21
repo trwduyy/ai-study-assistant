@@ -18,7 +18,8 @@ import {
     PinClassPostRequest,
     ClassMaterial,
     PageMeta,
-    AiJobAcceptedResponse
+    AiJobAcceptedResponse,
+    QuizSummary
 } from "../types";
 
 export const classroomService = {
@@ -252,6 +253,32 @@ export const classroomService = {
         const response = await apiClient.post<ApiResponse<AiJobAcceptedResponse>>(
             `/classes/${classId}/quizzes/from-materials`,
             payload
+        );
+        return response.data.data;
+    },
+
+    async listClassQuizzes(
+        classId: number,
+        page: number = 0,
+        size: number = 50
+    ): Promise<{ items: QuizSummary[]; meta?: PageMeta | null }> {
+        const response = await apiClient.get<ApiResponse<QuizSummary[]>>(`/classes/${classId}/quizzes`, {
+            params: { page, size }
+        });
+        return {
+            items: response.data.data || [],
+            meta: response.data.meta
+        };
+    },
+
+    async importQuizForClass(classId: number, file: File, title?: string): Promise<QuizSummary> {
+        const formData = new FormData();
+        formData.append("file", file);
+        if (title?.trim()) formData.append("title", title.trim());
+        const response = await apiClient.post<ApiResponse<QuizSummary>>(
+            `/classes/${classId}/quizzes/import`,
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } }
         );
         return response.data.data;
     }

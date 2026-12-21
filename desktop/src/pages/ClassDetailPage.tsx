@@ -499,7 +499,8 @@ export const ClassDetailPage: React.FC = () => {
         try {
             setIsImportingQuiz(true);
             const fallbackTitle = target === "assignment" ? assignTitle : testTitle;
-            const imported = await quizService.importQuizFromFile(
+            const imported = await classroomService.importQuizForClass(
+                numericClassId,
                 file,
                 fallbackTitle.trim() || undefined
             );
@@ -587,9 +588,10 @@ export const ClassDetailPage: React.FC = () => {
     // Handlers: Tests
     // -------------------------------------------------------------------------
     const fetchAvailableQuizzes = async (): Promise<QuizSummary[]> => {
+        if (!numericClassId) return [];
         try {
             setIsLoadingQuizzes(true);
-            const res = await quizService.listQuizzes(undefined, 0, 50);
+            const res = await classroomService.listClassQuizzes(numericClassId, 0, 50);
             const items = res.items || [];
             setAvailableQuizzes(items);
             return items;
@@ -1662,17 +1664,20 @@ export const ClassDetailPage: React.FC = () => {
             {/* 3. BÀI TẬP */}
             {activeTab === "assignments" && (
                 <div className="space-y-5">
-                    {isTeacher && (
-                        <div className="flex justify-end">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-xs text-slate-500">
+                            Giao bài linh hoạt theo hạn nộp — không đếm giờ làm bài và có thể cho phép nộp muộn.
+                        </p>
+                        {isTeacher && (
                             <Button
                                 onClick={() => void handleOpenCreateAssignment()}
-                                className="gap-2 text-xs"
+                                className="gap-2 text-xs shrink-0 self-end sm:self-auto"
                             >
                                 <Plus className="w-4 h-4 shrink-0" />
                                 Giao bài tập mới
                             </Button>
-                        </div>
-                    )}
+                        )}
+                    </div>
 
                     {isAssignmentsLoading ? (
                         <LoadingState label="Đang tải danh sách bài tập..." />
@@ -1683,7 +1688,7 @@ export const ClassDetailPage: React.FC = () => {
                             description="Các bài tập về nhà và thực hành sẽ được liệt kê tại đây."
                         />
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                             {assignments.map((assign) => {
                                 const isOverdue = new Date(assign.dueAt) < new Date();
 
@@ -1692,24 +1697,27 @@ export const ClassDetailPage: React.FC = () => {
                                         key={assign.id}
                                         className="border-slate-200 shadow-sm hover:border-slate-300 transition-colors flex flex-col justify-between"
                                     >
-                                        <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
-                                            <div className="space-y-4">
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="space-y-1 min-w-0 flex-1">
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <h3 className="font-bold text-base text-slate-900 line-clamp-1">
+                                        <CardContent className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                                            <div className="space-y-2">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="space-y-0.5 min-w-0 flex-1">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <h3
+                                                            title={assign.title}
+                                                            className="font-semibold text-sm text-slate-900 truncate"
+                                                        >
                                                             {assign.title}
                                                         </h3>
                                                         {assign.assignmentType === "QUIZ" && (
-                                                            <Badge variant="secondary" className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 border-indigo-200 whitespace-nowrap shrink-0">
+                                                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-semibold bg-indigo-50 text-indigo-700 border-indigo-200 whitespace-nowrap shrink-0">
                                                                 Quiz
                                                             </Badge>
                                                         )}
                                                     </div>
-                                                    <p className="text-xs text-slate-500">
-                                                        Thang điểm tối đa: <strong>{assign.maxScore}</strong>
+                                                    <p className="text-[11px] text-slate-500 truncate">
+                                                        Điểm tối đa: <strong>{assign.maxScore}</strong>
                                                         {assign.assignmentType === "QUIZ" && assign.quizTitle && (
-                                                            <span className="ml-2 text-indigo-600">• {assign.quizTitle}</span>
+                                                            <span className="ml-1.5 text-indigo-600">• {assign.quizTitle}</span>
                                                         )}
                                                     </p>
                                                 </div>
@@ -1722,7 +1730,7 @@ export const ClassDetailPage: React.FC = () => {
                                                                 ? "success"
                                                                 : "secondary"
                                                         }
-                                                        className="shrink-0 text-xs whitespace-nowrap"
+                                                        className="shrink-0 text-[10px] px-1.5 py-0 whitespace-nowrap"
                                                     >
                                                         {assign.mySubmissionStatus === "RETURNED" ||
                                                         assign.mySubmissionStatus === "GRADED"
@@ -1734,37 +1742,39 @@ export const ClassDetailPage: React.FC = () => {
                                                 )}
                                             </div>
 
-                                            <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                                            <div className="space-y-0.5 text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-md border border-slate-100">
                                                 <p className="flex items-center gap-1.5">
-                                                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                    <span className="min-w-0 flex-1">
-                                                        Hạn nộp: <strong>{formatDateTime(assign.dueAt)}</strong>
+                                                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                                                    <span className="min-w-0 flex-1 truncate">
+                                                        Hạn: <strong>{formatDateTime(assign.dueAt)}</strong>
                                                         {isOverdue && (
-                                                            <span className="text-rose-600 font-bold ml-1">(Đã quá hạn)</span>
+                                                            <span className="text-rose-600 font-semibold ml-1">(Quá hạn)</span>
                                                         )}
                                                     </span>
                                                 </p>
-                                                <p className="text-[11px] text-slate-500">
-                                                    {assign.allowLate ? "Cho phép nộp muộn sau hạn" : "Khóa nộp bài khi hết hạn"}
-                                                </p>
-                                                {assign.attachmentCount !== undefined && assign.attachmentCount > 0 && (
-                                                    <p className="flex items-center gap-1.5 text-[11px] text-primary font-medium pt-0.5">
-                                                        <Paperclip className="w-3 h-3 shrink-0" />
-                                                        <span>{assign.attachmentCount} tệp đính kèm đề bài</span>
-                                                    </p>
-                                                )}
+                                                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                                                    <span className="truncate">
+                                                        {assign.allowLate ? "Cho phép nộp muộn" : "Khóa khi hết hạn"}
+                                                    </span>
+                                                    {assign.attachmentCount !== undefined && assign.attachmentCount > 0 && (
+                                                        <span className="inline-flex items-center gap-1 text-primary font-medium shrink-0">
+                                                            <Paperclip className="w-3 h-3 shrink-0" />
+                                                            {assign.attachmentCount} tệp
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
                                             </div>
 
-                                            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                                            <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
                                                 {isTeacher && (
                                                     <Button
                                                         size="sm"
                                                         variant="ghost"
                                                         onClick={(e) => handleDeleteAssignment(assign, e)}
-                                                        className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-8 px-2"
+                                                        className="text-[11px] gap-1 text-rose-600 hover:bg-rose-50 h-7 px-2"
                                                     >
-                                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                                        <Trash2 className="w-3 h-3 shrink-0" />
                                                         Xóa
                                                     </Button>
                                                 )}
@@ -1773,9 +1783,9 @@ export const ClassDetailPage: React.FC = () => {
                                                     size="sm"
                                                     variant="default"
                                                     onClick={() => navigate(`/assignments/${assign.id}`)}
-                                                    className="text-xs ml-auto h-8 bg-teal-700 hover:bg-teal-800"
+                                                    className="text-[11px] ml-auto h-7 px-2.5 bg-teal-700 hover:bg-teal-800"
                                                 >
-                                                    {isTeacher ? "Xem bài nộp & Chấm điểm" : "Chi tiết & Nộp bài"}
+                                                    {isTeacher ? "Xem bài nộp & Chấm" : "Chi tiết & Nộp bài"}
                                                 </Button>
                                             </div>
                                         </CardContent>
@@ -1790,17 +1800,20 @@ export const ClassDetailPage: React.FC = () => {
             {/* 4. BÀI KIỂM TRA */}
             {activeTab === "tests" && (
                 <div className="space-y-5">
-                    {isTeacher && (
-                        <div className="flex justify-end">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-xs text-slate-500">
+                            Bắt buộc khung giờ mở/đóng, giới hạn phút làm bài, không nhận nộp muộn và hỗ trợ trộn câu hỏi.
+                        </p>
+                        {isTeacher && (
                             <Button
                                 onClick={handleOpenCreateTest}
-                                className="gap-2 text-xs"
+                                className="gap-2 text-xs shrink-0 self-end sm:self-auto"
                             >
                                 <Plus className="w-4 h-4 shrink-0" />
                                 Tạo bài kiểm tra định thời
                             </Button>
-                        </div>
-                    )}
+                        )}
+                    </div>
 
                     {isTestsLoading ? (
                         <LoadingState label="Đang tải bài kiểm tra..." />
@@ -1811,7 +1824,7 @@ export const ClassDetailPage: React.FC = () => {
                             description="Các bài kiểm tra trắc nghiệm định thời sẽ hiển thị tại đây khi giảng viên lên lịch."
                         />
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                             {tests.map((test) => {
                                 const now = new Date();
                                 const start = new Date(test.startAt);
@@ -1819,22 +1832,31 @@ export const ClassDetailPage: React.FC = () => {
                                 const isOpening = now >= start && now <= end;
                                 const isUpcoming = now < start;
                                 const isClosed = now > end;
+                                const attemptsUsed = test.myAttemptsUsed ?? 0;
+                                const isOutOfAttempts =
+                                    !isTeacher &&
+                                    test.testType !== "ESSAY" &&
+                                    attemptsUsed >= test.maxAttempts;
 
                                 return (
                                     <Card
                                         key={test.id}
                                         className="border-slate-200 shadow-sm hover:border-slate-300 transition-colors flex flex-col justify-between"
                                     >
-                                        <CardContent className="p-5 space-y-4">
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="space-y-1 min-w-0 flex-1">
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <h3 className="font-bold text-base text-slate-900">
+                                        <CardContent className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                                            <div className="space-y-2">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="space-y-0.5 min-w-0 flex-1">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <h3
+                                                            title={test.title}
+                                                            className="font-semibold text-sm text-slate-900 truncate"
+                                                        >
                                                             {test.title}
                                                         </h3>
                                                         <Badge
                                                             variant="secondary"
-                                                            className={`text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                                                            className={`text-[10px] px-1.5 py-0 font-semibold whitespace-nowrap shrink-0 ${
                                                                 test.testType === "ESSAY"
                                                                     ? "bg-amber-50 text-amber-700 border-amber-200"
                                                                     : "bg-indigo-50 text-indigo-700 border-indigo-200"
@@ -1843,47 +1865,68 @@ export const ClassDetailPage: React.FC = () => {
                                                             {test.testType === "ESSAY" ? "Tự luận" : "Trắc nghiệm"}
                                                         </Badge>
                                                     </div>
-                                                    <p className="text-xs text-slate-500">
+                                                    <p className="text-[11px] text-slate-500 truncate">
                                                         {test.testType === "ESSAY" ? (
                                                             <>
                                                                 Thang điểm: <strong>{test.maxScore ?? 10}</strong>
                                                             </>
                                                         ) : (
                                                             <>
-                                                                Thời lượng: <strong>{test.durationMinutes} phút</strong> • Tối đa:{" "}
-                                                                <strong>{test.maxAttempts} lần làm</strong>
+                                                                Thời lượng: <strong>{test.durationMinutes}p</strong> •{" "}
+                                                                {!isTeacher && attemptsUsed > 0 ? (
+                                                                    <>
+                                                                        Đã làm:{" "}
+                                                                        <strong>
+                                                                            {attemptsUsed}/{test.maxAttempts}
+                                                                        </strong>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        Tối đa: <strong>{test.maxAttempts} lượt</strong>
+                                                                    </>
+                                                                )}
                                                             </>
                                                         )}
                                                     </p>
                                                 </div>
 
-                                                <Badge
-                                                    variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
-                                                    className="text-xs font-semibold shrink-0 whitespace-nowrap"
-                                                >
-                                                    {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
-                                                </Badge>
+                                                {isOutOfAttempts ? (
+                                                    <Badge
+                                                        variant="success"
+                                                        className="text-[10px] px-1.5 py-0 font-semibold shrink-0 whitespace-nowrap"
+                                                    >
+                                                        Đã hoàn thành
+                                                    </Badge>
+                                                ) : (
+                                                    <Badge
+                                                        variant={isOpening ? "success" : isUpcoming ? "warning" : "outline"}
+                                                        className="text-[10px] px-1.5 py-0 font-semibold shrink-0 whitespace-nowrap"
+                                                    >
+                                                        {isOpening ? "Đang mở" : isUpcoming ? "Sắp mở" : "Đã kết thúc"}
+                                                    </Badge>
+                                                )}
                                             </div>
 
-                                            <div className="space-y-1 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                                                <p>
-                                                    Mở lúc: <strong>{formatDateTime(start)}</strong>
+                                            <div className="space-y-0.5 text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-md border border-slate-100">
+                                                <p className="truncate">
+                                                    Mở: <strong>{formatDateTime(start)}</strong>
                                                 </p>
-                                                <p>
-                                                    Đóng lúc: <strong>{formatDateTime(end)}</strong>
+                                                <p className="truncate">
+                                                    Đóng: <strong>{formatDateTime(end)}</strong>
                                                 </p>
                                             </div>
+                                            </div>
 
-                                            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                                            <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
                                                 {isTeacher ? (
-                                                    <div className="flex items-center gap-2 w-full justify-between">
+                                                    <div className="flex items-center gap-1.5 w-full justify-between">
                                                         <Button
                                                             size="sm"
                                                             variant="ghost"
                                                             onClick={(e) => handleDeleteTest(test.id, test.title, e)}
-                                                            className="text-xs gap-1 text-rose-600 hover:bg-rose-50 h-8"
+                                                            className="text-[11px] gap-1 text-rose-600 hover:bg-rose-50 h-7 px-2"
                                                         >
-                                                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                                            <Trash2 className="w-3 h-3 shrink-0" />
                                                             Xóa
                                                         </Button>
 
@@ -1897,14 +1940,24 @@ export const ClassDetailPage: React.FC = () => {
                                                                         : `/tests/${test.id}/results`
                                                                 )
                                                             }
-                                                            className="text-xs gap-1.5 h-8 text-primary border-primary/20"
+                                                            className="text-[11px] gap-1 h-7 px-2.5 text-primary border-primary/20"
                                                         >
-                                                            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                                                            <BarChart3 className="w-3 h-3 shrink-0" />
                                                             {test.testType === "ESSAY"
-                                                                ? "Xem bài nộp & Chấm điểm"
-                                                                : "Xem bảng điểm lớp"}
+                                                                ? "Xem & Chấm"
+                                                                : "Bảng điểm"}
                                                         </Button>
                                                     </div>
+                                                ) : isOutOfAttempts ? (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        disabled
+                                                        className="w-full text-[11px] gap-1 h-7 text-emerald-700 border-emerald-200 bg-emerald-50 disabled:opacity-100"
+                                                    >
+                                                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                                        Đã hoàn thành
+                                                    </Button>
                                                 ) : (
                                                     <Button
                                                         size="sm"
@@ -1917,12 +1970,14 @@ export const ClassDetailPage: React.FC = () => {
                                                                     : `/tests/${test.id}/take`
                                                             )
                                                         }
-                                                        className="w-full text-xs gap-1.5 h-8"
+                                                        className="w-full text-[11px] gap-1 h-7"
                                                     >
-                                                        <Play className="w-3.5 h-3.5 shrink-0" />
+                                                        <Play className="w-3 h-3 shrink-0" />
                                                         {isOpening
                                                             ? test.testType === "ESSAY"
                                                                 ? "Làm bài & Nộp bài"
+                                                                : attemptsUsed > 0
+                                                                ? `Làm lại (${attemptsUsed}/${test.maxAttempts})`
                                                                 : "Bắt đầu làm bài"
                                                             : isUpcoming
                                                             ? "Chưa đến giờ mở"

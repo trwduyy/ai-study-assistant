@@ -268,7 +268,7 @@ export const AssignmentsListPage: React.FC = () => {
         <div className="space-y-5">
             <PageHeader
                 title="Bài tập"
-                description="Tổng hợp bài tập cần hoàn thành và theo dõi tiến độ từ các lớp học phần."
+                description="Giao bài linh hoạt theo hạn nộp — không đếm giờ làm bài và có thể cho phép nộp muộn."
             />
 
             {/* Toolbar: Search + Class filter + Status tabs */}

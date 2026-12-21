@@ -23,6 +23,7 @@ import com.aistudy.assistant.common.dto.ApiResponse;
 import com.aistudy.assistant.common.dto.PageMeta;
 import com.aistudy.assistant.common.exception.AppException;
 import com.aistudy.assistant.common.exception.ErrorCode;
+import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -283,6 +284,26 @@ public class ClassroomController {
     public ResponseEntity<ApiResponse<Void>> deleteMaterial(@PathVariable Long id) {
         classroomService.deleteMaterial(id);
         return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @GetMapping("/classes/{id}/quizzes")
+    @Operation(summary = "Danh sách bộ câu hỏi Quiz thuộc lớp học hiện tại")
+    public ResponseEntity<ApiResponse<List<QuizSummaryResponse>>> listClassQuizzes(
+            @PathVariable Long id,
+            @PageableDefault(size = 50, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        Page<QuizSummaryResponse> page = classroomService.listClassQuizzes(id, pageable);
+        return ResponseEntity.ok(ApiResponse.success(page.getContent(), PageMeta.ofPage(page)));
+    }
+
+    @PostMapping(value = "/classes/{id}/quizzes/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import bộ câu hỏi Quiz từ file Excel/CSV gắn với lớp học hiện tại")
+    public ResponseEntity<ApiResponse<QuizSummaryResponse>> importQuizForClass(
+            @PathVariable Long id,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) String title) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(ApiResponse.success(classroomService.importQuizForClass(id, file, title)));
     }
 
     @PostMapping("/classes/{id}/quizzes/from-materials")

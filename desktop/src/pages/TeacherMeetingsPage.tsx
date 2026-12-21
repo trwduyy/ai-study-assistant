@@ -301,25 +301,25 @@ export const TeacherMeetingsPage: React.FC = () => {
                     }
                 />
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                     {meetings.map((ev) => (
-                        <Card key={ev.id} className="border-border shadow-sm">
-                            <CardContent className="p-5 space-y-4">
-                                <div className="flex items-start justify-between gap-3">
+                        <Card key={ev.id} className="border-border shadow-sm hover:border-slate-300 transition-colors">
+                            <CardContent className="p-3.5 space-y-2.5">
+                                <div className="flex items-start justify-between gap-2">
                                     <div className="space-y-1 min-w-0 flex-1">
-                                        <div className="flex flex-wrap items-center gap-1.5">
+                                        <div className="flex flex-wrap items-center gap-1">
                                             {ev.className && (
-                                                <Badge variant="outline" className="text-xs whitespace-nowrap max-w-full">
+                                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 whitespace-nowrap max-w-full">
                                                     {ev.className}
                                                 </Badge>
                                             )}
                                             {ev.googleMeetGenerated && (
-                                                <Badge variant="secondary" className="text-[11px] whitespace-nowrap">
-                                                    Tạo tự động qua Google Meet
+                                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 whitespace-nowrap">
+                                                    Google Meet tự động
                                                 </Badge>
                                             )}
                                         </div>
-                                        <h3 className="font-bold text-base text-slate-900 pt-1">
+                                        <h3 className="font-semibold text-sm text-slate-900 truncate pt-0.5" title={ev.title}>
                                             {ev.title}
                                         </h3>
                                     </div>
@@ -333,7 +333,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                                                 ? "outline"
                                                 : "info"
                                         }
-                                        className="shrink-0 whitespace-nowrap"
+                                        className="text-[10px] px-1.5 py-0 shrink-0 whitespace-nowrap"
                                     >
                                         {ev.status === "ONGOING"
                                             ? "Đang diễn ra"
@@ -346,43 +346,44 @@ export const TeacherMeetingsPage: React.FC = () => {
                                 </div>
 
                                 {ev.description && (
-                                    <p className="text-xs text-slate-600 line-clamp-2">{ev.description}</p>
+                                    <p className="text-[11px] text-slate-600 line-clamp-1" title={ev.description}>
+                                        {ev.description}
+                                    </p>
                                 )}
 
-                                <div className="p-3 rounded-lg bg-slate-50 border border-border text-xs text-slate-700 space-y-1">
-                                    <p className="flex items-center gap-1.5">
-                                        <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
-                                        <span className="min-w-0 flex-1">{formatWeekdayDate(ev.startAt)}</span>
-                                    </p>
-                                    <p className="flex items-center gap-1.5">
-                                        <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                                        <span className="min-w-0 flex-1">
-                                            {formatTime(ev.startAt)} - {formatTime(ev.endAt)}
-                                        </span>
-                                    </p>
+                                <div className="px-2.5 py-1.5 rounded-md bg-slate-50 border border-border text-[11px] text-slate-700 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    <span className="inline-flex items-center gap-1">
+                                        <Calendar className="h-3 w-3 text-primary shrink-0" />
+                                        {formatWeekdayDate(ev.startAt)}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 tabular-nums">
+                                        <Clock className="h-3 w-3 text-slate-400 shrink-0" />
+                                        {formatTime(ev.startAt)} - {formatTime(ev.endAt)}
+                                    </span>
                                 </div>
 
-                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
-                                    <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-border">
+                                    <div className="flex items-center gap-0.5 min-w-0">
                                         {ev.status !== "CANCELLED" && (
                                             <>
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
                                                     onClick={() => openEditModal(ev)}
-                                                    className="h-8 px-2.5 text-xs gap-1"
+                                                    className="h-7 px-2 text-[11px] gap-1"
                                                 >
-                                                    <Pencil className="h-3.5 w-3.5 shrink-0" />
+                                                    <Pencil className="h-3 w-3 shrink-0" />
                                                     <span>Sửa</span>
                                                 </Button>
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
+                                                    title="Hủy lịch"
                                                     onClick={() => void handleCancelMeeting(ev)}
-                                                    className="h-8 px-2.5 text-xs gap-1 text-rose-600 hover:bg-rose-50"
+                                                    className="h-7 px-2 text-[11px] gap-1 text-rose-600 hover:bg-rose-50"
                                                 >
-                                                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                                                    <span>Hủy lịch</span>
+                                                    <Trash2 className="h-3 w-3 shrink-0" />
+                                                    <span>Hủy</span>
                                                 </Button>
                                             </>
                                         )}
@@ -391,7 +392,7 @@ export const TeacherMeetingsPage: React.FC = () => {
                                                 size="sm"
                                                 variant="ghost"
                                                 onClick={() => navigate(`/classes/${ev.classId}`)}
-                                                className="h-8 px-2.5 text-xs"
+                                                className="h-7 px-2 text-[11px]"
                                             >
                                                 Vào lớp
                                             </Button>
@@ -399,25 +400,25 @@ export const TeacherMeetingsPage: React.FC = () => {
                                     </div>
 
                                     {ev.meetingUrl && (
-                                        <div className="flex items-center gap-1.5 ml-auto shrink-0">
+                                        <div className="flex items-center gap-1 shrink-0">
                                             <Button
                                                 size="sm"
                                                 variant="outline"
                                                 title="Sao chép link cuộc họp"
+                                                aria-label="Sao chép link cuộc họp"
                                                 onClick={() => void copyMeetingLinkToClipboard(ev.meetingUrl!)}
-                                                className="h-8 px-2.5 text-xs gap-1"
+                                                className="h-7 w-7 p-0"
                                             >
-                                                <Copy className="h-3.5 w-3.5 shrink-0" />
-                                                <span>Sao chép link</span>
+                                                <Copy className="h-3 w-3 shrink-0" />
                                             </Button>
                                             <Button
                                                 size="sm"
                                                 variant="secondary"
                                                 onClick={() => openExternalBrowserUrl(ev.meetingUrl!)}
-                                                className="h-8 px-3 text-xs gap-1.5 shrink-0"
+                                                className="h-7 px-2.5 text-[11px] gap-1 shrink-0"
                                             >
-                                                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                                <span>Mở Google Meet</span>
+                                                <ExternalLink className="h-3 w-3 shrink-0" />
+                                                <span>Mở Meet</span>
                                             </Button>
                                         </div>
                                     )}

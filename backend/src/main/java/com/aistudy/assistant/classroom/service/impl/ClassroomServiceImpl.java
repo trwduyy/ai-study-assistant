@@ -48,14 +48,17 @@ import com.aistudy.assistant.identity.entity.UserRole;
 import com.aistudy.assistant.identity.entity.UserStatus;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
+import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import com.aistudy.assistant.learning.entity.Course;
 import com.aistudy.assistant.learning.entity.Material;
 import com.aistudy.assistant.learning.entity.MaterialStatus;
 import com.aistudy.assistant.learning.repository.CourseRepository;
 import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
 import com.aistudy.assistant.learning.repository.MaterialRepository;
+import com.aistudy.assistant.learning.repository.QuizRepository;
 import com.aistudy.assistant.learning.service.FileProcessingService;
 import com.aistudy.assistant.learning.service.FileStorageService;
+import com.aistudy.assistant.learning.service.QuizImportService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -103,9 +106,11 @@ public class ClassroomServiceImpl implements ClassroomService {
     private final ApplicationEventPublisher eventPublisher;
     private final AuditLogService auditLogService;
     private final CourseRepository courseRepository;
+    private final QuizRepository quizRepository;
     private final MaterialRepository materialRepository;
     private final MaterialChunkRepository materialChunkRepository;
     private final FileProcessingService fileProcessingService;
+    private final QuizImportService quizImportService;
     private final AiJobService aiJobService;
 
     @Override
@@ -795,13 +800,7 @@ public class ClassroomServiceImpl implements ClassroomService {
                 }
             }
 
-            Course course = courseRepository
-                    .findFirstByOwnerIdAndNameAndDeletedAtIsNull(currentUserId, classroom.getName())
-                    .orElseGet(() -> courseRepository.save(Course.builder()
-                            .owner(owner)
-                            .name(classroom.getName())
-                            .description("Tài liệu giảng dạy lớp " + classroom.getName())
-                            .build()));
+            Course course = resolveOrCreateClassCourse(classroom, owner);
 
             java.util.List<Long> toExtract = new java.util.ArrayList<>();
             java.util.List<Long> allIds = new java.util.ArrayList<>();
@@ -844,6 +843,44 @@ public class ClassroomServiceImpl implements ClassroomService {
                 request.difficulty(),
                 request.type()
         ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<QuizSummaryResponse> listClassQuizzes(Long classId, Pageable pageable) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        classroomAccessService.requireTeacherInClass(classId, currentUserId);
+        Classroom classroom = classroomAccessService.requireClassroomExists(classId);
+
+        Optional<Course> backingCourse = courseRepository
+                .findFirstByOwnerIdAndNameAndDeletedAtIsNull(currentUserId, classroom.getName());
+        if (backingCourse.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        return quizRepository.findProjectedByOwnerId(currentUserId, backingCourse.get().getId(), pageable);
+    }
+
+    @Override
+    @Transactional
+    public QuizSummaryResponse importQuizForClass(Long classId, MultipartFile file, String title) {
+        Long currentUserId = SecurityUtils.currentUserId();
+        classroomAccessService.requireTeacherInClass(classId, currentUserId);
+        Classroom classroom = classroomAccessService.requireClassroomExists(classId);
+        User owner = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+        Course course = resolveOrCreateClassCourse(classroom, owner);
+        return quizImportService.importQuizFromFile(file, title, course.getId());
+    }
+
+    private Course resolveOrCreateClassCourse(Classroom classroom, User owner) {
+        return courseRepository
+                .findFirstByOwnerIdAndNameAndDeletedAtIsNull(owner.getId(), classroom.getName())
+                .orElseGet(() -> courseRepository.save(Course.builder()
+                        .owner(owner)
+                        .name(classroom.getName())
+                        .description("Tài liệu giảng dạy lớp " + classroom.getName())
+                        .build()));
     }
 
     private String generateUniqueClassCode() {
