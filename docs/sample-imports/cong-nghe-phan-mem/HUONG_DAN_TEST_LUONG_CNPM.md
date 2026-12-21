@@ -3,6 +3,11 @@
 Thư mục này chứa trọn bộ tệp mẫu (Excel, CSV, ICS, PDF, DOCX, TXT) đồng bộ theo đúng parser/validator thực tế của **StudyNest** để kiểm thử đầu-cuối toàn bộ luồng `ADMIN` → `TEACHER` → `STUDENT`.
 
 > **Mật khẩu mặc định** cho mọi tài khoản tạo qua Admin Import Excel (`AdminImportServiceImpl`): **`Test@12345`** (đánh dấu `must_change_password = true`).
+>
+> **Đã đồng bộ tránh trùng với `ai-study-assistant-21-12.sql`:**
+> - Các mã/email đã có sẵn trong DB (nên **đã loại khỏi** `01_danh_sach_sinh_vien_CNPM.xlsx`): `CT080201`–`CT080206`, **`CT080212` (Nguyễn Trung Duy, `CT8B`)**, **`CT080219` (Vũ Đình Hiếu, `CT8B`)**, **`CT080235` (Đinh Đức Mạnh, `CT8B`)**, và các GV `GV001`–`GV004`.
+> - Hai sinh viên **`CT080212`** & **`CT080219`** đã có sẵn trong DB đúng tên/lớp `CT8B`, nên vẫn được **xếp trực tiếp vào lớp CNPM** trong `03_thoi_khoa_bieu_CNPM_hop_le.xlsx`.
+> - Toàn bộ khung giờ và phòng học trong `03_thoi_khoa_bieu_CNPM_hop_le.xlsx` đã được dời sang khung giờ trống, **không trùng** với 4 lớp hiện có trong DB (`Lập trình Mạng - N01`, `An toàn Cơ sở dữ liệu - N02`, `Trí tuệ Nhân tạo - N01`, `Quản trị dự án phần mềm - N01`).
 
 ---
 
@@ -11,10 +16,10 @@ Thư mục này chứa trọn bộ tệp mẫu (Excel, CSV, ICS, PDF, DOCX, TXT)
 ### A. Import Admin (`/admin/users`, `/admin/classes`)
 | Tệp | Mục đích test |
 | :--- | :--- |
-| `01_danh_sach_sinh_vien_CNPM.xlsx` | Import **8 sinh viên** hợp lệ: **`CT080212` Nguyễn Trung Duy (`CT8B`)**, **`CT080219` Vũ Đình Hiếu (`CT8B`)**, 4 SV khác lớp `CT8B` và 2 SV lớp `CT8A` (`CT080231`, `CT080235`) để test cách ly dữ liệu & phòng chat lớp hành chính riêng. |
-| `02_danh_sach_giang_vien_CNPM.xlsx` | Import **3 giảng viên** hợp lệ: **`GV101` TS. Lê Đức Thuận** (`thuan.ld@actvn.edu.vn`), `GV102` ThS. Nguyễn Thị Lan Anh (`lananh.nt@actvn.edu.vn` — test đồng giảng dạy / chuyển chủ nhiệm), `GV103` ThS. Phạm Quốc Bảo (`bao.pq@actvn.edu.vn`). |
-| `03_thoi_khoa_bieu_CNPM_hop_le.xlsx` | Tạo **3 lớp học phần** hợp lệ từ `21/12/2026` → `28/02/2027` (hiển thị ngay tuần hiện tại!):<br>• **Công nghệ phần mềm - L01 (CT8B)** (GV Lê Đức Thuận, T2 `07:00–09:30` `TA2-301` & T5 `13:30–16:00` `TA2-402`, gồm 6 SV `CT8B` — chừa 2 SV `CT8A` bên ngoài).<br>• **Kiểm thử phần mềm - N02** (GV Lan Anh, T3 `09:40–12:10` `TA1-205`).<br>• **Phân tích thiết kế HTTT - N01** (GV Quốc Bảo, T4 `07:00–09:30` `TA2-203`). |
-| `04_thoi_khoa_bieu_CNPM_trung_gio.xlsx` | Test **cảnh báo trùng giờ** cả giảng viên (`thuan.ld@actvn.edu.vn`) lẫn sinh viên (`CT080212`, `CT080219`) và trùng nội bộ trong file. |
+| `01_danh_sach_sinh_vien_CNPM.xlsx` | Import **8 sinh viên MỚI** (không trùng DB dump): 6 SV `CT8B` (`CT080215` Trần Quang Huy, `CT080223` Lê Thị Thu Trang, `CT080228` Đỗ Hoàng Nam, `CT080241` Phạm Minh Anh, `CT080242` Ngô Gia Bảo, `CT080243` Đặng Thảo Vy) và 2 SV `CT8A` (`CT080231` Bùi Ngọc Linh, `CT080244` Hoàng Tuấn Kiệt) để test đồng bộ vào phòng chat lớp hành chính `CT8B`/`CT8A` sẵn có và cách ly dữ liệu. |
+| `02_danh_sach_giang_vien_CNPM.xlsx` | Import **3 giảng viên MỚI** hợp lệ: **`GV101` TS. Lê Đức Thuận** (`thuan.ld@actvn.edu.vn`), `GV102` ThS. Nguyễn Thị Lan Anh (`lananh.nt@actvn.edu.vn` — test đồng giảng dạy / chuyển chủ nhiệm), `GV103` ThS. Phạm Quốc Bảo (`bao.pq@actvn.edu.vn`). |
+| `03_thoi_khoa_bieu_CNPM_hop_le.xlsx` | Tạo **3 lớp học phần MỚI** hợp lệ từ `21/12/2026` → `28/02/2027` (không trùng giờ/phòng với bất kỳ lớp nào trong DB):<br>• **Công nghệ phần mềm - L01 (CT8B)** (GV Lê Đức Thuận, T2 `13:30–16:00` `TA2-304` & T6 `07:00–09:30` `TA2-406`, gồm **2 SV có sẵn** `CT080212`, `CT080219` + **6 SV mới** `CT8B` `CT080215`, `CT080223`, `CT080228`, `CT080241`, `CT080242`, `CT080243`).<br>• **Kiểm thử phần mềm - N02** (GV Lan Anh, T3 `13:30–16:00` `TA1-305`, gồm `CT080212`, `CT080219`, `CT080231`, `CT080244`).<br>• **Phân tích thiết kế HTTT - N01** (GV Quốc Bảo, T4 `07:00–09:30` `TA2-203`, gồm `CT080231`, `CT080244`). |
+| `04_thoi_khoa_bieu_CNPM_trung_gio.xlsx` | Test **cảnh báo trùng giờ** với ca CNPM Thứ 2 (`13:30–16:00`): trùng giảng viên (`thuan.ld@actvn.edu.vn`), trùng sinh viên (`CT080212`, `CT080219`, `CT080215`, `CT080241`, `CT080223`) và trùng nội bộ trong file (`CT080241`). |
 | `05_danh_sach_sinh_vien_co_loi.xlsx` | Test **validate lỗi dòng** (thiếu mã SV, sai email, trùng mã SV trong tệp, thiếu lớp hành chính) — nút xác nhận phải bị khóa (`canConfirm = false`). |
 
 ### B. Tài liệu lớp & Tài liệu AI RAG (`tai-lieu-lop/`)
@@ -35,8 +40,8 @@ Thư mục này chứa trọn bộ tệp mẫu (Excel, CSV, ICS, PDF, DOCX, TXT)
 - `CNPM_Cau_Hoi_Quiz_Chuong3_4.xlsx` — **10 câu** định dạng Excel (kiểm thử nhánh import `.xlsx` của `QuizImportService`).
 
 ### E. Import Lịch cá nhân (`lich-ca-nhan/`)
-- `Lich_Ca_Nhan_CT080212.csv` — 5 sự kiện cá nhân (dòng 1 cố tình **trùng giờ Thứ 2 `28/12/2026 08:00–09:00`** với lớp CNPM `07:00–09:30`).
-- `Lich_On_Thi_CNPM.ics` — 4 `VEVENT` chuẩn iCalendar `Asia/Ho_Chi_Minh` (sự kiện đầu cố tình **trùng giờ Thứ 5 `24/12/2026 14:00–15:30`** với lớp CNPM `13:30–16:00`).
+- `Lich_Ca_Nhan_CT080212.csv` — 5 sự kiện cá nhân (dòng 1 cố tình **trùng giờ Thứ 2 `28/12/2026 14:00–15:00`** với lớp CNPM `13:30–16:00`; các dòng còn lại không trùng lịch DB lẫn lớp mới).
+- `Lich_On_Thi_CNPM.ics` — 4 `VEVENT` chuẩn iCalendar `Asia/Ho_Chi_Minh` (sự kiện đầu cố tình **trùng giờ Thứ 6 `25/12/2026 07:30–09:00`** với lớp CNPM `07:00–09:30`; các sự kiện còn lại không trùng lịch DB lẫn lớp mới).
 
 ### F. Kiểm thử lỗi biên (`test-loi/`)
 - `Tai_Lieu_Qua_It_Chu_Test_Failed.pdf` — PDF có `< 50` ký tự để kiểm tra trạng thái `FAILED` (`SCANNED_DOCUMENT_UNSUPPORTED`) và nút **Trích xuất lại**.
@@ -47,11 +52,11 @@ Thư mục này chứa trọn bộ tệp mẫu (Excel, CSV, ICS, PDF, DOCX, TXT)
 
 1. **`ADMIN` (`/admin/users` → Import Excel):**
    - Thử upload `05_danh_sach_sinh_vien_co_loi.xlsx` trước → xác nhận hiện lỗi từng dòng và không cho bấm Xác nhận.
-   - Upload & xác nhận `01_danh_sach_sinh_vien_CNPM.xlsx` (8 SV) và `02_danh_sach_giang_vien_CNPM.xlsx` (3 GV).
-   - Kiểm tra hệ thống đã tự tạo nhóm chat lớp hành chính **`CT8B`** (6 SV) và **`CT8A`** (2 SV).
+   - Upload & xác nhận `01_danh_sach_sinh_vien_CNPM.xlsx` (8 SV mới — không đụng `CT080212`, `CT080219`, `CT080205`, `CT080235` đã có sẵn) và `02_danh_sach_giang_vien_CNPM.xlsx` (3 GV mới).
+   - Kiểm tra các SV mới được tự đồng bộ vào nhóm chat lớp hành chính **`CT8B`** và **`CT8A`** đã có sẵn trong DB.
 2. **`ADMIN` (`/admin/classes` → Import TKB):**
-   - Upload & xác nhận `03_thoi_khoa_bieu_CNPM_hop_le.xlsx` → sinh 3 lớp học phần và toàn bộ buổi học từ `21/12/2026` đến `28/02/2027`.
-   - Thử upload `04_thoi_khoa_bieu_CNPM_trung_gio.xlsx` → xác nhận hệ thống cảnh báo trùng giờ cả giảng viên `thuan.ld@actvn.edu.vn` và sinh viên `CT080212`, `CT080219`.
+   - Upload & xác nhận `03_thoi_khoa_bieu_CNPM_hop_le.xlsx` → sinh 3 lớp học phần mới và toàn bộ buổi học từ `21/12/2026` đến `28/02/2027` (**0 cảnh báo trùng giờ** với các lớp có sẵn trong DB).
+   - Thử upload `04_thoi_khoa_bieu_CNPM_trung_gio.xlsx` → xác nhận hệ thống cảnh báo trùng giờ với ca Thứ 2 `13:30–16:00` cho cả GV `thuan.ld@actvn.edu.vn` và SV `CT080212`, `CT080219`, `CT080215`, `CT080223`, `CT080241`.
    - Thử mở chi tiết lớp **`Công nghệ phần mềm - L01 (CT8B)`**, thêm `ThS. Nguyễn Thị Lan Anh` làm `CO_TEACHER`.
 3. **`TEACHER` (`thuan.ld@actvn.edu.vn` / `Test@12345`):**
    - Mở lớp **Công nghệ phần mềm - L01 (CT8B)**:
@@ -61,7 +66,7 @@ Thư mục này chứa trọn bộ tệp mẫu (Excel, CSV, ICS, PDF, DOCX, TXT)
      - Tab **Bài tập:** tạo BT01 (`ESSAY`, đính kèm `BT01_De_Bai_Phan_Tich_UseCase_StudyNest.docx`) và BT02 (`QUIZ`, gắn bộ quiz vừa import, thử tắt `showAnswers`).
      - Tab **Bài kiểm tra:** tạo KT01 (`QUIZ`, `maxAttempts = 1`, `durationMinutes = 15`) và KT02 (`ESSAY`, đính kèm `KT01_De_Bai_Tu_Luan_Thiet_Ke_He_Thong.pdf`).
      - Tab **Cuộc họp (`/meetings`):** tạo 1 buổi seminar CNPM (dán link Meet thủ công hoặc bật tự tạo Meet nếu đã nối Google `mode=meet`).
-4. **`STUDENT 1` — Nguyễn Trung Duy (`ct080212@actvn.edu.vn` / `Test@12345`):**
+4. **`STUDENT 1` — Nguyễn Trung Duy (`ct080212@actvn.edu.vn` — tài khoản sẵn có trong DB):**
    - Kiểm tra `/calendar` thấy lịch `Công nghệ phần mềm - L01` ngay tuần `21/12/2026`.
    - Test **Import lịch cá nhân** với `Lich_Ca_Nhan_CT080212.csv` và `Lich_On_Thi_CNPM.ics` → kiểm tra badge **Trùng giờ** hoạt động.
    - Vào `/assignments`: nộp `BT01_Bai_Nop_CT080212_NguyenTrungDuy.docx`, làm BT02 (`QUIZ`).
@@ -72,7 +77,7 @@ Thư mục này chứa trọn bộ tệp mẫu (Excel, CSV, ICS, PDF, DOCX, TXT)
      - Câu hỏi ngoài tài liệu (tắt *Kiến thức ngoài*): *"Giá Bitcoin hôm nay là bao nhiêu?"* → phải trả `grounded = false` với câu *"Tài liệu hiện tại chưa có thông tin để kết luận"*.
    - Test **Flashcards (SM-2)** (thử tạo bộ thẻ không gắn khóa học) và **Study Plan AI** (`context-preview` → duyệt từng mục → thấy task hiện trên `/calendar` & `/dashboard`).
    - Test **Chat** (`/messages`): nhắn trong phòng `Công nghệ phần mềm - L01 (CT8B)`, phòng lớp hành chính `CT8B`, và chat 1-1 với `Vũ Đình Hiếu` / `TS. Lê Đức Thuận`.
-5. **`STUDENT 2` — Vũ Đình Hiếu (`ct080219@actvn.edu.vn` / `Test@12345`):**
+5. **`STUDENT 2` — Vũ Đình Hiếu (`ct080219@actvn.edu.vn` — tài khoản sẵn có trong DB):**
    - Nộp `BT01_Bai_Nop_CT080219_VuDinhHieu.pdf` (có thể chỉnh hạn nộp để test `is_late` / mở lại quyền nộp `reopen`).
    - Nhắn tin realtime chéo với Nguyễn Trung Duy trong phòng `CT8B` và phòng lớp CNPM.
 6. **`STUDENT 3` (Ngoài lớp) — Bùi Ngọc Linh (`ct080231@actvn.edu.vn` / `Test@12345`, lớp `CT8A`):**

@@ -8,10 +8,10 @@ X-WR-TIMEZONE:Asia/Ho_Chi_Minh
 BEGIN:VEVENT
 UID:cnpm-ct8b-conflict-001@studynest.local
 DTSTAMP:20261221T070000Z
-DTSTART;TZID=Asia/Ho_Chi_Minh:20261224T140000
-DTEND;TZID=Asia/Ho_Chi_Minh:20261224T153000
-SUMMARY:Hội thảo câu lạc bộ (TRÙNG GIỜ LỚP THỨ 5)
-DESCRIPTION:Cố tình trùng giờ với ca thực hành Công nghệ phần mềm - L01 Thứ 5 (13:30-16:00) để test cảnh báo trùng lịch
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261225T073000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261225T090000
+SUMMARY:Hội thảo câu lạc bộ (TRÙNG GIỜ LỚP THỨ 6)
+DESCRIPTION:Cố tình trùng giờ với ca thực hành Công nghệ phần mềm - L01 Thứ 6 (07:00-09:30) để test cảnh báo trùng lịch
 LOCATION:Hội trường H1
 END:VEVENT
 BEGIN:VEVENT

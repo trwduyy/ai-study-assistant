@@ -30,7 +30,7 @@ function getPageTitle(path: string): string {
     if (path.startsWith("/class-statistics")) return "Thống kê lớp";
     if (path.startsWith("/admin/users")) return "Quản lý người dùng";
     if (path.startsWith("/admin/classes")) return "Quản lý lớp học";
-    if (path.startsWith("/admin/reports")) return "Báo cáo & Nhật ký";
+    if (path.startsWith("/admin/reports")) return "Báo cáo & Cấu hình";
     if (path.startsWith("/admin/settings")) return "Cấu hình hệ thống";
     if (path.startsWith("/admin/audit-logs")) return "Nhật ký hệ thống";
     if (path.includes("schedule") || path.includes("calendar")) return "Lịch học";
