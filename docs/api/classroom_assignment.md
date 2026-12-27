@@ -188,6 +188,10 @@ Kiểm tra mã lớp tồn tại và trạng thái `OPEN` (`404 CLASS_CODE_INVAL
 }
 ```
 
+### 2.6b `GET /api/v1/classes/join-requests/me` & `GET /api/v1/classes/join-requests/{reqId}` — Theo dõi yêu cầu tham gia (`S / All`)
+- `GET /api/v1/classes/join-requests/me`: Danh sách yêu cầu tham gia lớp của sinh viên hiện tại (hỗ trợ phân trang).
+- `GET /api/v1/classes/join-requests/{reqId}`: Chi tiết một yêu cầu tham gia lớp (`ClassJoinRequestResponse`).
+
 ### 2.7 `GET /api/v1/classes/{id}/join-requests?status=PENDING` — Danh sách yêu cầu tham gia (`T`)
 Mặc định lọc `status=PENDING` nếu không truyền. Hỗ trợ phân trang `?page=0&size=20&sort=createdAt,desc`.
 
@@ -395,6 +399,9 @@ Chỉ `OWNER_TEACHER` mới có quyền thực hiện (`403 FORBIDDEN` nếu là
 ```
 - **Response `200 OK`:** Trả về object `ClassPostResponse` đã cập nhật.
 
+### 2.14b `DELETE /api/v1/classes/{id}/posts/{postId}` — Xóa bài đăng bảng tin (`T`)
+Xóa bài đăng khỏi bảng tin lớp học. Trả về `200 OK` với `data: null`.
+
 ### 2.15 `GET /api/v1/classes/{id}/materials` & `POST /api/v1/classes/{id}/materials` — Tài liệu lớp (`TV / T`)
 - **`POST` (`T`, `multipart/form-data` với part `file`):** Hỗ trợ PDF, DOCX, TXT (tối đa 20MB). Ghi file vật lý ngoài transaction.
 - **`POST` Response `201 Created`:**
@@ -420,21 +427,46 @@ Chỉ `OWNER_TEACHER` mới có quyền thực hiện (`403 FORBIDDEN` nếu là
 ### 2.16 `GET /api/v1/class-materials/{id}/download` — Tải tài liệu lớp (`TV`)
 Kiểm tra bắt buộc `requireActiveMember(classId, currentUserId)`. Thành viên `LEFT` hoặc `REMOVED` nhận `403 NOT_CLASS_MEMBER`. Thành công trả về luồng file nhị phân kèm header `Content-Disposition: attachment` và `Content-Type`.
 
+### 2.17 `DELETE /api/v1/class-materials/{id}` — Xóa tài liệu lớp (`T`)
+Chỉ giảng viên `ACTIVE` của lớp được xóa tài liệu lớp. Trả về `200 OK` với `data: null`.
+
+### 2.18 `POST /api/v1/classes/{id}/quizzes/from-materials` — Tạo bộ câu hỏi Quiz AI từ tài liệu lớp (`T`)
+Trích xuất và đưa tác vụ sinh câu hỏi trắc nghiệm từ các tài liệu lớp đã chọn vào hàng đợi `ai_jobs`.
+
+- **Request (`CreateQuizFromClassMaterialsRequest`):**
+```json
+{
+    "classMaterialIds": [301, 302],
+    "title": "Quiz ôn tập Chương 3 TCP",
+    "topic": "Tầng giao vận",
+    "questionCount": 10,
+    "difficulty": "MEDIUM",
+    "type": "SINGLE_CHOICE"
+}
+```
+- **Response `202 Accepted`:** `AiJobAcceptedResponse` (`jobId`, `status: "PENDING"`).
+
 ---
 
 ## 3. Module Assignment & Class Test — Bài tập & Bài kiểm tra (Mục 5.8, FR-13, FR-14, FR-20)
 
 ### 3.1 `POST /api/v1/classes/{id}/assignments` — Tạo bài tập (`T`)
-- **Request:**
+Hỗ trợ cả **`application/json`** và **`multipart/form-data`** (kèm tệp đính kèm đề bài). Hỗ trợ 2 loại bài tập (`V10`): `ESSAY` (mặc định) và `QUIZ` (gắn `quizId`), cùng cờ kiểm soát hiển thị kết quả (`V16`): `showScore` (mặc định `true`), `showAnswers` (mặc định `false`).
+
+- **Request (JSON):**
 ```json
 {
     "title": "Bài tập tuần 3: Socket TCP",
     "instructions": "Viết chương trình Echo Server/Client bằng Java Socket và nộp báo cáo PDF.",
+    "assignmentType": "ESSAY",
+    "quizId": null,
     "maxScore": 10.0,
     "openAt": "2026-11-25T10:00:00Z",
     "dueAt": "2026-12-02T16:59:59Z",
     "allowLate": true,
-    "maxSubmissions": 1
+    "maxSubmissions": 1,
+    "showScore": true,
+    "showAnswers": false
 }
 ```
 - **Response `201 Created`:**
@@ -447,12 +479,19 @@ Kiểm tra bắt buộc `requireActiveMember(classId, currentUserId)`. Thành vi
         "creatorId": 2,
         "title": "Bài tập tuần 3: Socket TCP",
         "instructions": "Viết chương trình Echo Server/Client bằng Java Socket và nộp báo cáo PDF.",
+        "assignmentType": "ESSAY",
+        "quizId": null,
+        "quizTitle": null,
         "maxScore": 10.0,
         "openAt": "2026-11-25T10:00:00Z",
         "dueAt": "2026-12-02T16:59:59Z",
         "allowLate": true,
         "maxSubmissions": 1,
+        "showScore": true,
+        "showAnswers": false,
         "attachments": [],
+        "mySubmissionId": null,
+        "mySubmissionStatus": null,
         "version": 0,
         "createdAt": "2026-11-25T10:30:00Z",
         "updatedAt": "2026-11-25T10:30:00Z"
@@ -496,6 +535,13 @@ Kiểm tra bắt buộc `requireActiveMember(classId, currentUserId)`. Thành vi
 - **`PUT` (`T`):** Cập nhật thông tin bài tập, bắt buộc `version` (body hoặc `If-Match`); sai version trả `409 VERSION_CONFLICT`.
 - **`DELETE` (`T`):** Xóa bài tập, trả `200 OK` với `data: null`.
 
+### 3.3b `GET /api/v1/assignments/{id}/attachments/{attachmentId}/download` — Tải tệp đính kèm đề bài (`TV`)
+Kiểm tra thành viên `ACTIVE` của lớp và trả luồng tệp nhị phân.
+
+### 3.3c `POST /api/v1/assignments/{id}/quiz/start` & `POST /api/v1/assignments/{id}/quiz/attempts/{attemptId}/submit` — Làm & nộp bài tập dạng `QUIZ` (`S`)
+- **`start` Response `201 Created` (`StartAssignmentQuizResponse`):** `attemptId`, `assignmentId`, `quizId`, `quizTitle`, `maxScore`, `startedAt`, `version`, `questions[]` (ẩn đáp án đúng).
+- **`submit` Response `200 OK` (`SubmitAssignmentQuizResultResponse`):** Tự động chấm điểm theo giờ máy chủ; trả về `submissionId`, `attemptId`, `assignmentId`, `score`, `maxScore`, `correctCount`, `totalQuestions`, `late`, `submittedAt`.
+
 ### 3.4 `POST /api/v1/assignments/{id}/submissions` — Nộp bài tập (`S`)
 Bắt buộc header `Idempotency-Key: <uuid>`. Hỗ trợ `multipart/form-data` (gồm `textAnswer` và danh sách `files`). Giờ máy chủ quyết định `isLate`. Nếu quá hạn và `allowLate = false` trả `422 ASSIGNMENT_CLOSED`. Nếu đã nộp mà chưa được mở lại (`reopen`) và khác `Idempotency-Key`, trả `409 ASSIGNMENT_ALREADY_SUBMITTED`.
 
@@ -534,8 +580,9 @@ Hỗ trợ lọc `?status=SUBMITTED&late=false&page=0&size=20`.
 
 - **Response `200 OK`:** Trả về danh sách `SubmissionSummaryResponse` kèm `meta` phân trang.
 
-### 3.6 `GET /api/v1/assignments/{id}/submissions/me` — Xem bài nộp của bản thân (`S`)
-- **Response `200 OK`:** Trả về chi tiết bài nộp của sinh viên hiện tại (hoặc `data: null` nếu chưa nộp).
+### 3.6 `GET /api/v1/assignments/{id}/submissions/me` & `GET /api/v1/submissions/{id}` — Xem chi tiết bài nộp (`S / T`)
+- **`GET /api/v1/assignments/{id}/submissions/me` (`S`):** Trả về chi tiết bài nộp của sinh viên hiện tại (hoặc `data: null` nếu chưa nộp).
+- **`GET /api/v1/submissions/{id}` (`S (chủ), T`):** Trả về `SubmissionResponse` (gồm `reopened`, `files`, và với bài tập `QUIZ` có thêm `quizCorrectCount`, `quizTotalQuestions`, `quizDurationSeconds`, `quizAnswers` tùy theo cờ `showScore`/`showAnswers` hoặc vai trò giảng viên).
 
 ### 3.7 `PUT /api/v1/submissions/{id}/grade` — Chấm điểm, nhận xét, trả bài (`T`)
 Kiểm tra `score` trong `[0, assignment.maxScore]`, cập nhật `status = GRADED | RETURNED`, `gradedBy`, `gradedAt`, và ghi `notification_outbox` báo sinh viên. Hỗ trợ `version` chống ghi đè đồng thời.
@@ -578,22 +625,29 @@ Kiểm tra `score` trong `[0, assignment.maxScore]`, cập nhật `status = GRAD
     "version": 1
 }
 ```
-- **Response `200 OK`:** Trả về trạng thái bài nộp đã được mở lại và ghi `notification_outbox`.
+- **Response `200 OK`:** Đặt `status = RETURNED`, xóa `score`/`gradedAt`/`idempotencyKey`, trả `SubmissionResponse` với `reopened: true` để sinh viên được nộp lại bản mới, đồng thời ghi `notification_outbox` (`ASSIGNMENT_REOPENED`).
 
 ### 3.9 `GET /api/v1/submissions/{id}/download?fileId=` — Tải tệp bài nộp (`S (chủ), T`)
 Chỉ sinh viên sở hữu bài nộp hoặc giảng viên đang `ACTIVE` của lớp mới được tải (`403 FORBIDDEN` / `403 NOT_CLASS_MEMBER` nếu sai quyền).
 
-### 3.10 `POST /api/v1/classes/{id}/tests` — Tạo bài kiểm tra định thời từ Quiz (`T`)
-- **Request:**
+### 3.10 `POST /api/v1/classes/{id}/tests` — Tạo bài kiểm tra định thời (`T`)
+Hỗ trợ cả **`application/json`** (bài kiểm tra `QUIZ` hoặc `ESSAY`) và **`multipart/form-data`** (bài kiểm tra tự luận `ESSAY` kèm tệp đề bài, bổ sung từ `V11`). Hỗ trợ cờ `showScore` (mặc định `true`) và `showAnswers` (mặc định `false`) từ `V16`.
+
+- **Request (JSON):**
 ```json
 {
+    "testType": "QUIZ",
     "quizId": 601,
     "title": "Kiểm tra 15 phút: Tầng giao vận",
+    "instructions": null,
+    "maxScore": 10.0,
     "startAt": "2026-11-28T01:00:00Z",
     "endAt": "2026-11-28T03:00:00Z",
     "durationMinutes": 15,
     "maxAttempts": 1,
-    "shuffleQuestions": true
+    "shuffleQuestions": true,
+    "showScore": true,
+    "showAnswers": false
 }
 ```
 - **Response `201 Created`:**
@@ -604,12 +658,19 @@ Chỉ sinh viên sở hữu bài nộp hoặc giảng viên đang `ACTIVE` của
         "id": 701,
         "classId": 10,
         "quizId": 601,
+        "testType": "QUIZ",
         "title": "Kiểm tra 15 phút: Tầng giao vận",
+        "instructions": null,
+        "maxScore": 10.0,
+        "assignmentId": null,
         "startAt": "2026-11-28T01:00:00Z",
         "endAt": "2026-11-28T03:00:00Z",
         "durationMinutes": 15,
         "maxAttempts": 1,
         "shuffleQuestions": true,
+        "showScore": true,
+        "showAnswers": false,
+        "myAttemptsUsed": 0,
         "createdAt": "2026-11-25T11:00:00Z",
         "updatedAt": "2026-11-25T11:00:00Z"
     },
@@ -695,13 +756,15 @@ Bắt buộc header `Idempotency-Key: <uuid>`. Kiểm tra `now <= deadlineAt` (`
 }
 ```
 
-### 3.15 `GET /api/v1/tests/{id}/results` — Thống kê kết quả bài kiểm tra của lớp (`T`)
+### 3.15 `GET /api/v1/tests/{id}/results` — Thống kê kết quả bài kiểm tra của lớp (`T`, `ADMIN`)
 - **Response `200 OK`:**
 ```json
 {
     "success": true,
     "data": {
         "testId": 701,
+        "classId": 10,
+        "quizId": 601,
         "title": "Kiểm tra 15 phút: Tầng giao vận",
         "totalStudents": 40,
         "submittedCount": 36,
@@ -712,6 +775,7 @@ Bắt buộc header `Idempotency-Key: <uuid>`. Kiểm tra `now <= deadlineAt` (`
             {
                 "studentId": 12,
                 "studentName": "Nguyễn Văn A",
+                "studentEmail": "sv01@actvn.edu.vn",
                 "attemptsUsed": 1,
                 "bestScore": 9.0,
                 "lastSubmittedAt": "2026-11-28T01:12:00Z"
@@ -721,3 +785,6 @@ Bắt buộc header `Idempotency-Key: <uuid>`. Kiểm tra `now <= deadlineAt` (`
     "traceId": "a1b2c3d4e5f60015"
 }
 ```
+
+### 3.16 `GET /api/v1/dashboard/teacher` — Bảng điều khiển giảng viên (`TEACHER`, `ADMIN`)
+Thuộc `TeacherDashboardController`, trả về `TeacherDashboardResponse` tổng hợp số lớp phụ trách, bài tập sắp đến hạn, tiến độ thu bài, yêu cầu tham gia chờ duyệt và kết quả bài kiểm tra.

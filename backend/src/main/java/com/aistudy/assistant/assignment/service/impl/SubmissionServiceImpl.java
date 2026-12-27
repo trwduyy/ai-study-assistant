@@ -24,6 +24,15 @@ import com.aistudy.assistant.common.idempotency.IdempotencyService;
 import com.aistudy.assistant.identity.entity.User;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.SecurityUtils;
+import com.aistudy.assistant.learning.dto.ReviewOptionDto;
+import com.aistudy.assistant.learning.dto.ReviewQuestionDto;
+import com.aistudy.assistant.learning.entity.AttemptAnswer;
+import com.aistudy.assistant.learning.entity.Question;
+import com.aistudy.assistant.learning.entity.QuestionOption;
+import com.aistudy.assistant.learning.entity.QuizAttempt;
+import com.aistudy.assistant.learning.repository.AttemptAnswerRepository;
+import com.aistudy.assistant.learning.repository.QuestionOptionRepository;
+import com.aistudy.assistant.learning.repository.QuestionRepository;
 import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Manages assignment submissions, server-side UTC deadline/late evaluation, idempotent retries,
@@ -71,6 +81,9 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final IdempotencyService idempotencyService;
     private final FileStorageService fileStorageService;
     private final AssignmentMapper assignmentMapper;
+    private final QuestionRepository questionRepository;
+    private final QuestionOptionRepository questionOptionRepository;
+    private final AttemptAnswerRepository attemptAnswerRepository;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -288,7 +301,14 @@ public class SubmissionServiceImpl implements SubmissionService {
 
         Submission submission = submissionOpt.get();
         List<SubmissionFile> files = submissionFileRepository.findBySubmissionIdOrderByIdAsc(submission.getId());
-        return assignmentMapper.toSubmissionResponse(submission, files);
+        SubmissionResponse response = assignmentMapper.toSubmissionResponse(submission, files);
+        ClassMember member = classMemberRepository
+                .findByClassroomIdAndUserId(assignment.getClassroom().getId(), currentUserId)
+                .orElse(null);
+        boolean isClassTeacher = member != null
+                && (member.getClassRole() == ClassRole.OWNER_TEACHER || member.getClassRole() == ClassRole.CO_TEACHER);
+        applyVisibilityAndQuizReview(response, submission, isClassTeacher);
+        return response;
     }
 
     @Override
@@ -308,7 +328,9 @@ public class SubmissionServiceImpl implements SubmissionService {
         }
 
         List<SubmissionFile> files = submissionFileRepository.findBySubmissionIdOrderByIdAsc(submission.getId());
-        return assignmentMapper.toSubmissionResponse(submission, files);
+        SubmissionResponse response = assignmentMapper.toSubmissionResponse(submission, files);
+        applyVisibilityAndQuizReview(response, submission, isClassTeacher);
+        return response;
     }
 
     @Override
@@ -570,6 +592,82 @@ public class SubmissionServiceImpl implements SubmissionService {
             return "text/plain";
         }
         return "application/octet-stream";
+    }
+
+    private void applyVisibilityAndQuizReview(SubmissionResponse response, Submission submission, boolean isTeacher) {
+        Assignment assignment = submission.getAssignment();
+        boolean showScore = isTeacher || assignment.getShowScore() == null || Boolean.TRUE.equals(assignment.getShowScore());
+        boolean showAnswers = isTeacher || Boolean.TRUE.equals(assignment.getShowAnswers());
+
+        if (!showScore) {
+            response.setScore(null);
+            if (submission.getQuizAttempt() != null) {
+                response.setTextAnswer("Đã nộp bài tập Quiz (Giảng viên đang tạm ẩn điểm).");
+                response.setFeedback(null);
+            }
+        }
+
+        if (showAnswers) {
+            enrichWithQuizReview(response, submission, showScore);
+        }
+    }
+
+    private void enrichWithQuizReview(SubmissionResponse response, Submission submission, boolean includeScoreStats) {
+        QuizAttempt attempt = submission.getQuizAttempt();
+        if (attempt == null || attempt.getQuiz() == null) {
+            return;
+        }
+        List<Question> questions = questionRepository.findByQuizIdWithDetails(attempt.getQuiz().getId());
+        if (questions.isEmpty()) {
+            response.setQuizCorrectCount(includeScoreStats ? attempt.getCorrectCount() : null);
+            response.setQuizTotalQuestions(attempt.getTotalQuestions());
+            response.setQuizDurationSeconds(attempt.getDurationSeconds());
+            response.setQuizAnswers(List.of());
+            return;
+        }
+
+        List<Long> questionIds = questions.stream().map(Question::getId).toList();
+        Map<Long, List<QuestionOption>> optionsMap = questionOptionRepository
+                .findByQuestionIdInOrderByLabel(questionIds)
+                .stream()
+                .collect(Collectors.groupingBy(opt -> opt.getQuestion().getId()));
+        Map<Long, AttemptAnswer> answerMap = attemptAnswerRepository
+                .findByAttemptId(attempt.getId())
+                .stream()
+                .collect(Collectors.toMap(a -> a.getQuestion().getId(), a -> a, (a, b) -> b));
+
+        List<ReviewQuestionDto> reviewQuestions = new ArrayList<>();
+        for (Question q : questions) {
+            List<ReviewOptionDto> optionDtos = optionsMap.getOrDefault(q.getId(), List.of()).stream()
+                    .map(opt -> new ReviewOptionDto(
+                            opt.getId(),
+                            opt.getLabel(),
+                            opt.getContent(),
+                            opt.isCorrectOption()
+                    ))
+                    .toList();
+            AttemptAnswer ans = answerMap.get(q.getId());
+            List<Long> selectedIds = (ans != null && ans.getSelectedOptionIds() != null)
+                    ? ans.getSelectedOptionIds()
+                    : List.of();
+            boolean isCorrect = ans != null && Boolean.TRUE.equals(ans.getIsCorrect());
+            reviewQuestions.add(new ReviewQuestionDto(
+                    q.getId(),
+                    q.getPosition(),
+                    q.getContent(),
+                    q.getType(),
+                    optionDtos,
+                    selectedIds,
+                    isCorrect,
+                    q.getExplanation(),
+                    q.getSourceChunk() != null ? q.getSourceChunk().getId() : null
+            ));
+        }
+
+        response.setQuizCorrectCount(includeScoreStats ? attempt.getCorrectCount() : null);
+        response.setQuizTotalQuestions(attempt.getTotalQuestions());
+        response.setQuizDurationSeconds(attempt.getDurationSeconds());
+        response.setQuizAnswers(reviewQuestions);
     }
 
     private String trimToNull(String value) {

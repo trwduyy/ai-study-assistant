@@ -50,4 +50,8 @@ public class CreateClassTestRequest {
     private Integer maxAttempts;
 
     private Boolean shuffleQuestions;
+
+    private Boolean showScore;
+
+    private Boolean showAnswers;
 }

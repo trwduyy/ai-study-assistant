@@ -164,6 +164,8 @@ export interface Assignment {
     dueAt: string;
     allowLate: boolean;
     maxSubmissions: number;
+    showScore?: boolean;
+    showAnswers?: boolean;
     attachments: AssignmentAttachment[];
     version: number;
     createdAt: string;
@@ -198,6 +200,8 @@ export interface CreateAssignmentRequest {
     dueAt: string;
     allowLate: boolean;
     maxSubmissions?: number;
+    showScore?: boolean;
+    showAnswers?: boolean;
 }
 
 export interface UpdateAssignmentRequest {
@@ -208,6 +212,8 @@ export interface UpdateAssignmentRequest {
     dueAt: string;
     allowLate: boolean;
     maxSubmissions?: number;
+    showScore?: boolean;
+    showAnswers?: boolean;
     version?: number;
 }
 
@@ -215,6 +221,25 @@ export interface SubmissionFile {
     id: number;
     fileName: string;
     sizeBytes: number;
+}
+
+export interface SubmissionQuizReviewOption {
+    id: number;
+    label: string;
+    content: string;
+    correct: boolean;
+}
+
+export interface SubmissionQuizReviewQuestion {
+    questionId: number;
+    position: number;
+    content: string;
+    type: string;
+    options: SubmissionQuizReviewOption[];
+    selectedOptionIds: number[];
+    correct: boolean;
+    explanation?: string | null;
+    sourceChunkId?: number | null;
 }
 
 export interface Submission {
@@ -232,6 +257,10 @@ export interface Submission {
     gradedBy: number | null;
     gradedAt: string | null;
     files: SubmissionFile[];
+    quizCorrectCount?: number | null;
+    quizTotalQuestions?: number | null;
+    quizDurationSeconds?: number | null;
+    quizAnswers?: SubmissionQuizReviewQuestion[] | null;
     version: number;
 }
 
@@ -273,7 +302,8 @@ export interface StartAssignmentQuizResponse {
     startedAt: string;
     version: number;
     questions: Array<{
-        questionId: number;
+        id: number;
+        topicId?: number | null;
         position: number;
         content: string;
         type: string;
@@ -289,9 +319,9 @@ export interface SubmitAssignmentQuizResultResponse {
     submissionId: number;
     attemptId: number;
     assignmentId: number;
-    score: number;
+    score: number | null;
     maxScore: number;
-    correctCount: number;
+    correctCount: number | null;
     totalQuestions: number;
     late: boolean;
     submittedAt: string;
@@ -317,6 +347,9 @@ export interface ClassTest {
     durationMinutes: number;
     maxAttempts: number;
     shuffleQuestions: boolean;
+    showScore?: boolean;
+    showAnswers?: boolean;
+    myAttemptsUsed?: number;
     createdAt: string;
     updatedAt: string;
 }
@@ -332,6 +365,8 @@ export interface CreateClassTestRequest {
     durationMinutes: number;
     maxAttempts: number;
     shuffleQuestions?: boolean;
+    showScore?: boolean;
+    showAnswers?: boolean;
 }
 
 export interface UpdateClassTestRequest {
@@ -341,6 +376,8 @@ export interface UpdateClassTestRequest {
     durationMinutes: number;
     maxAttempts: number;
     shuffleQuestions?: boolean;
+    showScore?: boolean;
+    showAnswers?: boolean;
 }
 
 export interface StartClassTestAttemptResponse {
@@ -349,8 +386,10 @@ export interface StartClassTestAttemptResponse {
     quizId: number;
     startedAt: string;
     deadlineAt: string;
+    version?: number;
     questions: Array<{
-        questionId: number;
+        id: number;
+        topicId?: number | null;
         position: number;
         content: string;
         type: string;
@@ -366,9 +405,9 @@ export interface ClassTestSubmitResultResponse {
     attemptId: number;
     testId: number;
     status: string;
-    score: number;
+    score: number | null;
     maxScore: number;
-    correctCount: number;
+    correctCount: number | null;
     totalQuestions: number;
     submittedAt: string;
 }
@@ -383,6 +422,7 @@ export interface StudentTestResult {
 
 export interface ClassTestResultsResponse {
     testId: number;
+    quizId?: number | null;
     title: string;
     totalStudents: number;
     submittedCount: number;

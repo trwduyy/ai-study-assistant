@@ -268,13 +268,14 @@ public class AssignmentQuizServiceImpl implements AssignmentQuizService {
         submission.setQuizAttempt(savedAttempt);
         Submission savedSubmission = submissionRepository.saveAndFlush(submission);
 
+        boolean showScore = assignment.getShowScore() == null || Boolean.TRUE.equals(assignment.getShowScore());
         SubmitAssignmentQuizResultResponse response = new SubmitAssignmentQuizResultResponse(
                 savedSubmission.getId(),
                 savedAttempt.getId(),
                 assignmentId,
-                score,
+                showScore ? score : null,
                 maxScore,
-                correctCount,
+                showScore ? correctCount : null,
                 totalQuestions,
                 isLate,
                 now

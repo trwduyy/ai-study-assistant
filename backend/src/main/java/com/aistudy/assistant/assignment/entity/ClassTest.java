@@ -78,6 +78,14 @@ public class ClassTest extends BaseEntity {
     @Column(name = "shuffle_questions", nullable = false)
     private Boolean shuffleQuestions = Boolean.FALSE;
 
+    @Builder.Default
+    @Column(name = "show_score", nullable = false)
+    private Boolean showScore = Boolean.TRUE;
+
+    @Builder.Default
+    @Column(name = "show_answers", nullable = false)
+    private Boolean showAnswers = Boolean.FALSE;
+
     @PrePersist
     protected void ensureDefaults() {
         if (this.testType == null) {
@@ -91,6 +99,12 @@ public class ClassTest extends BaseEntity {
         }
         if (this.shuffleQuestions == null) {
             this.shuffleQuestions = Boolean.FALSE;
+        }
+        if (this.showScore == null) {
+            this.showScore = Boolean.TRUE;
+        }
+        if (this.showAnswers == null) {
+            this.showAnswers = Boolean.FALSE;
         }
     }
 }

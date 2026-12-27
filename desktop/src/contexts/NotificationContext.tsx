@@ -52,9 +52,9 @@ export function resolveNotificationTargetPath(
         case "TEST":
         case "CLASS_TEST":
             if (!id) {
-                return isTeacherOrAdmin ? "/tests" : "/classes";
+                return "/tests";
             }
-            return isTeacherOrAdmin ? `/tests/${id}/results` : `/tests/${id}/take`;
+            return isTeacherOrAdmin ? `/tests/${id}/results` : "/tests";
         case "CONVERSATION":
             return id ? `/messages/${id}` : "/messages";
         case "EVENT":

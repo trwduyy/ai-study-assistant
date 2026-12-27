@@ -1,6 +1,6 @@
-# AI Study Assistant — API Contract Đợt 6: Quản trị hệ thống, Báo cáo & Audit Log (V2)
+# AI Study Assistant (StudyNest) — API Contract Đợt 6: Quản trị hệ thống, Import Excel, Báo cáo & Audit Log (V2)
 
-Tài liệu hợp đồng API chi tiết cho **Đợt 6A** (Mục 5.11 — Quản trị lớp học, xử lý báo cáo người dùng, cấu hình hệ thống & hạn mức AI, tra cứu nhật ký audit `UC-59`, `UC-60`).
+Tài liệu hợp đồng API chi tiết cho module `admin` (`AdminController` — 14 endpoint, `AdminImportController` — 9 endpoint, `ReportController` — 1 endpoint). *(Các endpoint quản trị người dùng `/api/v1/users/**` thuộc `UserController` được mô tả tại [API_CONTRACT.md](../API_CONTRACT.md).)*
 
 ---
 
@@ -61,7 +61,7 @@ Cho phép người dùng gửi báo cáo (`AI_INACCURATE`, `CLASS_ABUSE`, `CHAT_
 
 ## 3. Quản trị lớp học (`/api/v1/admin/classes`, `ADMIN`)
 
-### 3.1 `GET /api/v1/admin/classes?status=&keyword=&page=0&size=20` — Danh sách lớp toàn hệ thống (`ADMIN`)
+### 3.1 `GET /api/v1/admin/classes?status=&keyword=&subject=&ownerId=&page=0&size=20` — Danh sách lớp toàn hệ thống (`ADMIN`)
 Trả về toàn bộ lớp học dùng DTO projection kèm số thành viên `ACTIVE`, tránh N+1 query.
 
 - **Response `200 OK`:**
@@ -107,6 +107,80 @@ Kiểm tra `version` (nếu truyền qua body hoặc header `If-Match`) và ghi 
 ```
 *(Giá trị `status` hợp lệ: `OPEN`, `CLOSED`, `ARCHIVED`).*
 - **Response `200 OK`:** Trả về `AdminClassroomResponse` sau cập nhật với `version` mới.
+
+### 3.3 `GET /api/v1/admin/classes/{id}` — Chi tiết lớp học toàn hệ thống (`ADMIN`)
+Trả về `AdminClassroomDetailResponse` gồm thông tin lớp, chủ nhiệm (`owner`), danh sách đồng giảng dạy (`coTeachers`), thống kê (`stats`: `totalActiveMembers`, `studentCount`, `coTeacherCount`, `assignmentCount`, `testCount`, `openReportCount`, `totalReportCount`) và các báo cáo liên quan (`relatedReports`).
+
+### 3.4 `POST /api/v1/admin/classes` — Tạo lớp học mới (`ADMIN`)
+Sử dụng `CreateClassroomRequest` (`name`, `description`, `subject`, `avatarUrl`, `startAt`, `endAt`) và gán giảng viên chủ nhiệm (`OWNER_TEACHER`). Trả về `AdminClassroomResponse`.
+
+### 3.5 `PUT /api/v1/admin/classes/{id}` — Cập nhật lớp học & tùy chọn chuyển chủ nhiệm (`ADMIN`)
+Hỗ trợ header `If-Match` hoặc `version` trong body:
+```json
+{
+    "name": "Lập trình Mạng - K19A",
+    "description": "Cập nhật mô tả",
+    "subject": "Mạng máy tính",
+    "avatarUrl": null,
+    "startAt": "2026-11-01T00:00:00Z",
+    "endAt": "2027-03-15T23:59:59Z",
+    "ownerId": 2,
+    "version": 1
+}
+```
+Trả về `AdminClassroomResponse`.
+
+### 3.6 `PUT /api/v1/admin/classes/{id}/owner` — Gán hoặc chuyển giảng viên chủ nhiệm (`ADMIN`)
+Hỗ trợ header `If-Match` hoặc `version` trong body:
+```json
+{
+    "ownerId": 5,
+    "version": 1
+}
+```
+Trả về `AdminClassroomDetailResponse` và gửi thông báo `CLASS_OWNER_ASSIGNED`.
+
+### 3.7 `GET /api/v1/admin/classes/{id}/members?role=` — Danh sách thành viên `ACTIVE` (`ADMIN`)
+Lọc tùy chọn theo `role` (`OWNER_TEACHER`, `CO_TEACHER`, `STUDENT`), trả về danh sách `ClassMemberResponse` kèm `meta` phân trang.
+
+### 3.8 `POST /api/v1/admin/classes/{id}/co-teachers` — Thêm giảng viên đồng giảng dạy (`ADMIN`)
+Request `{ "userId": 5 }`; trả về `ClassMemberResponse` (`CO_TEACHER`).
+
+### 3.9 `DELETE /api/v1/admin/classes/{id}/members/{userId}` — Gỡ thành viên khỏi lớp (`ADMIN`)
+Gỡ thành viên khỏi lớp học, thu hồi quyền phòng chat lớp và gửi thông báo `CLASS_MEMBER_REMOVED`. Trả về `200 OK` (`data: null`).
+
+---
+
+## 3A. Import dữ liệu hàng loạt từ Excel (`/api/v1/admin/imports`, `ADMIN`)
+
+Quy trình **2 bước Preview → Confirm** dùng Apache POI đọc tệp `.xlsx`, lưu phiên xem trước vào bảng `admin_imports` (`status = PREVIEW`), kiểm tra lỗi từng dòng (`ImportRowErrorDto`) và cảnh báo trùng giờ đối với thời khóa biểu (`TimetableConflictDto`). Khi xác nhận tạo tài khoản mới sẽ đặt `must_change_password = true` và tự đồng bộ phòng chat lớp hành chính (`ADMIN_CLASS`).
+
+### 3A.1 Import Sinh viên
+- `GET /api/v1/admin/imports/students/template` — Tải tệp mẫu Excel `.xlsx` (`byte[]`).
+- `POST /api/v1/admin/imports/students/preview` (`multipart/form-data`, part `file`) — Trả về `StudentImportPreviewResponse`:
+  `importId`, `fileName`, `totalRows`, `validCount`, `errorCount`, `canConfirm`, `rows[]` (`rowNumber`, `studentCode`, `fullName`, `email`, `administrativeClass`, `valid`, `errors`), `errors[]` (`rowNumber`, `field`, `message`).
+- `POST /api/v1/admin/imports/students/confirm` — Body `ConfirmAdminImportRequest`:
+```json
+{
+    "importId": 101,
+    "ignoreConflicts": false
+}
+```
+  Trả về `AdminImportConfirmResponse` (`importId`, `importType`, `createdUsers`, `createdClassrooms`, `createdEvents`, `enrolledStudents`, `message`).
+
+### 3A.2 Import Giảng viên
+- `GET /api/v1/admin/imports/teachers/template` — Tải tệp mẫu Excel `.xlsx` (`byte[]`).
+- `POST /api/v1/admin/imports/teachers/preview` (`multipart/form-data`, part `file`) — Trả về `TeacherImportPreviewResponse`:
+  `importId`, `fileName`, `totalRows`, `validCount`, `errorCount`, `canConfirm`, `rows[]` (`rowNumber`, `teacherCode`, `fullName`, `email`, `valid`, `errors`), `errors[]`.
+- `POST /api/v1/admin/imports/teachers/confirm` — Body `ConfirmAdminImportRequest`; trả về `AdminImportConfirmResponse`.
+
+### 3A.3 Import Thời khóa biểu & Lớp học
+- `GET /api/v1/admin/imports/timetable/template` — Tải tệp mẫu Excel `.xlsx` (`byte[]`).
+- `POST /api/v1/admin/imports/timetable/preview` (`multipart/form-data`, part `file`) — Phân tích, gộp lớp học và phát hiện trùng giờ giảng viên/sinh viên (giữa các dòng trong file `IMPORT_FILE` và với lịch hiện có `EXISTING_DB`). Trả về `TimetableImportPreviewResponse`:
+  `importId`, `fileName`, `totalRows`, `validRowCount`, `errorCount`, `classroomCount`, `totalEventsToCreate`, `hasConflict`, `canConfirm`, `classGroups[]`, `slots[]`, `errors[]`, `teacherConflicts[]`, `studentConflicts[]`.
+- `POST /api/v1/admin/imports/timetable/confirm` — Body `ConfirmAdminImportRequest` (có thể đặt `ignoreConflicts: true` nếu muốn xác nhận dù có cảnh báo trùng giờ). Tạo lớp học, thêm thành viên và sinh chuỗi sự kiện `events`; trả về `AdminImportConfirmResponse`.
+
+*(Các tệp mẫu thực tế để kiểm thử có sẵn tại `docs/sample-imports/`: `mau_sinh_vien_CT8A_CT8B.xlsx`, `mau_giang_vien.xlsx`, `mau_thoi_khoa_bieu.xlsx`, `mau_thoi_khoa_bieu_trung_gio.xlsx`.)*
 
 ---
 
@@ -200,7 +274,8 @@ Cập nhật `status` (mặc định `RESOLVED`), `resolutionNote`, `handledBy`,
 ```
 
 ### 5.2 `PUT /api/v1/admin/settings` — Cập nhật cấu hình hệ thống (`ADMIN`)
-Kiểm tra giá trị hợp lệ theo từng khóa (`AI_DAILY_QUOTA_PER_USER`, `MAX_UPLOAD_FILE_SIZE_MB` là số nguyên dương; `GOOGLE_ALLOW_PERSONAL_ACCOUNTS` là `true`/`false`), làm mới bộ nhớ đệm cấu hình và ghi `audit_logs` (`SYSTEM_SETTINGS_UPDATED`).
+Kiểm tra giá trị hợp lệ theo từng khóa (`AI_DAILY_QUOTA_PER_USER` trong `[1, 100000]`, `MAX_UPLOAD_FILE_SIZE_MB` trong `[1, 500]`; `GOOGLE_ALLOW_PERSONAL_ACCOUNTS` là `true`/`false`), làm mới bộ nhớ đệm cấu hình (TTL 30 giây) và ghi `audit_logs` (`SYSTEM_SETTINGS_UPDATED`).
+*(Lưu ý hiện trạng mã nguồn: `MAX_UPLOAD_FILE_SIZE_MB` đã được lưu và validate trong `system_settings`, nhưng tầng lưu tệp `FileStorageServiceImpl` hiện vẫn áp mức cố định 20MB cho tài liệu và 5MB cho ảnh.)*
 
 - **Request:**
 ```json

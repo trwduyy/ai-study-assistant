@@ -31,6 +31,17 @@ export const quizService = {
         return aiService.requestQuiz(data);
     },
 
+    async importQuizFromFile(file: File, title?: string, courseId?: number): Promise<QuizSummary> {
+        const formData = new FormData();
+        formData.append("file", file);
+        if (title?.trim()) formData.append("title", title.trim());
+        if (courseId) formData.append("courseId", String(courseId));
+        const response = await apiClient.post<ApiResponse<QuizSummary>>("/quizzes/import", formData, {
+            headers: { "Content-Type": "multipart/form-data" }
+        });
+        return response.data.data;
+    },
+
     async listQuizzes(courseId?: number, page = 0, size = 20): Promise<PaginatedQuizzes> {
         const params: Record<string, number> = { page, size };
         if (courseId) params.courseId = courseId;

@@ -18,6 +18,7 @@ import com.aistudy.assistant.classroom.dto.UpdateClassroomStatusRequest;
 import com.aistudy.assistant.classroom.entity.ClassRole;
 import com.aistudy.assistant.classroom.entity.ClassroomStatus;
 import com.aistudy.assistant.classroom.entity.JoinRequestStatus;
+import com.aistudy.assistant.learning.dto.QuizSummaryResponse;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -70,6 +71,10 @@ public interface ClassroomService {
     void deleteMaterial(Long materialId);
 
     AiJobAcceptedResponse generateQuizFromMaterials(Long classId, CreateQuizFromClassMaterialsRequest request);
+
+    Page<QuizSummaryResponse> listClassQuizzes(Long classId, Pageable pageable);
+
+    QuizSummaryResponse importQuizForClass(Long classId, MultipartFile file, String title);
 
     record ClassMaterialDownload(String fileName, String mimeType, Resource resource) {
     }

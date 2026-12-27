@@ -23,15 +23,15 @@
 
 ### 2.1. Người dùng trực tiếp (3 nhóm vai trò chính)
 1. **Sinh viên:**
-   - Quản lý khóa học cá nhân, chương, chủ đề; tải lên và đọc tài liệu học tập (PDF, DOCX, TXT).
-   - Sử dụng trợ lý AI bám sát tài liệu: tóm tắt tài liệu theo nhiều mức độ, giải thích khái niệm, hỏi đáp có trích dẫn nguồn theo trang, tạo câu hỏi trắc nghiệm, tạo thẻ ghi nhớ và gợi ý lộ trình học tập.
-   - Luyện tập trắc nghiệm tự chấm điểm, ôn tập thẻ ghi nhớ theo phương pháp lặp lại ngắt quãng, xem biểu đồ phân tích năng lực và chủ đề còn yếu.
-   - Tham gia lớp học bằng mã lớp, theo dõi bảng tin và tài liệu lớp, nộp bài tập (nộp tệp hoặc làm trắc nghiệm), làm bài kiểm tra có tính giờ.
-   - Quản lý thời khóa biểu cá nhân (nhập lịch từ tệp lịch chuẩn, bảng tính hoặc đồng bộ Google Calendar), quản lý mục tiêu và nhiệm vụ học tập, nhắn tin cá nhân và nhóm lớp, nhận thông báo nhắc hạn.
+   - Quản lý khóa học cá nhân, chương, chủ đề; tải lên và đọc tài liệu học tập (PDF, DOCX, TXT) hoặc đồng bộ trực tiếp tài liệu từ các lớp học đang tham gia.
+   - Sử dụng trợ lý AI bám sát tài liệu: tóm tắt tài liệu theo nhiều mức độ, giải thích khái niệm, hỏi đáp trực tiếp hiển thị theo luồng (streaming) có trích dẫn nguồn theo trang, tạo câu hỏi trắc nghiệm, tạo thẻ ghi nhớ và gợi ý lộ trình học tập.
+   - Luyện tập trắc nghiệm tự chấm điểm, ôn tập thẻ ghi nhớ theo phương pháp lặp lại ngắt quãng (có thể tạo bộ thẻ không gắn khóa học), xem biểu đồ phân tích năng lực và chủ đề còn yếu.
+   - Tham gia lớp học bằng mã lớp, theo dõi bảng tin và tài liệu lớp, nộp bài tập (nộp tệp hoặc làm trắc nghiệm), làm bài kiểm tra có tính giờ (trắc nghiệm và tự luận), theo dõi lượt làm còn lại.
+   - Quản lý thời khóa biểu cá nhân (nhập lịch từ tệp lịch chuẩn, bảng tính hoặc đồng bộ Google Calendar), quản lý mục tiêu và nhiệm vụ học tập (tích hợp trên lịch học), nhắn tin cá nhân và nhóm lớp, nhận thông báo nhắc hạn.
 2. **Giảng viên:**
    - Tạo và quản lý lớp học, duyệt yêu cầu tham gia lớp, phân công đồng giảng dạy, đăng thông báo trên bảng tin và chia sẻ tài liệu học tập cho lớp.
-   - Sử dụng AI tạo nhanh ngân hàng câu hỏi trắc nghiệm từ tài liệu của lớp (có chế độ xem trước trước khi phát hành).
-   - Tạo và giao bài tập (hỗ trợ soạn thảo văn bản định dạng có mẫu sẵn, hỗ trợ cả bài tập nộp tệp và bài tập trắc nghiệm tự chấm), tổ chức bài kiểm tra định thời (trắc nghiệm và tự luận), chấm điểm và trả bài cho sinh viên.
+   - Sử dụng AI tạo nhanh ngân hàng câu hỏi trắc nghiệm từ tài liệu của lớp hoặc nhập câu hỏi từ tệp Excel/CSV (có chế độ xem trước đề trước khi phát hành).
+   - Tạo và giao bài tập (hỗ trợ soạn thảo văn bản định dạng có mẫu sẵn, hỗ trợ cả bài tập nộp tệp và bài tập trắc nghiệm tự chấm, tùy chọn ẩn/hiện điểm và đáp án), tổ chức bài kiểm tra định thời (trắc nghiệm và tự luận, kiểm soát hiển thị điểm và đáp án), chấm điểm và trả bài cho sinh viên.
    - Tạo lịch học, lịch kiểm tra, lịch họp lớp kèm tính năng tự động tạo liên kết phòng họp Google Meet và đồng bộ lên lịch lớp.
    - Theo dõi tình hình học tập của lớp qua bảng điều khiển giảng viên và báo cáo thống kê lớp học.
 3. **Quản trị viên hệ thống:**
@@ -41,7 +41,7 @@
 
 ### 2.2. Hệ thống tích hợp bên ngoài
 - **Dịch vụ trí tuệ nhân tạo (Google Gemini):** Hỗ trợ tóm tắt, giải thích, hỏi đáp bám sát tài liệu, tạo câu hỏi trắc nghiệm, thẻ ghi nhớ và kế hoạch học tập.
-- **Google Calendar và Google Meet:** Đồng bộ lịch học cá nhân và tự động khởi tạo phòng họp trực tuyến cho sự kiện lớp học.
+- **Google Calendar và Google Meet:** Đồng bộ lịch học cá nhân chỉ đọc (giữ chỉnh sửa cục bộ của người dùng); hỗ trợ giảng viên/quản trị viên cấp thêm quyền để tự động khởi tạo, cập nhật và hủy phòng họp Google Meet cho sự kiện lớp học.
 - **Hệ thống gửi thư điện tử (Email SMTP):** Gửi email thông báo và nhắc hạn tự động.
 - **Hệ điều hành máy tính (Windows, Linux, macOS):** Môi trường cài đặt và vận hành ứng dụng Desktop.
 
@@ -49,21 +49,21 @@
 
 ## 3. PHẠM VI SẢN PHẨM & DANH MỤC CHỨC NĂNG
 
-### 3.1. Các phân hệ trong phạm vi dự án (11 phân hệ nghiệp vụ)
+### 3.1. Các phân hệ trong phạm vi dự án (10 phân hệ nghiệp vụ + nền tảng dùng chung)
 
 | STT | Phân hệ chức năng | Nội dung nghiệp vụ chính |
 | :--- | :--- | :--- |
-| 1 | **Quản lý tài khoản & Phân quyền** | Đăng nhập bảo mật, tự động gia hạn phiên làm việc, khóa tạm tài khoản khi đăng nhập sai nhiều lần, quản lý hồ sơ cá nhân và ảnh đại diện, đổi mật khẩu, phân quyền chặt chẽ theo 3 vai trò (Sinh viên, Giảng viên, Quản trị viên), lưu tài khoản chuyển đổi nhanh trên máy tính. |
-| 2 | **Quản lý học tập cá nhân & Luyện tập** | Quản lý khóa học, chương, chủ đề; tải lên và trích xuất nội dung tài liệu PDF, DOCX, TXT (tối đa 20MB); tạo và làm bài trắc nghiệm tự chấm điểm, xem lịch sử làm bài và lời giải; ôn tập thẻ ghi nhớ theo phương pháp lặp lại ngắt quãng; thống kê tiến độ và phân tích chủ đề cần ôn tập. |
-| 3 | **Trợ lý AI bám sát tài liệu** | Xử lý tác vụ AI nền không gây treo giao diện; tìm kiếm ngữ nghĩa kết hợp từ khóa trên tài liệu; hỏi đáp trực tiếp hiển thị phản hồi theo luồng kèm trích dẫn số trang tài liệu; tóm tắt tài liệu dài theo nhiều mức độ; tự động tạo bộ câu hỏi trắc nghiệm, thẻ ghi nhớ và lộ trình học tập; tiếp nhận báo cáo phản hồi khi câu trả lời AI chưa chính xác. |
-| 4 | **Quản lý lớp học trực tuyến** | Tạo lớp học, cấp mã tham gia lớp, gửi và phê duyệt yêu cầu vào lớp, quản lý danh sách thành viên (ưu tiên sắp xếp theo vai trò), hỗ trợ đồng giảng dạy, bảng tin lớp học, kho tài liệu dùng chung của lớp và xem trước đề trắc nghiệm cho giảng viên. |
-| 5 | **Quản lý bài tập, kiểm tra & Bảng điều khiển giảng viên** | Giao bài tập nộp tệp hoặc bài tập trắc nghiệm tự chấm; tính hạn nộp và trạng thái nộp muộn theo giờ máy chủ, chống nộp trùng lặp; chấm điểm và phản hồi bài làm; tổ chức bài kiểm tra có tính giờ (trắc nghiệm và tự luận); bảng điều khiển tổng hợp chỉ số giảng dạy cho giảng viên. |
-| 6 | **Quản lý thời khóa biểu & Kế hoạch học tập** | Quản lý thời khóa biểu cá nhân và lớp học; nhập lịch từ tệp lịch chuẩn, tệp CSV và tệp Excel có xem trước và phát hiện trùng giờ; đồng bộ lịch Google cá nhân (cho phép chỉnh sửa hoặc xóa cục bộ); quản lý mục tiêu, danh sách nhiệm vụ và kế hoạch học tập. |
-| 7 | **Quản lý sự kiện & Họp trực tuyến** | Tạo và quản lý lịch học, lịch kiểm tra, lịch họp lớp; tích hợp tự động tạo đường dẫn Google Meet và đồng bộ lịch cho thành viên lớp. |
-| 8 | **Nhắn tin thời gian thực** | Trao đổi tin nhắn tức thời 1-1, phòng chat lớp học phần và tự động đồng bộ nhóm chat theo lớp hành chính; hỗ trợ gửi tệp đính kèm, hiển thị trạng thái đã đọc và tải lịch sử tin nhắn mượt mà. |
-| 9 | **Trung tâm thông báo & Nhắc hạn** | Gửi thông báo đa kênh (trong ứng dụng và qua email) có cơ chế chống gửi trùng và tự động thử lại khi gặp sự cố; tự động nhắc hạn nộp bài tập và sự kiện sắp diễn ra; cho phép người dùng tùy chỉnh nhận thông báo. |
-| 10 | **Quản trị hệ thống & Dữ liệu nhà trường** | Bảng điều khiển quản trị tổng thể; quản lý người dùng và lớp học; nhập hàng loạt danh sách sinh viên, giảng viên và thời khóa biểu từ tệp Excel; thiết lập hạn mức sử dụng AI; cấu hình hệ thống; quản lý báo cáo phản hồi và nhật ký kiểm toán hoạt động. |
-| 11 | **Nền tảng dùng chung & Tích hợp** | Chuẩn hóa phản hồi dữ liệu và xử lý lỗi tập trung, bảo vệ thông tin nhạy cảm, mã hóa dữ liệu kết nối bên thứ ba và tài liệu hóa giao diện lập trình phục vụ bảo trì, mở rộng. |
+| 1 | **Quản lý tài khoản & Phân quyền (`identity`)** | Đăng nhập bảo mật (tắt tự đăng ký công khai), tự động gia hạn phiên làm việc, khóa tạm tài khoản khi đăng nhập sai 5 lần (15 phút), quản lý hồ sơ cá nhân và ảnh đại diện, đổi mật khẩu, phân quyền chặt chẽ theo 3 vai trò (Sinh viên, Giảng viên, Quản trị viên), lưu tài khoản chuyển đổi nhanh trên máy tính. |
+| 2 | **Quản lý học tập cá nhân & Luyện tập (`learning`)** | Quản lý khóa học, chương, chủ đề; tải lên và trích xuất nội dung tài liệu PDF, DOCX, TXT (tối đa 20MB); đồng bộ tài liệu từ lớp học; tạo/nhập câu hỏi trắc nghiệm từ tệp Excel/CSV và làm bài tự chấm điểm, xem lịch sử làm bài và lời giải; ôn tập thẻ ghi nhớ theo phương pháp lặp lại ngắt quãng (gắn khóa học tùy chọn); thống kê tiến độ và phân tích chủ đề cần ôn tập. |
+| 3 | **Trợ lý AI bám sát tài liệu (`ai`)** | Xử lý tác vụ AI nền không gây treo giao diện; tìm kiếm ngữ nghĩa kết hợp từ khóa trên tài liệu; hỏi đáp trực tiếp hiển thị phản hồi theo luồng kèm trích dẫn số trang tài liệu; tóm tắt tài liệu dài theo nhiều mức độ; tự động tạo bộ câu hỏi trắc nghiệm, thẻ ghi nhớ (xem trước theo từng mục) và lộ trình học tập; tiếp nhận báo cáo phản hồi khi câu trả lời AI chưa chính xác. |
+| 4 | **Quản lý lớp học trực tuyến (`classroom`)** | Tạo lớp học, cấp mã tham gia lớp, gửi và phê duyệt yêu cầu vào lớp, quản lý danh sách thành viên (ưu tiên sắp xếp theo vai trò), hỗ trợ đồng giảng dạy, bảng tin lớp học (đăng/ghim/xóa), kho tài liệu dùng chung của lớp và xem trước đề trắc nghiệm cho giảng viên. |
+| 5 | **Quản lý bài tập, kiểm tra & Bảng điều khiển giảng viên (`assignment`)** | Giao bài tập nộp tệp hoặc bài tập trắc nghiệm tự chấm; tùy chọn ẩn/hiện điểm và đáp án (`showScore`/`showAnswers`); tính hạn nộp và trạng thái nộp muộn theo giờ máy chủ, chống nộp trùng lặp; chấm điểm, phản hồi và mở lại quyền nộp; tổ chức bài kiểm tra có tính giờ (trắc nghiệm và tự luận), khóa khi hết lượt làm; bảng điều khiển tổng hợp chỉ số giảng dạy cho giảng viên. |
+| 6 | **Quản lý thời khóa biểu & Kế hoạch học tập (`schedule`)** | Quản lý thời khóa biểu cá nhân và lớp học; nhập lịch từ tệp lịch chuẩn `.ics`, tệp CSV có xem trước và phát hiện trùng giờ; đồng bộ lịch Google cá nhân chỉ đọc (cho phép chỉnh sửa/xóa cục bộ hoặc đặt lại về Google); quản lý mục tiêu, danh sách nhiệm vụ (hiển thị trên lịch, tự đánh dấu quá hạn) và kế hoạch học tập AI. |
+| 7 | **Quản lý sự kiện & Họp trực tuyến (`meeting`)** | Tạo và quản lý lịch học, lịch kiểm tra, lịch họp lớp; hỗ trợ dán đường dẫn thủ công hoặc tự động tạo/cập nhật/hủy đường dẫn Google Meet (khi giảng viên cấp quyền OAuth tương ứng) và đồng bộ lịch cho thành viên lớp. |
+| 8 | **Nhắn tin thời gian thực (`chat`)** | Trao đổi tin nhắn tức thời 1-1, phòng chat lớp học phần và tự động đồng bộ nhóm chat theo lớp hành chính; hỗ trợ xem danh sách thành viên hội thoại, gửi tệp đính kèm, hiển thị trạng thái đã đọc và tải lịch sử tin nhắn mượt mà. |
+| 9 | **Trung tâm thông báo & Nhắc hạn (`notification`)** | Gửi thông báo đa kênh (trong ứng dụng và qua email) có cơ chế chống gửi trùng và tự động thử lại khi gặp sự cố; tự động nhắc hạn nộp bài tập (24 giờ), sự kiện sắp diễn ra (30 phút) và nhiệm vụ đến giờ; cho phép người dùng tùy chỉnh nhận thông báo. |
+| 10 | **Quản trị hệ thống & Dữ liệu nhà trường (`admin`)** | Bảng điều khiển quản trị tổng thể; quản lý người dùng và lớp học toàn trường (tạo, sửa, đổi chủ nhiệm, thêm đồng giảng dạy, gỡ thành viên, đổi trạng thái); nhập hàng loạt danh sách sinh viên, giảng viên và thời khóa biểu từ tệp Excel; thiết lập hạn mức sử dụng AI; cấu hình hệ thống; quản lý báo cáo phản hồi và nhật ký kiểm toán hoạt động. |
+| 11 | **Nền tảng dùng chung & Tích hợp (`common`, `config`)** | Chuẩn hóa phản hồi dữ liệu và xử lý lỗi tập trung, truy vết yêu cầu, chống xử lý lặp, bảo vệ thông tin nhạy cảm, mã hóa dữ liệu kết nối bên thứ ba (AES-256-GCM) và tài liệu hóa giao diện lập trình (OpenAPI/Swagger) phục vụ bảo trì, mở rộng. |
 
 ### 3.2. Ngoài phạm vi dự án
 - Không phát triển ứng dụng di động riêng cho iOS và Android trong giai đoạn hiện tại.
@@ -77,7 +77,7 @@
 ## 4. KIẾN TRÚC, CÔNG NGHỆ & YÊU CẦU PHI CHỨC NĂNG
 
 ### 4.1. Kiến trúc tổng thể
-- **Mô hình kiến trúc:** Kiến trúc máy khách – máy chủ tách biệt, trong đó máy chủ được tổ chức theo mô hình nguyên khối phân mảnh theo nghiệp vụ (Modular Monolith) gồm 11 phân hệ độc lập, giao tiếp với ứng dụng Desktop qua giao thức web chuẩn và kết nối thời gian thực.
+- **Mô hình kiến trúc:** Kiến trúc máy khách – máy chủ tách biệt, trong đó máy chủ được tổ chức theo mô hình nguyên khối phân mảnh theo nghiệp vụ (Modular Monolith) gồm 10 phân hệ nghiệp vụ cùng nền tảng dùng chung (`common`, `config`), giao tiếp với ứng dụng Desktop qua REST API, SSE streaming và WebSocket thời gian thực.
 
 ### 4.2. Công nghệ và nền tảng sử dụng
 - **Ứng dụng Desktop & Giao diện người dùng:** Electron (đóng gói đa nền tảng Windows, Linux, macOS), React, TypeScript, Tailwind CSS, thư viện biểu đồ thống kê và kết nối thời gian thực.
@@ -95,8 +95,8 @@
 
 ## 5. QUY MÔ SẢN PHẨM & TÀI LIỆU BÀN GIAO
 
-- **Phạm vi xây dựng hệ thống:** Gồm 11 phân hệ nghiệp vụ phía máy chủ, hơn 30 màn hình giao diện trên ứng dụng máy tính (phục vụ đầy đủ 3 vai trò Sinh viên, Giảng viên và Quản trị viên) và hơn 50 bảng dữ liệu được chuẩn hóa.
-- **Đảm bảo chất lượng:** Có bộ kiểm thử tự động bao phủ toàn bộ 11 phân hệ nghiệp vụ (kiểm thử đơn vị, kiểm thử tích hợp và kiểm thử phân quyền bảo mật) cùng danh mục kiểm thử đầu cuối theo luồng người dùng.
+- **Phạm vi xây dựng hệ thống:** Gồm 10 phân hệ nghiệp vụ phía máy chủ (cùng `common`, `config`), 26 bộ điều khiển (195 endpoint REST — trong đó 1 endpoint đăng ký công khai đã vô hiệu hóa — và 1 kênh STOMP), 31 màn hình giao diện hoạt động trên ứng dụng máy tính (cộng 1 route chuyển hướng `/register`), phục vụ đầy đủ 3 vai trò Sinh viên, Giảng viên và Quản trị viên, cùng 53 bảng dữ liệu được chuẩn hóa qua Flyway.
+- **Đảm bảo chất lượng:** Có bộ kiểm thử tự động gồm 50 tệp kiểm thử bao phủ toàn bộ các phân hệ nghiệp vụ (kiểm thử đơn vị, kiểm thử tích hợp và kiểm thử phân quyền bảo mật) cùng danh mục kiểm thử đầu cuối theo luồng người dùng.
 - **Sản phẩm đóng gói và bàn giao:**
   - Bộ cài đặt ứng dụng Desktop (hỗ trợ đóng gói cho Windows, Linux và macOS).
   - Mã nguồn máy chủ ứng dụng, mã nguồn ứng dụng Desktop và bộ kịch bản khởi tạo cơ sở dữ liệu.

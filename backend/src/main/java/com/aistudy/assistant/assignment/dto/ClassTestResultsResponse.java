@@ -9,6 +9,7 @@ import java.util.List;
 public record ClassTestResultsResponse(
         Long testId,
         Long classId,
+        Long quizId,
         String title,
         long totalStudents,
         long submittedCount,

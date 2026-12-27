@@ -315,13 +315,15 @@ export const CalendarPage: React.FC = () => {
                     visibleRange.to.toISOString(),
                     viewMode
                 ),
-                planService
-                    .listTasks({
-                        from: toLocalDateKey(visibleRange.from),
-                        to: toLocalDateKey(visibleRange.to),
-                        size: 200
-                    })
-                    .catch(() => ({ items: [] as Task[], meta: null }))
+                isTeacherOrAdmin
+                    ? Promise.resolve({ items: [] as Task[], meta: null })
+                    : planService
+                          .listTasks({
+                              from: toLocalDateKey(visibleRange.from),
+                              to: toLocalDateKey(visibleRange.to),
+                              size: 200
+                          })
+                          .catch(() => ({ items: [] as Task[], meta: null }))
             ]);
             setEvents(data);
             setTasks(taskRes.items);
@@ -346,7 +348,7 @@ export const CalendarPage: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [user?.id, viewMode, visibleRange.from, visibleRange.to]);
+    }, [user?.id, isTeacherOrAdmin, viewMode, visibleRange.from, visibleRange.to]);
 
     useEffect(() => {
         void fetchCalendarEvents();
@@ -1084,18 +1086,20 @@ export const CalendarPage: React.FC = () => {
                             <Badge variant="outline" icon={<Globe className="h-3 w-3 text-emerald-600" />} className="whitespace-nowrap">
                                 Google
                             </Badge>
-                            <button
-                                type="button"
-                                onClick={() => setShowTasks((prev) => !prev)}
-                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap ${
-                                    showTasks
-                                        ? "bg-rose-500 text-white border-rose-500"
-                                        : "bg-white text-slate-500 border-border hover:text-slate-800"
-                                }`}
-                            >
-                                <Circle className="h-3 w-3 shrink-0" />
-                                <span>Nhiệm vụ ({tasks.length})</span>
-                            </button>
+                            {!isTeacherOrAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowTasks((prev) => !prev)}
+                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap ${
+                                        showTasks
+                                            ? "bg-rose-500 text-white border-rose-500"
+                                            : "bg-white text-slate-500 border-border hover:text-slate-800"
+                                    }`}
+                                >
+                                    <Circle className="h-3 w-3 shrink-0" />
+                                    <span>Nhiệm vụ ({tasks.length})</span>
+                                </button>
+                            )}
                         </div>
 
                         {/* View Switcher */}
@@ -1141,14 +1145,22 @@ export const CalendarPage: React.FC = () => {
                         {(() => {
                             const key = toLocalDateKey(anchorDate);
                             const dayEvents = eventsByDateKey.get(key) ?? [];
-                            const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
+                            const dayTasks = !isTeacherOrAdmin && showTasks ? tasksByDateKey.get(key) ?? [] : [];
 
                             if (dayEvents.length === 0 && dayTasks.length === 0) {
                                 return (
                                     <EmptyState
                                         icon={<CalendarIcon className="h-10 w-10 text-slate-300" />}
-                                        title="Không có sự kiện hoặc nhiệm vụ nào trong ngày này"
-                                        description="Bạn có thể thêm sự kiện cá nhân, nhiệm vụ học tập, nhập lịch hoặc đồng bộ Google Calendar."
+                                        title={
+                                            isTeacherOrAdmin
+                                                ? "Không có sự kiện nào trong ngày này"
+                                                : "Không có sự kiện hoặc nhiệm vụ nào trong ngày này"
+                                        }
+                                        description={
+                                            isTeacherOrAdmin
+                                                ? "Bạn có thể thêm sự kiện lớp, sự kiện cá nhân, nhập lịch hoặc đồng bộ Google Calendar."
+                                                : "Bạn có thể thêm sự kiện cá nhân, nhiệm vụ học tập, nhập lịch hoặc đồng bộ Google Calendar."
+                                        }
                                     />
                                 );
                             }
@@ -1220,7 +1232,7 @@ export const CalendarPage: React.FC = () => {
             ) : viewMode === "WEEK" ? (
                 /* WEEK VIEW */
                 (() => {
-                    const maxWeekTasks = showTasks
+                    const maxWeekTasks = !isTeacherOrAdmin && showTasks
                         ? Math.max(
                               0,
                               ...visibleRange.days.map(
@@ -1235,7 +1247,7 @@ export const CalendarPage: React.FC = () => {
                     {visibleRange.days.map((day, idx) => {
                         const key = toLocalDateKey(day);
                         const dayEvents = eventsByDateKey.get(key) ?? [];
-                        const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
+                        const dayTasks = !isTeacherOrAdmin && showTasks ? tasksByDateKey.get(key) ?? [] : [];
                         const isToday = key === todayKey;
 
                         return (
@@ -1331,7 +1343,7 @@ export const CalendarPage: React.FC = () => {
                         {visibleRange.days.map((day) => {
                             const key = toLocalDateKey(day);
                             const dayEvents = eventsByDateKey.get(key) ?? [];
-                            const dayTasks = showTasks ? tasksByDateKey.get(key) ?? [] : [];
+                            const dayTasks = !isTeacherOrAdmin && showTasks ? tasksByDateKey.get(key) ?? [] : [];
                             const totalItems = dayTasks.length + dayEvents.length;
                             const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
                             const isToday = key === todayKey;

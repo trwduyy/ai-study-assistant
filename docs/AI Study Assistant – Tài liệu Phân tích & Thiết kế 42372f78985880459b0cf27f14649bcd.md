@@ -1,30 +1,31 @@
-# AI Study Assistant – Tài liệu Phân tích & Thiết kế Hệ thống
+# StudyNest (AI Study Assistant) – Tài liệu Phân tích & Thiết kế Hệ thống
 
-Phiên bản 1.0 · Dựa trên Project Specification v1 · Ngày 24/11/2026
+Phiên bản 2.0 · Đồng bộ theo mã nguồn hiện tại (**10 module nghiệp vụ + `common` + `config`**, **26 controller**, **195 REST + 1 STOMP = 196 mapping**, **53 bảng MySQL/Flyway `V1–V6, V10–V16`**, **31 màn hình hoạt động**, **50 test tự động**) · Cập nhật từ v1.0 (24/11/2026)
 
 ## 1. Giới thiệu
 
 ### 1.1 Mục đích và phạm vi
 
-Tài liệu mô tả phân tích và thiết kế hệ thống **AI Study Assistant**: ứng dụng Desktop (Electron + React/TypeScript) gọi Backend REST/WebSocket (Java Spring Boot, MySQL), hỗ trợ chu trình học tập *Organize → Understand → Practice → Evaluate → Improve* và mở rộng sang lớp học, bài tập, lịch, chat, thông báo.
+Tài liệu mô tả phân tích và thiết kế hệ thống **StudyNest (AI Study Assistant)**: ứng dụng Desktop (Electron `45.4.1` + React `18.3.1`/TypeScript `5.4.5`) gọi Backend REST/SSE/WebSocket STOMP (Java `17` / Spring Boot `3.2.5`, MySQL `8.0` + Flyway), hỗ trợ chu trình học tập *Organize → Understand → Practice → Evaluate → Improve* và mở rộng sang lớp học, bài tập, kiểm tra định thời, lịch học, Google Meet, chat, thông báo và quản trị nhập liệu nhà trường.
 
 Tài liệu gồm: đặc tả yêu cầu, actor, chức năng, API contract, API endpoints, use case, activity diagram, sequence diagram và ERD.
 
-### 1.2 Các quyết định đã chốt (từ mục Open Decisions)
+### 1.2 Các quyết định đã chốt (đã đồng bộ với mã nguồn hiện tại)
 
 | Mã | Quyết định | Ảnh hưởng thiết kế |
 | :--- | :--- | :--- |
-| D-01 | Sinh viên gửi yêu cầu bằng mã lớp, giảng viên duyệt mới thành viên | Bảng `class_join_request` , trạng thái PENDING/APPROVED/REJECTED |
-| D-02 | Bài trắc nghiệm và bài nộp file chỉ nộp **một lần** mặc định | Unique constraint (bài, sinh viên); cho phép giảng viên mở lại nộp |
-| D-03 | Thông báo gửi cả trong ứng dụng và email | Outbox có kênh IN_APP và EMAIL |
-| D-04 | Import lịch hỗ trợ .ics và CSV theo mẫu | Hai bộ parser, bước xem trước và xác nhận trùng giờ |
-| D-05 | Chỉ có ứng dụng Desktop, không có Web Portal | Giảng viên dùng cùng ứng dụng, menu theo vai trò |
-| D-06 | Google Calendar **chỉ đọc** , không ghi ngược | OAuth scope chỉ đọc; task cá nhân chỉ lưu trong hệ thống |
-| D-07 | Phạm vi áp dụng: Học viện Kỹ thuật Mật mã | Cần chính sách dữ liệu, tài khoản tổ chức |
+| D-01 | Sinh viên gửi yêu cầu bằng mã lớp, giảng viên duyệt mới thành viên | Bảng `class_join_requests` (`PENDING`/`APPROVED`/`REJECTED`), cột sinh `pending_flag` + UNIQUE |
+| D-02 | Bài tập & kiểm tra hỗ trợ cả `ESSAY` và `QUIZ`, mặc định nộp **một lần** | Unique `(assignment_id, student_id)`; `reopen` đặt `status=RETURNED`, `reopened=true`; cờ `show_score`/`show_answers` |
+| D-03 | Thông báo gửi cả trong ứng dụng và email | Outbox có kênh `IN_APP` và `EMAIL` (19 loại sự kiện format, 16 loại setting mặc định) |
+| D-04 | Import lịch `.ics`/`.csv` cho người dùng; Import `.xlsx` SV/GV/TKB cho Admin; Import quiz `.csv`/`.xlsx` | Apache POI + iCal4j + OpenCSV, xem trước và phát hiện trùng giờ (`admin_imports`, `calendar_imports`) |
+| D-05 | Chỉ có ứng dụng Desktop, không có Web Portal | Giảng viên và Admin dùng cùng ứng dụng, menu theo vai trò |
+| D-06 | **Kiểm soát:** Lịch Google cá nhân/task **chỉ đọc**; giảng viên/admin có thể cấp thêm quyền **`mode=meet`** | `events.locally_modified` giữ sửa/xóa cục bộ + `reset-google`; `calendar.events` chỉ phục vụ tạo/sửa/hủy Google Meet lớp |
+| D-07 | Phạm vi áp dụng: mô hình Học viện Kỹ thuật Mật mã | Chính sách `GOOGLE_ALLOW_PERSONAL_ACCOUNTS`, mã SV/GV `user_code`, lớp hành chính `administrative_class` |
+| D-08 | **Tắt tự đăng ký công khai**; tài khoản do Admin tạo hoặc import Excel | `POST /auth/register` trả `403 REGISTRATION_DISABLED`, `/register` redirect về `/login`, `must_change_password` |
 
-### 1.3 Điểm mâu thuẫn trong đặc tả và cách xử lý
+### 1.3 Giải quyết điểm mâu thuẫn Google Calendar / Meet
 
-Mục 13.4 nói tạo link Meet qua Google Calendar API (cần quyền ghi), nhưng mục 23 chốt Google Calendar chỉ đọc. Tài liệu này theo **mục 23**: giảng viên **dán link Meet thủ công** khi tạo sự kiện; Google Calendar chỉ dùng để đọc/đồng bộ lịch vào ứng dụng. Việc tạo Meet tự động được đánh dấu *tùy chọn, cần quyết định lại* (xem mục 3.6).
+Đã giải quyết theo hướng **D-06 kiểm soát**: lịch cá nhân/task vẫn chỉ đọc từ Google Calendar (có `locally_modified` giữ chỉnh sửa cục bộ). Riêng giảng viên/admin có 2 lựa chọn khi tạo sự kiện lớp: dán link Meet thủ công **hoặc** cấp thêm OAuth scope `calendar.events` (`mode=meet`) để backend tự động tạo/cập nhật/hủy phòng **Google Meet**.
 
 ### 1.4 Thuật ngữ
 
@@ -44,7 +45,7 @@ Mục 13.4 nói tạo link Meet qua Google Calendar API (cần quyền ghi), nh�
 | Teacher (Giảng viên) | Chính | Tạo/quản lý lớp, duyệt thành viên, đăng tài liệu, giao bài, tạo bài kiểm tra, chấm điểm, tạo sự kiện, theo dõi lớp. Chỉ quản lý lớp mình được phân quyền |
 | Administrator (Quản trị viên) | Chính | Quản lý tài khoản, vai trò, lớp, báo cáo, cấu hình, hạn mức AI, cho phép tài khoản Google cá nhân |
 | AI Provider (Gemini hoặc tương đương) | Hệ thống ngoài | Tóm tắt, giải thích, hỏi đáp, sinh quiz/flashcard/kế hoạch. Chỉ Backend gọi |
-| Google Calendar API | Hệ thống ngoài | Cung cấp dữ liệu lịch (chỉ đọc) qua OAuth |
+| Google Calendar API | Hệ thống ngoài | Đồng bộ lịch cá nhân (chỉ đọc) & tự tạo/cập nhật/hủy Google Meet lớp (khi GV/Admin cấp quyền `mode=meet`) |
 | Email Service (SMTP) | Hệ thống ngoài | Gửi thông báo email |
 | File Processing Engine | Thành phần nội bộ | Trích xuất, chuẩn hóa, chia chunk PDF/DOCX/TXT (PDFBox, POI) |
 | Notification Worker | Thành phần nội bộ | Đọc outbox, gửi thông báo, retry, chống trùng |
@@ -80,7 +81,7 @@ Quan hệ vai trò: Teacher và Admin cũng có thể dùng chức năng học c
 | FR-19 | Notification | UC-54 Xem danh sách thông báo · UC-55 Đánh dấu đã đọc · UC-56 Cấu hình loại thông báo | Mọi vai trò | S | 4 |
 | FR-20 | Dashboard | UC-57 Dashboard giảng viên | Teacher | M | 2 |
 | FR-21 | Dashboard | UC-58 Dashboard sinh viên | Student | M | 1–2 |
-| – | Admin | UC-59 Xử lý báo cáo · UC-60 Cấu hình hệ thống và hạn mức AI | Admin | C | 6 |
+| – | Admin / Classroom / Learning | UC-59 Xử lý báo cáo · UC-60 Cấu hình & hạn mức AI · UC-62 Import Excel SV/GV/TKB · UC-63 Chat lớp hành chính (`ADMIN_CLASS`) · UC-64 Đồng bộ tài liệu lớp sang kho AI · UC-65 Import Quiz CSV/Excel | Admin, Teacher, Student | M/S | 2–6 |
 
 ### 3.2 Đặc tả chi tiết các use case trọng tâm
 
@@ -128,7 +129,7 @@ Quan hệ vai trò: Teacher và Admin cũng có thể dùng chức năng học c
 
 | Mã | Quy tắc |
 | :--- | :--- |
-| BR-01 | Mật khẩu băm (BCrypt/Argon2); khóa tạm tài khoản sau nhiều lần đăng nhập sai |
+| BR-01 | Mật khẩu băm (BCrypt); khóa tạm 15 phút sau 5 lần đăng nhập sai; tự đăng ký công khai đã vô hiệu hóa (`REGISTRATION_DISABLED`) |
 | BR-02 | Mọi thao tác kiểm tra quyền ở Backend; ẩn nút ở UI không phải bảo mật |
 | BR-03 | Dữ liệu cá nhân (khóa học, tài liệu, quiz, chat AI) chỉ chủ sở hữu truy cập |
 | BR-04 | Giảng viên chỉ quản lý lớp mình là chủ nhiệm hoặc đồng giảng dạy; sinh viên chỉ xem lớp mình là thành viên |
@@ -137,7 +138,7 @@ Quan hệ vai trò: Teacher và Admin cũng có thể dùng chức năng học c
 | BR-07 | Thông báo không gửi trùng: khóa duy nhất theo người nhận + loại sự kiện + đối tượng + mốc nhắc |
 | BR-08 | AI chỉ nhận đoạn tài liệu cần thiết; không đưa tài liệu lớp này vào câu trả lời cho lớp khác |
 | BR-09 | Kết quả AI lưu kèm phiên bản prompt, model, nguồn, thời điểm; quiz/flashcard phải qua kiểm tra cấu trúc |
-| BR-10 | Google Calendar chỉ đọc; task và sự kiện cá nhân trong app không ghi ngược |
+| BR-10 | Lịch Google cá nhân/task chỉ đọc (giữ sửa/xóa cục bộ qua `locally_modified`); riêng GV/Admin có thể cấp thêm quyền `mode=meet` để tự tạo Google Meet cho sự kiện lớp |
 | BR-11 | AI đề xuất kế hoạch không tự ghi đè lịch cá nhân; người dùng phải chấp nhận |
 | BR-12 | Không giữ transaction mở trong lúc gọi AI hoặc dịch vụ ngoài |
 | BR-13 | Giới hạn loại file (PDF, DOCX, TXT), kích thước tối đa, tên file được làm sạch |
@@ -169,15 +170,11 @@ Quan hệ vai trò: Teacher và Admin cũng có thể dùng chức năng học c
 
 - Phân tích tiến độ nêu lý do và mức độ chắc chắn, không gán nhãn năng lực người học.
 
-### 3.6 Phạm vi theo phase và hạng mục cần quyết định lại
+### 3.6 Trạng thái hoàn thành theo Phase và hạng mục mở rộng
 
-- **Phase 1 (MVP):** FR-01 đến FR-07, FR-10, FR-21 (bản cơ bản), đóng gói Desktop.
+- **Phase 1–5 (Đã hoàn thành):** toàn bộ `FR-01` đến `FR-21`, Hybrid RAG (`0.75 * cosine + 0.25 * keyword`), SSE streaming, Map-Reduce, Flashcards SM-2, Study Plan, `ESSAY`/`QUIZ` assignments & tests, `showScore`/`showAnswers`, Google Meet (`mode=meet`), chat `ADMIN_CLASS`, Admin Import Excel SV/GV/TKB, audit logs, 50 test tự động.
 
-- **Phase 2:** FR-11 đến FR-14, FR-20, một luồng end-to-end lớp học → bài tập → nộp/chấm.
-
-- **Phase 3:** FR-15, FR-16. **Phase 4:** FR-18, FR-19. **Phase 5:** FR-08, FR-17, RAG. **Phase 6:** tối ưu, kiểm thử tải, CI/CD.
-
-- **Cần quyết định lại:** (1) tạo Meet tự động có cần quyền ghi Google Calendar hay không; (2) quy mô người dùng để chọn có dùng Redis Pub/Sub; (3) OCR cho tài liệu scan; (4) kích thước file tối đa và hạn mức AI mỗi người dùng.
+- **Hướng mở rộng tiếp theo:** (1) Redis/RabbitMQ broker & Object Storage S3/MinIO cho đa instance; (2) Vector DB chuyên dụng (Qdrant/pgvector); (3) OCR cho tài liệu scan; (4) nối động `MAX_UPLOAD_FILE_SIZE_MB` vào `FileStorageServiceImpl`; (5) 2FA/MFA, Playwright E2E, CI/CD.
 
 ## 4. API Contract
 
@@ -185,7 +182,7 @@ Quan hệ vai trò: Teacher và Admin cũng có thể dùng chức năng học c
 
 | Hạng mục | Quy ước |
 | :--- | :--- |
-| Base URL | `https://{host}/api/v1` ; WebSocket: `wss://{host}/ws` (STOMP) |
+| Base URL | `https://{host}/api/v1` ; WebSocket: `wss://{host}/ws` (SockJS) & `wss://{host}/ws-native` (STOMP); SSE streaming: `POST /ai/chats/{chatId}/messages/stream` |
 | Định dạng | JSON UTF-8; thời gian ISO-8601 UTC (ví dụ `2026-11-24T08:30:00Z` ); ID dạng số 64-bit hoặc UUID nhất quán toàn hệ thống |
 | Xác thực | Header `Authorization: Bearer <accessToken>` ; access token sống ngắn (15 phút), refresh token xoay vòng (7 ngày) |
 | Phân trang | Danh sách: `?page=0&size=20&sort=createdAt,desc` . Tin nhắn/thông báo: `?cursor=<id>&limit=30` |
@@ -228,10 +225,10 @@ Lỗi (do global exception handler chuẩn hóa; không lộ stack trace, tên b
 | :--- | :--- | :--- |
 | 400 | Dữ liệu không hợp lệ | `VALIDATION_ERROR` , `FILE_TYPE_NOT_ALLOWED` , `FILE_TOO_LARGE` |
 | 401 | Chưa đăng nhập/token hết hạn | `UNAUTHENTICATED` , `TOKEN_EXPIRED` , `BAD_CREDENTIALS` |
-| 403 | Không đủ quyền | `FORBIDDEN` , `NOT_CLASS_MEMBER` , `ACCOUNT_LOCKED` |
-| 404 | Không thấy tài nguyên | `NOT_FOUND` , `CLASS_CODE_INVALID` |
-| 409 | Xung đột | `EMAIL_EXISTS` , `ASSIGNMENT_ALREADY_SUBMITTED` , `VERSION_CONFLICT` , `JOIN_REQUEST_EXISTS` , `SCHEDULE_CONFLICT` |
-| 422 | Không xử lý được nghiệp vụ | `ASSIGNMENT_CLOSED` , `TEXT_NOT_EXTRACTED` , `AI_OUTPUT_INVALID` |
+| 403 | Không đủ quyền / đăng ký tắt | `FORBIDDEN` , `NOT_CLASS_MEMBER` , `NOT_CONVERSATION_MEMBER` , `ACCOUNT_LOCKED` , `REGISTRATION_DISABLED` |
+| 404 | Không thấy tài nguyên | `NOT_FOUND` , `CLASS_CODE_INVALID` , `FLASHCARD_DECK_NOT_FOUND` , `ENDPOINT_NOT_FOUND` |
+| 409 | Xung đột | `EMAIL_EXISTS` , `USER_CODE_EXISTS` , `ASSIGNMENT_ALREADY_SUBMITTED` , `VERSION_CONFLICT` , `JOIN_REQUEST_EXISTS` , `SCHEDULE_CONFLICT` |
+| 422 | Không xử lý được nghiệp vụ | `ASSIGNMENT_CLOSED` , `TEXT_NOT_EXTRACTED` , `AI_OUTPUT_INVALID` , `TEST_WINDOW_CLOSED` , `GOOGLE_MEET_NOT_CONNECTED` , `GOOGLE_MEET_PERMISSION_REQUIRED` |
 | 429 | Vượt giới hạn | `RATE_LIMITED` , `AI_QUOTA_EXCEEDED` |
 | 502/504 | AI hoặc dịch vụ ngoài lỗi/timeout | `AI_PROVIDER_ERROR` , `AI_TIMEOUT` , `GOOGLE_API_ERROR` |
 
@@ -326,14 +323,18 @@ Vai trò: **S** Student, **T** Teacher, **A** Admin, **All** mọi người dùn
 
 | Method | Endpoint | Vai trò | Mô tả |
 | :--- | :--- | :--- | :--- |
-| POST | `/auth/register` | Pub | Đăng ký |
+| POST | `/auth/register` | *(Tắt)* | Đã vô hiệu hóa (`403 REGISTRATION_DISABLED`) |
 | POST | `/auth/login` | Pub | Đăng nhập |
 | POST | `/auth/refresh` | Pub | Làm mới token |
 | POST | `/auth/logout` | All | Đăng xuất, thu hồi refresh token |
-| GET | `/users/me` | All | Xem hồ sơ |
+| GET | `/users/me` | All | Xem hồ sơ (`userCode`, `administrativeClass`, `mustChangePassword`) |
 | PUT | `/users/me` | All | Sửa hồ sơ |
 | PUT | `/users/me/password` | All | Đổi mật khẩu |
 | GET | `/users` | A | Danh sách người dùng (lọc, phân trang) |
+| GET | `/users/administrative-classes` | A | Danh sách lớp hành chính |
+| POST | `/users` | A | Tạo người dùng mới |
+| PUT | `/users/{id}` | A | Cập nhật thông tin người dùng |
+| PUT | `/users/{id}/password` | A | Đặt lại mật khẩu người dùng |
 | PUT | `/users/{id}/role` | A | Đổi vai trò |
 | PUT | `/users/{id}/status` | A | Khóa/mở tài khoản |
 
@@ -360,6 +361,10 @@ Vai trò: **S** Student, **T** Teacher, **A** Admin, **All** mọi người dùn
 | PUT | `/materials/{id}` | S | Đổi tên, phân loại, chuyển chủ đề |
 | DELETE | `/materials/{id}` | S | Xóa tài liệu |
 | POST | `/materials/{id}/reextract` | S | Trích xuất lại |
+| GET | `/materials/classroom-sync/preview` | All | Xem trước tài liệu lớp có thể đồng bộ |
+| POST | `/materials/classroom-sync` | All | Đồng bộ tài liệu lớp sang kho AI cá nhân |
+| POST | `/uploads/image` | All | Tải ảnh (PNG/JPG/JPEG/WEBP, ≤ 5MB) |
+| GET | `/uploads/images/{userId}/{fileName}` | Pub | Xem ảnh đã tải lên |
 
 ### 5.4 AI học tập (FR-04, 05, 06, 08, 17)
 
@@ -374,16 +379,20 @@ Vai trò: **S** Student, **T** Teacher, **A** Admin, **All** mọi người dùn
 | POST, GET | `/ai/chats` | S | Tạo, liệt kê phiên chat AI |
 | GET, DELETE | `/ai/chats/{chatId}` | S | Xem lịch sử, xóa phiên |
 | POST | `/ai/chats/{chatId}/messages` | S | Gửi câu hỏi, nhận trả lời kèm nguồn |
+| POST | `/ai/chats/{chatId}/messages/stream` | All | Hỏi đáp Grounded Chat theo luồng SSE |
 | POST | `/ai/feedback` | S | Báo câu trả lời sai/không bám tài liệu |
-| POST | `/ai/quizzes` | S, T | Sinh quiz (async) |
-| POST | `/ai/flashcards` | S | Sinh flashcard (phase 5) |
-| POST | `/ai/study-plans` | S | AI đề xuất lộ trình (phase 5) |
+| POST | `/ai/quizzes` | S, T | Sinh quiz (async, live preview) |
+| POST | `/ai/flashcards` | S, T, A | Sinh flashcard (async, live preview) |
+| GET | `/ai/study-plans/context-preview` | S, T, A | Xem trước ngữ cảnh lập kế hoạch học |
+| POST | `/ai/study-plans` | S, T, A | AI đề xuất lộ trình (async, `includeAllGoals`) |
 
 ### 5.5 Quiz và đánh giá (FR-07), Flashcard (FR-08)
 
 | Method | Endpoint | Vai trò | Mô tả |
 | :--- | :--- | :--- | :--- |
 | GET | `/quizzes` | S, T | Danh sách quiz của tôi |
+| POST | `/quizzes/import` | T, A | Import câu hỏi quiz từ CSV/Excel |
+| GET | `/quizzes/{id}/preview` | T, A | Xem trước đầy đủ câu hỏi, đáp án & giải thích |
 | GET, PUT, DELETE | `/quizzes/{id}` | Chủ sở hữu | Xem, sửa câu hỏi, xóa |
 | POST | `/quizzes/{id}/attempts` | S | Bắt đầu lượt làm |
 | PUT | `/quizzes/{id}/attempts/{attemptId}` | S | Lưu nháp đáp án |
@@ -415,53 +424,64 @@ Vai trò: **S** Student, **T** Teacher, **A** Admin, **All** mọi người dùn
 | GET | `/classes` | S, T | Lớp của tôi |
 | GET, PUT | `/classes/{id}` | Thành viên / T | Xem, sửa lớp |
 | PUT | `/classes/{id}/status` | T | Đổi trạng thái lớp (đang mở, đã đóng, lưu trữ) |
-| POST | `/classes/join-requests` | S | Gửi yêu cầu bằng mã lớp ( `{ "code": "…" }` ) |
+| POST | `/classes/join-requests` | All | Gửi yêu cầu bằng mã lớp ( `{ "code": "…" }` ) |
+| GET | `/classes/join-requests/me` | All | Yêu cầu tham gia của bản thân |
+| GET | `/classes/join-requests/{reqId}` | All | Chi tiết yêu cầu tham gia |
 | GET | `/classes/{id}/join-requests` | T | Yêu cầu đang chờ |
 | PUT | `/classes/{id}/join-requests/{reqId}` | T | Duyệt/từ chối |
 | GET | `/classes/{id}/members` | Thành viên | Danh sách thành viên |
 | POST | `/classes/{id}/co-teachers` | T (chủ nhiệm) | Thêm giảng viên đồng giảng dạy |
 | DELETE | `/classes/{id}/members/{userId}` | T | Gỡ thành viên |
-| POST | `/classes/{id}/leave` | S | Rời lớp |
+| POST | `/classes/{id}/leave` | S, CO_TEACHER | Rời lớp |
 | GET, POST | `/classes/{id}/posts` | Thành viên / T | Bảng tin: xem, đăng |
 | PUT | `/classes/{id}/posts/{postId}/pin` | T | Ghim thông báo |
+| DELETE | `/classes/{id}/posts/{postId}` | T | Xóa bài đăng bảng tin |
 | GET, POST | `/classes/{id}/materials` | Thành viên / T | Tài liệu lớp |
 | GET | `/class-materials/{id}/download` | Thành viên | Tải tài liệu lớp (kiểm tra quyền) |
+| DELETE | `/class-materials/{id}` | T | Xóa tài liệu lớp |
+| POST | `/classes/{id}/quizzes/from-materials` | T | Sinh quiz AI trực tiếp từ tài liệu lớp (`202`) |
 
 ### 5.8 Bài tập và bài kiểm tra (FR-13, FR-14)
 
 | Method | Endpoint | Vai trò | Mô tả |
 | :--- | :--- | :--- | :--- |
-| POST | `/classes/{id}/assignments` | T | Tạo bài tập |
+| POST | `/classes/{id}/assignments` | T | Tạo bài tập (JSON / multipart; `ESSAY`/`QUIZ`; `showScore`/`showAnswers`) |
 | GET | `/classes/{id}/assignments` | Thành viên | Danh sách bài tập |
 | GET, PUT, DELETE | `/assignments/{id}` | Thành viên / T | Chi tiết, sửa, xóa |
-| POST | `/assignments/{id}/submissions` | S | Nộp bài (một lần) |
+| GET | `/assignments/{id}/attachments/{attachmentId}/download` | Thành viên | Tải tệp đính kèm đề bài |
+| POST | `/assignments/{id}/quiz/start` | S | Bắt đầu bài tập dạng `QUIZ` |
+| POST | `/assignments/{id}/quiz/attempts/{attemptId}/submit` | S | Nộp & tự chấm bài tập `QUIZ` |
+| POST | `/assignments/{id}/submissions` | S | Nộp bài (JSON / multipart, một lần) |
 | GET | `/assignments/{id}/submissions` | T | Danh sách bài nộp |
 | GET | `/assignments/{id}/submissions/me` | S | Bài nộp và trạng thái của tôi |
+| GET | `/submissions/{id}` | S (chủ), T | Chi tiết bài nộp (kèm `quizAnswers` nếu `QUIZ`) |
 | PUT | `/submissions/{id}/grade` | T | Chấm điểm, nhận xét, trả bài |
-| PUT | `/submissions/{id}/reopen` | T | Cho phép nộp lại |
+| PUT | `/submissions/{id}/reopen` | T | Cho phép nộp lại (`status=RETURNED`, `reopened=true`) |
 | GET | `/submissions/{id}/download` | S (chủ), T | Tải file bài nộp |
-| POST | `/classes/{id}/tests` | T | Tạo bài kiểm tra (từ quiz hoặc tự soạn) |
+| POST | `/classes/{id}/tests` | T | Tạo bài kiểm tra (JSON / multipart; `QUIZ`/`ESSAY`; `showScore`/`showAnswers`) |
 | GET | `/classes/{id}/tests` | Thành viên | Danh sách bài kiểm tra |
 | PUT, DELETE | `/tests/{id}` | T | Sửa, xóa |
 | POST | `/tests/{id}/attempts` | S | Bắt đầu làm (kiểm tra cửa sổ thời gian và số lần) |
-| POST | `/tests/{id}/attempts/{attemptId}/submit` | S | Nộp bài |
-| GET | `/tests/{id}/results` | T | Kết quả cả lớp |
+| POST | `/tests/{id}/attempts/{attemptId}/submit` | S | Nộp bài (`Idempotency-Key`, `version`) |
+| GET | `/tests/{id}/results` | T, A | Kết quả cả lớp |
 
 ### 5.9 Lịch, sự kiện, task, lộ trình (FR-15, 16, 17)
 
 | Method | Endpoint | Vai trò | Mô tả |
 | :--- | :--- | :--- | :--- |
-| POST | `/classes/{id}/events` | T | Tạo sự kiện học/kiểm tra/họp (có `meetingUrl` dán tay) |
-| PUT, DELETE | `/events/{id}` | T | Sửa, hủy sự kiện (phát thông báo) |
+| POST, GET | `/classes/{id}/events` | T / Thành viên | Tạo (dán `meetingUrl` hoặc `autoCreateGoogleMeet`) / liệt kê sự kiện lớp |
+| PUT, DELETE | `/events/{id}` | T | Sửa, hủy sự kiện (đồng bộ Meet + phát thông báo) |
 | GET | `/calendar?from=&to=&view=` | All | Lịch tổng hợp: cá nhân, lớp, kiểm tra, họp |
-| POST | `/calendar/imports/preview` | S | Tải .ics/CSV, trả xem trước và danh sách trùng |
-| POST | `/calendar/imports/{importId}/confirm` | S | Xác nhận nhập |
-| GET | `/calendar/import-template` | S | Tải mẫu CSV |
-| GET, POST | `/personal-events` | S | Sự kiện cá nhân |
-| PUT, DELETE | `/personal-events/{id}` | S (chủ) | Sửa, xóa |
-| GET | `/integrations/google/authorize` | All | Bắt đầu OAuth (scope chỉ đọc) |
-| GET | `/integrations/google/callback` | All | Nhận mã OAuth |
-| POST | `/integrations/google/sync` | All | Đồng bộ đọc lịch |
+| POST | `/calendar/imports/preview` | All | Tải .ics/CSV, trả xem trước và danh sách trùng |
+| POST | `/calendar/imports/{importId}/confirm` | All | Xác nhận nhập |
+| GET | `/calendar/import-template` | All | Tải mẫu CSV |
+| GET, POST | `/personal-events` | All | Sự kiện cá nhân |
+| PUT, DELETE | `/personal-events/{id}` | Chủ | Sửa, xóa cục bộ (`locallyModified` nếu nguồn Google) |
+| POST | `/personal-events/{id}/reset-google` | Chủ | Bỏ cờ sửa cục bộ để đồng bộ lại từ Google |
+| GET | `/integrations/google/authorize?mode=&includeMeetWrite=` | All | Bắt đầu OAuth (`mode=read` hoặc `mode=meet` cho GV/Admin) |
+| GET | `/integrations/google/status` | All | Trạng thái kết nối Google, email, quyền tạo Meet |
+| GET | `/integrations/google/callback` | Pub | Nhận mã OAuth (HTML cho trình duyệt / JSON cho API) |
+| POST | `/integrations/google/sync` | All | Đồng bộ đọc lịch (giữ `locally_modified`) |
 | DELETE | `/integrations/google` | All | Ngắt kết nối, xóa token |
 | GET, POST | `/tasks` | S | Task theo ngày: xem, tạo |
 | PUT, DELETE | `/tasks/{id}` | S | Sửa, xóa |
@@ -475,7 +495,8 @@ Vai trò: **S** Student, **T** Teacher, **A** Admin, **All** mọi người dùn
 
 | Method | Endpoint | Vai trò | Mô tả |
 | :--- | :--- | :--- | :--- |
-| GET | `/conversations` | All | Danh sách cuộc trò chuyện |
+| GET | `/conversations` | All | Danh sách cuộc trò chuyện (`DIRECT`, `CLASSROOM`, `ADMIN_CLASS`) |
+| GET | `/conversations/{id}/members` | Thành viên | Danh sách thành viên đang hoạt động |
 | POST | `/conversations/direct` | All | Mở chat 1-1 với `{ "userId": … }` |
 | GET | `/conversations/{id}/messages?cursor=&limit=` | Thành viên | Lịch sử, phân trang cursor |
 | POST | `/conversations/{id}/messages` | Thành viên | Gửi qua REST (dự phòng khi mất WebSocket) |
@@ -486,15 +507,25 @@ Vai trò: **S** Student, **T** Teacher, **A** Admin, **All** mọi người dùn
 | PUT | `/notifications/read-all` | All | Đọc tất cả |
 | GET, PUT | `/notifications/settings` | All | Cấu hình loại thông báo, kênh (trong app, email) |
 
-### 5.11 Quản trị (FR-11)
+### 5.11 Quản trị, Import Excel & Báo cáo (FR-11)
 
 | Method | Endpoint | Vai trò | Mô tả |
 | :--- | :--- | :--- | :--- |
-| GET | `/admin/classes` | A | Tất cả lớp |
-| PUT | `/admin/classes/{id}/status` | A | Khóa/mở lớp |
+| GET, POST | `/admin/classes` | A | Danh sách / tạo lớp học |
+| GET, PUT | `/admin/classes/{id}` | A | Chi tiết / cập nhật lớp học |
+| PUT | `/admin/classes/{id}/owner` | A | Gán / chuyển giảng viên chủ nhiệm |
+| PUT | `/admin/classes/{id}/status` | A | Khóa/mở/lưu trữ lớp |
+| GET | `/admin/classes/{id}/members` | A | Danh sách thành viên `ACTIVE` |
+| POST | `/admin/classes/{id}/co-teachers` | A | Thêm đồng giảng dạy |
+| DELETE | `/admin/classes/{id}/members/{userId}` | A | Gỡ thành viên khỏi lớp |
+| GET | `/admin/imports/{students\|teachers\|timetable}/template` | A | Tải tệp mẫu Excel `.xlsx` |
+| POST | `/admin/imports/{students\|teachers\|timetable}/preview` | A | Xem trước & kiểm tra dữ liệu Excel (TKB phát hiện trùng giờ) |
+| POST | `/admin/imports/{students\|teachers\|timetable}/confirm` | A | Xác nhận import vào CSDL |
+| POST | `/reports` | All | Gửi báo cáo / góp ý |
 | GET | `/admin/reports` | A | Báo cáo từ người dùng (gồm báo AI sai) |
 | PUT | `/admin/reports/{id}` | A | Xử lý báo cáo |
 | GET, PUT | `/admin/settings` | A | Cấu hình, hạn mức AI, cho phép Google tài khoản cá nhân |
+| GET | `/admin/audit-logs` | A | Tra cứu nhật ký audit hệ thống |
 
 ## 6. Kiến trúc hệ thống
 
@@ -508,27 +539,27 @@ flowchart LR
   subgraph BE["Backend - Spring Boot"]
     API["REST Controllers"]
     WS["WebSocket / STOMP"]
-    SVC["Business Services: identity, classroom, assignment, schedule, meeting, chat, notification, learning, AI"]
-    JOB["AI Job Worker"]
-    FP["File Processing: PDFBox, POI"]
+    SVC["Business Services: identity, learning, ai, classroom, assignment, schedule, meeting, chat, notification, admin"]
+    JOB["AI Job Worker + Hybrid RAG"]
+    FP["File Processing: PDFBox, POI, iCal4j, OpenCSV"]
     NW["Notification Worker"]
-    SCH["Scheduler"]
+    SCH["Schedulers (Deadline/Event/Task)"]
   end
-  DB[("MySQL")]
-  FS[("File storage")]
-  AIP["AI Provider"]
-  GC["Google Calendar API - chỉ đọc"]
+  DB[("MySQL 8.0 + Flyway (53 bảng)")]
+  FS[("File storage (/uploads)")]
+  AIP["Google Gemini API + Embedding"]
+  GC["Google Calendar & Meet API"]
   SM["Email SMTP"]
-  UI -->|"REST + JWT"| API
-  UI <-->|"tin nhắn, sự kiện"| WS
+  UI -->|"REST + SSE + JWT"| API
+  UI <-->|"tin nhắn, thông báo, AI jobs"| WS
   API --> SVC
   WS --> SVC
   SVC --> DB
   SVC --> FS
   SVC -->|"tạo job"| JOB
   JOB --> FP
-  JOB -->|"prompt"| AIP
-  SVC -->|"OAuth đọc lịch"| GC
+  JOB -->|"prompt / embed"| AIP
+  SVC -->|"OAuth đọc lịch / Meet"| GC
   SCH -->|"nhắc hạn"| DB
   NW -->|"đọc outbox"| DB
   NW --> SM
@@ -545,7 +576,7 @@ flowchart LR
 | Entity, DTO, Mapper | Mô hình dữ liệu và dữ liệu vào/ra | Không trả Entity trực tiếp |
 | Integration | Adapter AI Provider, Google, SMTP, lưu file | Đổi nhà cung cấp không ảnh hưởng service |
 
-Module: `identity`, `classroom`, `assignment`, `schedule`, `meeting`, `chat`, `notification`, `learning` (course, material, quiz, flashcard, analytics), `ai`.
+Module: `identity`, `learning` (course, material, quiz, flashcard, analytics), `ai`, `classroom`, `assignment`, `schedule`, `meeting`, `chat`, `notification`, `admin` (cùng hạ tầng `common` và `config`).
 
 ### 6.2 Cơ chế xuyên suốt
 
@@ -1213,11 +1244,14 @@ erDiagram
     string email UK
     string password_hash
     string full_name
+    string user_code UK
+    string administrative_class
     string role "STUDENT, TEACHER, ADMIN"
     string status "ACTIVE, LOCKED"
     string avatar_url
     int failed_login_count
     datetime locked_until
+    boolean must_change_password
     int version
   }
   REFRESH_TOKEN {
@@ -1259,6 +1293,13 @@ erDiagram
     string status "UPLOADED, EXTRACTING, EXTRACTED, FAILED"
     int page_count
     string content_hash
+  }
+  MATERIAL_CHUNK ||--o| MATERIAL_CHUNK_EMBEDDING : embedded_as
+  MATERIAL_CHUNK_EMBEDDING {
+    bigint id PK
+    bigint chunk_id FK
+    string model
+    json embedding_json
   }
   MATERIAL_CHUNK {
     bigint id PK
@@ -1488,11 +1529,16 @@ erDiagram
     bigint creator_id FK
     string title
     text instructions
+    string assignment_type "ESSAY, QUIZ"
+    bigint quiz_id FK
+    boolean is_class_test
     decimal max_score
     datetime open_at
     datetime due_at
     boolean allow_late
     int max_submissions
+    boolean show_score
+    boolean show_answers
     int version
   }
   ASSIGNMENT_ATTACHMENT {
@@ -1527,12 +1573,18 @@ erDiagram
     bigint id PK
     bigint class_id FK
     bigint quiz_id FK
+    string test_type "QUIZ, ESSAY"
     string title
+    text instructions
+    decimal max_score
+    bigint assignment_id FK
     datetime start_at
     datetime end_at
     int duration_minutes
     int max_attempts
     boolean shuffle_questions
+    boolean show_score
+    boolean show_answers
   }
 ```
 
@@ -1566,6 +1618,7 @@ erDiagram
     string meeting_url
     string source "MANUAL, ICS, CSV, GOOGLE"
     string external_id
+    boolean locally_modified
     int version
   }
   CALENDAR_IMPORT {
@@ -1580,6 +1633,7 @@ erDiagram
     bigint id PK
     bigint user_id FK
     string provider
+    string external_email
     string scopes
     text refresh_token_encrypted
     datetime connected_at
@@ -1641,8 +1695,10 @@ erDiagram
   USER ||--o{ NOTIFICATION_OUTBOX : is_recipient_of
   CONVERSATION {
     bigint id PK
-    string type "CLASSROOM, DIRECT"
+    string type "CLASSROOM, DIRECT, ADMIN_CLASS"
     bigint class_id FK
+    string administrative_class
+    string administrative_class_key UK
     string direct_key UK
   }
   CONVERSATION_MEMBER {
@@ -1711,9 +1767,18 @@ erDiagram
 
 ```mermaid
 erDiagram
+  USER ||--o{ ADMIN_IMPORT : runs
   USER ||--o{ REPORT : files
   USER ||--o{ AUDIT_LOG : acts_in
   USER ||--o{ IDEMPOTENCY_KEY : sends
+  ADMIN_IMPORT {
+    bigint id PK
+    bigint admin_user_id FK
+    string import_type "STUDENTS, TEACHERS, TIMETABLE"
+    string file_name
+    string status "PREVIEW, CONFIRMED"
+    longtext preview_json
+  }
   REPORT {
     bigint id PK
     bigint reporter_id FK
@@ -1747,24 +1812,26 @@ erDiagram
   }
 ```
 
-### 10.7 Ràng buộc và chỉ mục quan trọng
+### 10.7 Ràng buộc và chỉ mục quan trọng (tổng cộng 53 bảng MySQL/Flyway `V1–V6, V10–V16`)
 
 | Bảng | Ràng buộc duy nhất / chỉ mục | Mục đích |
 | :--- | :--- | :--- |
-| `user` | UNIQUE ( `email` ) | Không trùng tài khoản |
-| `classroom` | UNIQUE ( `code` ) | Mã lớp duy nhất |
-| `class_member` | UNIQUE ( `class_id` , `user_id` ) | Một người một vai trong lớp |
-| `class_join_request` | UNIQUE ( `class_id` , `student_id` ) với trạng thái PENDING | Không gửi lặp yêu cầu |
-| `submission` | UNIQUE ( `assignment_id` , `student_id` ) | Một lượt nộp hợp lệ (D-02); mở lại nộp thì cập nhật cùng bản ghi |
-| `quiz_attempt` | UNIQUE ( `idempotency_key` ); INDEX ( `quiz_id` , `user_id` , `submitted_at` ) | Chống nộp lặp, tra lịch sử |
-| `message` | UNIQUE ( `conversation_id` , `sender_id` , `client_message_id` ); INDEX ( `conversation_id` , `id` ) | Chống gửi lặp, phân trang cursor |
-| `message_read_state` | UNIQUE ( `conversation_id` , `user_id` ) | Một mốc đọc cho mỗi người |
-| `conversation` | UNIQUE ( `direct_key` ) | Một chat 1-1 cho mỗi cặp người dùng |
-| `notification_outbox` | UNIQUE ( `recipient_id` , `event_type` , `object_id` , `reminder_key` , `channel` ); INDEX ( `status` , `next_try_at` ) | Chống thông báo trùng, worker quét hàng đợi |
-| `notification` | INDEX ( `user_id` , `read_at` , `id` ) | Đếm chưa đọc, phân trang |
-| `material_chunk` | UNIQUE ( `material_id` , `chunk_index` ) | Thứ tự đoạn |
-| `event` | INDEX ( `owner_id` , `start_at` ); UNIQUE ( `owner_id` , `source` , `external_id` ) | Xem lịch theo khoảng, đồng bộ Google không nhân đôi |
-| `ai_job` | INDEX ( `status` , `created_at` ); INDEX ( `user_id` , `created_at` ) | Worker lấy job, liệt kê job |
+| `users` | UNIQUE (`email`), UNIQUE (`user_code`), INDEX (`administrative_class`) | Không trùng tài khoản / mã SV-GV |
+| `classrooms` | UNIQUE (`code`) | Mã lớp duy nhất |
+| `class_members` | UNIQUE (`class_id`, `user_id`) | Một người một vai trong lớp |
+| `class_join_requests` | UNIQUE (`class_id`, `student_id`, `pending_flag`) | Không gửi lặp yêu cầu `PENDING` |
+| `submissions` | UNIQUE (`assignment_id`, `student_id`), UNIQUE (`idempotency_key`) | Một lượt nộp hợp lệ (D-02); mở lại nộp cập nhật cùng bản ghi |
+| `quiz_attempts` | UNIQUE (`idempotency_key`); INDEX (`quiz_id`, `user_id`, `submitted_at`) | Chống nộp lặp, tra lịch sử |
+| `messages` | UNIQUE (`conversation_id`, `sender_id`, `client_message_id`); INDEX (`conversation_id`, `id`) | Chống gửi lặp, phân trang cursor |
+| `message_read_states` | UNIQUE (`conversation_id`, `user_id`) | Một mốc đọc cho mỗi người |
+| `conversations` | UNIQUE (`class_id`), UNIQUE (`direct_key`), UNIQUE (`administrative_class_key`) | Một phòng mỗi lớp / mỗi cặp 1-1 / mỗi lớp hành chính |
+| `notification_outbox` | UNIQUE (`recipient_id`, `event_type`, `object_id`, `reminder_key`, `channel`); INDEX (`status`, `next_try_at`) | Chống thông báo trùng, worker quét hàng đợi |
+| `notifications` | INDEX (`user_id`, `read_at`, `id`) | Đếm chưa đọc, phân trang |
+| `material_chunks` / `material_chunk_embeddings` | UNIQUE (`material_id`, `chunk_index`); UNIQUE (`chunk_id`) | Thứ tự đoạn & vector embedding Hybrid RAG |
+| `events` | INDEX (`owner_id`, `start_at`); UNIQUE (`owner_id`, `source`, `external_id`) | Xem lịch theo khoảng, đồng bộ Google không nhân đôi |
+| `ai_jobs` | INDEX (`status`, `created_at`); INDEX (`user_id`, `created_at`) | Worker lấy job, liệt kê job |
+| `admin_imports` | INDEX (`admin_user_id`, `import_type`, `created_at`) | Truy vết phiên import Excel SV/GV/TKB |
+| `idempotency_keys` | UNIQUE (`user_id`, `idempotency_key`, `endpoint`) | Chống xử lý lặp API |
 
 Quy ước xóa: khóa học, tài liệu và quiz dùng xóa mềm (`deleted_at`) để giữ lịch sử điểm; thành viên rời lớp đổi `status` chứ không xóa dòng, để giữ bài nộp và tin nhắn theo chính sách lưu trữ.
 
@@ -1775,12 +1842,12 @@ Quy ước xóa: khóa học, tài liệu và quiz dùng xóa mềm (`deleted_at
 | FR-01 | identity | 5.1 | 9.1 | `user` , `refresh_token` |
 | FR-02 | learning | 5.2 | 7.1 | `course` , `chapter` , `topic` |
 | FR-03 | learning | 5.3 | 8.1, 9.2 | `material` , `material_chunk` |
-| FR-04 | ai | 5.4 | 8.2, 9.3 | `ai_job` , `ai_summary` |
-| FR-05 | ai | 5.4 | 9.4 | `ai_chat` , `ai_chat_message` , `ai_message_source` , `ai_feedback` |
+| FR-04 | ai | 5.4 | 8.2, 9.3 | `ai_jobs`, `ai_summaries` |
+| FR-05 | ai | 5.4 | 9.4 | `ai_chats`, `ai_chat_messages`, `ai_message_sources`, `ai_feedbacks`, `material_chunk_embeddings` |
 | FR-06, FR-07 | ai, learning | 5.4, 5.5 | 8.3, 9.5 | `quiz` , `question` , `question_option` , `quiz_attempt` , `attempt_answer` |
 | FR-08 | learning | 5.5 | 7.1 | `flashcard_deck` , `flashcard` , `flashcard_review` |
 | FR-10, FR-21 | learning | 5.6 | 7.2 | Tổng hợp từ `quiz_attempt` , `attempt_answer` , `task` |
-| FR-11 | identity | 5.1, 5.11 | 7.2 | `user` , `class_member` |
+| FR-11, Admin | identity, admin | 5.1, 5.11 | 7.2 | `users`, `class_members`, `admin_imports`, `reports`, `system_settings`, `audit_logs` |
 | FR-12 | classroom | 5.7 | 8.4, 9.6 | `classroom` , `class_member` , `class_join_request` , `class_post` , `class_material` |
 | FR-13 | assignment | 5.8 | 8.5, 9.7 | `assignment` , `submission` , `submission_file` |
 | FR-14 | assignment | 5.8 | 7.2 | `class_test` , `quiz_attempt` |

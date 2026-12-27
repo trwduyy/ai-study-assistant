@@ -12,7 +12,6 @@ import {
     LayoutDashboard,
     MessageSquare,
     Presentation,
-    Settings,
     Users,
     UserCircle,
     BarChart3,
@@ -46,6 +45,7 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
         { path: "/classes", label: "Lớp học", icon: Users },
         { path: "/calendar", label: "Lịch học", icon: CalendarDays },
         { path: "/assignments", label: "Bài tập", icon: ClipboardList },
+        { path: "/tests", label: "Bài kiểm tra", icon: FileText },
         { path: "/messages", label: "Tin nhắn", icon: MessageSquare },
         { path: "/study-plan", label: "Kế hoạch học tập", icon: ClipboardCheck },
         { path: "/ai-materials", label: "Tài liệu AI", icon: BrainCircuit },
@@ -67,8 +67,7 @@ const menuByRole: Record<UserRole, MenuItem[]> = {
         { path: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
         { path: "/admin/users", label: "Người dùng", icon: Users },
         { path: "/admin/classes", label: "Lớp học", icon: BookOpen },
-        { path: "/admin/reports", label: "Báo cáo & Nhật ký", icon: Flag },
-        { path: "/admin/settings", label: "Cấu hình", icon: Settings },
+        { path: "/admin/reports", label: "Báo cáo & Cấu hình", icon: Flag },
         { path: "/profile", label: "Hồ sơ", icon: UserCircle }
     ]
 };
@@ -159,6 +158,7 @@ export const Sidebar: React.FC = () => {
         if (path === "/admin/reports") {
             return (
                 location.pathname.startsWith("/admin/reports") ||
+                location.pathname.startsWith("/admin/settings") ||
                 location.pathname.startsWith("/admin/audit-logs")
             );
         }

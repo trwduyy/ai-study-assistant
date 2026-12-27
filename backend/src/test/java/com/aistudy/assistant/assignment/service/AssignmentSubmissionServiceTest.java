@@ -26,6 +26,9 @@ import com.aistudy.assistant.identity.entity.UserRole;
 import com.aistudy.assistant.identity.entity.UserStatus;
 import com.aistudy.assistant.identity.repository.UserRepository;
 import com.aistudy.assistant.identity.security.UserPrincipal;
+import com.aistudy.assistant.learning.repository.AttemptAnswerRepository;
+import com.aistudy.assistant.learning.repository.QuestionOptionRepository;
+import com.aistudy.assistant.learning.repository.QuestionRepository;
 import com.aistudy.assistant.learning.service.FileStorageService;
 import com.aistudy.assistant.notification.service.NotificationOutboxService;
 import org.junit.jupiter.api.AfterEach;
@@ -98,6 +101,15 @@ class AssignmentSubmissionServiceTest {
     @Mock
     private FileStorageService fileStorageService;
 
+    @Mock
+    private QuestionRepository questionRepository;
+
+    @Mock
+    private QuestionOptionRepository questionOptionRepository;
+
+    @Mock
+    private AttemptAnswerRepository attemptAnswerRepository;
+
     private SubmissionServiceImpl submissionService;
 
     private User teacherUser;
@@ -132,6 +144,9 @@ class AssignmentSubmissionServiceTest {
                 idempotencyService,
                 fileStorageService,
                 new AssignmentMapper(),
+                questionRepository,
+                questionOptionRepository,
+                attemptAnswerRepository,
                 immediateTxTemplate
         );
 

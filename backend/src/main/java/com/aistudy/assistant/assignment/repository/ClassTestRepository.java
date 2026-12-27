@@ -58,6 +58,8 @@ public interface ClassTestRepository extends JpaRepository<ClassTest, Long> {
                         t.durationMinutes,
                         t.maxAttempts,
                         t.shuffleQuestions,
+                        t.showScore,
+                        t.showAnswers,
                         (SELECT COUNT(qa) FROM QuizAttempt qa WHERE qa.testId = t.id AND qa.user.id = :userId),
                         t.createdAt,
                         t.updatedAt

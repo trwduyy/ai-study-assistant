@@ -1,6 +1,9 @@
 # AI Study Assistant — API Contract Đợt 5: RAG, Flashcards, Goals, Tasks & AI Study Plan (V2)
 
-Tài liệu hợp đồng API chi tiết cho **Đợt 5** (Mục 5.4/5.5 — Flashcards & SM-2 Spaced Repetition `FR-08`; Mục 5.9 — Mục tiêu, Task theo ngày & Lộ trình học tập AI `FR-17`).
+Tài liệu hợp đồng API chi tiết cho **Đợt 5** (Mục 5.4/5.5 — Hybrid RAG, Flashcards & SM-2 Spaced Repetition `FR-08`; Mục 5.9 — Mục tiêu, Task theo ngày & Lộ trình học tập AI `FR-17`).
+
+> **Cấu hình Hybrid RAG hiện hành (`HybridChunkRetrieverServiceImpl` / `application.yml`):**
+> `score = 0.75 * semanticCosine + 0.25 * keywordScore`, ngưỡng lọc `minScore = 0.45`, `topK = 5`, `maxContextChars = 10000`, lịch sử `maxHistoryTurns = 4` (`1600` ký tự), cache LRU+TTL (`query-embedding`: 1000 mục / 1800s; `material`: 500 mục / 1800s; `explanation`: 500 mục / 3600s). Tự động fallback sang tìm kiếm từ khóa khi chưa có vector embedding hoặc Gemini embedding lỗi.
 
 ---
 
@@ -16,8 +19,8 @@ Tài liệu hợp đồng API chi tiết cho **Đợt 5** (Mục 5.4/5.5 — Fla
 
 ## 2. Module Flashcards & Spaced Repetition (Đợt 5A — FR-08)
 
-### 2.1 `POST /api/v1/ai/flashcards` — AI sinh bộ Flashcards bất đồng bộ (`S, T`)
-Kiểm tra quyền sở hữu tài liệu đã `EXTRACTED`, tạo `ai_job` loại `FLASHCARD` và trả về `202 Accepted`. Sau khi hoàn tất, `resultType = "FLASHCARD_DECK"`, `resultId = deckId`.
+### 2.1 `POST /api/v1/ai/flashcards` — AI sinh bộ Flashcards bất đồng bộ (`STUDENT`, `TEACHER`, `ADMIN`)
+Kiểm tra quyền sở hữu tài liệu đã `EXTRACTED`, tạo `ai_job` loại `FLASHCARD` và trả về `202 Accepted`. Hỗ trợ live preview từng thẻ qua `IncrementalJsonArrayExtractor` trên kênh `/user/queue/ai-jobs`. Sau khi hoàn tất, `resultType = "FLASHCARD_DECK"`, `resultId = deckId`.
 
 - **Request:**
 ```json
@@ -71,6 +74,8 @@ Trả về danh sách bộ thẻ của người dùng kèm tổng số thẻ (`t
 ```
 
 ### 2.3 `POST /api/v1/flashcard-decks` — Tạo bộ thẻ thủ công (`S`)
+`courseId` là **tùy chọn** (có thể truyền `null` để tạo bộ thẻ độc lập).
+
 - **Request:**
 ```json
 {
@@ -270,21 +275,42 @@ Trả về các thẻ trong bộ thẻ chưa từng được ôn hoặc có `nex
 ```
 
 ### 3.4 `PUT /api/v1/tasks/{id}`, `DELETE /api/v1/tasks/{id}`, `PUT /api/v1/tasks/{id}/complete` (`S (chủ)`)
+- Trạng thái nhiệm vụ (`TaskStatus`): `TODO`, `DONE`, `MISSED` (các task `TODO` có ngày UTC trong quá khứ được `TaskReminderScheduler` tự động đánh dấu `MISSED`).
 - **`PUT /api/v1/tasks/{id}/complete` Response `200 OK`:** Trả về object Task với `"status": "DONE"` (hỗ trợ body tùy chọn `{ "completed": true | false }` để toggle `DONE` / `TODO`).
 
 ---
 
 ## 4. AI Study Plan — Đề xuất lộ trình học tập (Đợt 5B — FR-17)
 
-### 4.1 `POST /api/v1/ai/study-plans` — Yêu cầu AI đề xuất lộ trình (`S`)
-Tổng hợp mục tiêu, lịch rảnh/bận và chủ đề cần ôn tập trong khoảng `[fromDate, toDate]`, tạo `ai_job` loại `PLAN` và trả `202 Accepted`.
+### 4.0 `GET /api/v1/ai/study-plans/context-preview?goalId=&fromDate=&toDate=` — Xem trước ngữ cảnh (`STUDENT`, `TEACHER`, `ADMIN`)
+Trả về `StudyPlanContextPreviewResponse` tóm tắt số sự kiện bận, bài tập sắp đến hạn và chủ đề yếu sẽ được đưa vào prompt AI:
+```json
+{
+    "success": true,
+    "data": {
+        "goalId": 51,
+        "goalTitle": "Đạt 9.0 môn Mạng máy tính",
+        "fromDate": "2026-11-26",
+        "toDate": "2026-12-02",
+        "busyEventCount": 6,
+        "dueAssignmentCount": 2,
+        "weakTopicCount": 3,
+        "hasPersonalizationData": true
+    },
+    "traceId": "p5b1c2d3e4f50000"
+}
+```
+
+### 4.1 `POST /api/v1/ai/study-plans` — Yêu cầu AI đề xuất lộ trình (`STUDENT`, `TEACHER`, `ADMIN`)
+Tổng hợp mục tiêu, lịch rảnh/bận và chủ đề cần ôn tập trong khoảng `[fromDate, toDate]`, tạo `ai_job` loại `PLAN` và trả `202 Accepted`. Hỗ trợ truyền `goalId` cụ thể **hoặc** đặt `includeAllGoals: true` để lập lộ trình cho toàn bộ mục tiêu `ACTIVE`.
 
 - **Request:**
 ```json
 {
     "goalId": 51,
     "fromDate": "2026-11-26",
-    "toDate": "2026-12-02"
+    "toDate": "2026-12-02",
+    "includeAllGoals": false
 }
 ```
 - **Response `202 Accepted`:**

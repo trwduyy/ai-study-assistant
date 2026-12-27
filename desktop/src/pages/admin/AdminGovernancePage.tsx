@@ -244,7 +244,7 @@ export const AdminGovernancePage: React.FC = () => {
                       "Theo dõi lịch sử thao tác quản trị và các thay đổi dữ liệu trong hệ thống."
               }
             : {
-                  title: "Báo cáo & Nhật ký",
+                  title: "Báo cáo & Cấu hình",
                   description:
                       "Xử lý phản hồi vi phạm, thiết lập cấu hình và theo dõi nhật ký kiểm toán quản trị."
               };

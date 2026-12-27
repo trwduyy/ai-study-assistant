@@ -43,4 +43,8 @@ public class CreateAssignmentRequest {
 
     @Min(value = 1, message = "Số lần nộp tối đa phải ít nhất là 1.")
     private Integer maxSubmissions;
+
+    private Boolean showScore;
+
+    private Boolean showAnswers;
 }

@@ -40,7 +40,6 @@ import com.aistudy.assistant.learning.flashcard.entity.FlashcardDeck;
 import com.aistudy.assistant.learning.flashcard.repository.FlashcardDeckRepository;
 import com.aistudy.assistant.learning.flashcard.repository.FlashcardRepository;
 import com.aistudy.assistant.learning.repository.AttemptAnswerRepository;
-import com.aistudy.assistant.learning.repository.AttemptAnswerRepository.TopicPerformanceProjection;
 import com.aistudy.assistant.learning.repository.CourseRepository;
 import com.aistudy.assistant.learning.repository.MaterialChunkRepository;
 import com.aistudy.assistant.learning.repository.MaterialRepository;
@@ -270,7 +269,6 @@ public class AiJobTxService {
         cacheExplanationAfterCommit(materialId, updatedInput, explanationOutput);
     }
 
-    @SuppressWarnings("unchecked")
     private void cacheExplanationAfterCommit(
             Long materialId,
             Map<String, Object> input,

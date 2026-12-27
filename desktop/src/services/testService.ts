@@ -16,6 +16,7 @@ export interface SubmitTestAttemptRequest {
         selectedOptionIds: number[];
     }>;
     durationSeconds: number;
+    version: number;
 }
 
 export const testService = {
