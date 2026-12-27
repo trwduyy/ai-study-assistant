@@ -1,12 +1,12 @@
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//StudyNest KMA//CNPM CT8B Test Calendar//VI
+PRODID:-//StudyNest KMA//CNPM L01 Test Calendar//VI
 CALSCALE:GREGORIAN
 METHOD:PUBLISH
-X-WR-CALNAME:Lich On Thi CNPM - CT8B
+X-WR-CALNAME:Lich On Thi CNPM - L01
 X-WR-TIMEZONE:Asia/Ho_Chi_Minh
 BEGIN:VEVENT
-UID:cnpm-ct8b-conflict-001@studynest.local
+UID:cnpm-l01-conflict-001@studynest.local
 DTSTAMP:20261221T070000Z
 DTSTART;TZID=Asia/Ho_Chi_Minh:20261225T073000
 DTEND;TZID=Asia/Ho_Chi_Minh:20261225T090000
@@ -15,7 +15,7 @@ DESCRIPTION:Cố tình trùng giờ với ca thực hành Công nghệ phần m�
 LOCATION:Hội trường H1
 END:VEVENT
 BEGIN:VEVENT
-UID:cnpm-ct8b-study-002@studynest.local
+UID:cnpm-l01-study-002@studynest.local
 DTSTAMP:20261221T070000Z
 DTSTART;TZID=Asia/Ho_Chi_Minh:20261225T190000
 DTEND;TZID=Asia/Ho_Chi_Minh:20261225T210000
@@ -24,7 +24,7 @@ DESCRIPTION:Dùng AI Study Assistant tóm tắt mức Vừa và Chi tiết cho P
 LOCATION:Online
 END:VEVENT
 BEGIN:VEVENT
-UID:cnpm-ct8b-study-003@studynest.local
+UID:cnpm-l01-study-003@studynest.local
 DTSTAMP:20261221T070000Z
 DTSTART;TZID=Asia/Ho_Chi_Minh:20261229T190000
 DTEND;TZID=Asia/Ho_Chi_Minh:20261229T203000
@@ -33,12 +33,12 @@ DESCRIPTION:Chuẩn bị cho bài kiểm tra định thời 15 phút trên lớp
 LOCATION:Nhà
 END:VEVENT
 BEGIN:VEVENT
-UID:cnpm-ct8b-study-004@studynest.local
+UID:cnpm-l01-study-004@studynest.local
 DTSTAMP:20261221T070000Z
 DTSTART;TZID=Asia/Ho_Chi_Minh:20270102T083000
 DTEND;TZID=Asia/Ho_Chi_Minh:20270102T103000
 SUMMARY:Chốt slide báo cáo giữa kỳ CNPM
-DESCRIPTION:Rà soát đặc tả Use Case và kế hoạch kiểm thử với TS. Lê Đức Thuận
+DESCRIPTION:Rà soát đặc tả Use Case và kế hoạch kiểm thử với GV Nguyễn Đức Hiếu
 LOCATION:Phòng nhóm online
 END:VEVENT
 END:VCALENDAR
